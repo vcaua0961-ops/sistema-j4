@@ -1,19 +1,17 @@
+# Blueprint ATIVO para teste no plano free do Render, sem cartão.
+# ATENÇÃO: no free o disco é efêmero — db.json e uploads somem em redeploy/reinício.
+# Serve para testar/compartilhar o link já; para dados reais da J4, usar
+# render.paid.yaml (Starter + disco persistente).
 services:
   - type: web
     name: sistema-j4
     runtime: node
-    plan: starter
+    plan: free
     buildCommand: echo "Sem dependencias para instalar"
     startCommand: node server.js
     healthCheckPath: /
     envVars:
       - key: NODE_VERSION
         value: "20"
-      - key: DATA_DIR
-        value: /var/data
       - key: COOKIE_SECURE
         value: "1"
-    disk:
-      name: dados-j4
-      mountPath: /var/data
-      sizeGB: 5
