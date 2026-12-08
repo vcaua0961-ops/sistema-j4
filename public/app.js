@@ -83,7 +83,7 @@ function metasHtml(m) {
   return `<div class="cartao"><h3>Metas de ${esc(m.mes)}</h3>
     ${linha('Receita recebida', m.atual.receita, m.meta.receitaMeta, m.progresso.receita, brl)}
     ${linha('Margem do mês', m.atual.margemPercentual, m.meta.margemMeta, m.progresso.margem, (v) => (v === null || v === undefined ? 'sem base' : `${v}%`))}
-    ${linha('Caixa (saldo bancário)', m.atual.caixa, m.meta.caixaMeta, m.progresso.caixa, brl)}
+    ${linha('Dinheiro em conta hoje', m.atual.caixa, m.meta.caixaMeta, m.progresso.caixa, brl)}
     ${linha('Obras ativas', m.atual.obrasAtivas, m.meta.obrasMeta, m.progresso.obras, (v) => String(v ?? 0))}
   </div>`;
 }
@@ -100,7 +100,7 @@ function cicloCaixaHtml(c, detalhado = false) {
       <div><div class="ciclo-numero">${c.cicloDias === null ? '—' : esc(String(c.cicloDias).replace('.', ','))}</div>
       <p class="muted">${c.cicloDias === null ? 'faltam dados para calcular o ciclo' : 'dias de ciclo de conversão de caixa'}</p></div>
       <div><div class="valor">${brl(c.capitalPreso)}</div>
-      <p class="muted">capital preso hoje<br>(a receber + estoque − a pagar)</p></div>
+      <p class="muted">capital preso (a receber + estoque − a pagar)<br>não é dinheiro em conta</p></div>
     </div>
     <div class="ciclo-grade">
       <div><strong>${fmtDias(c.pmr.dias)}</strong><span>para receber<br><small>${fontePrazo(c.pmr)}</small></span></div>
@@ -108,6 +108,7 @@ function cicloCaixaHtml(c, detalhado = false) {
       <div><strong>${esc(estoqueTexto)}</strong><span>em estoque<br><small>${c.estoque.valor > 0 ? brl(c.estoque.valor) + ' em material' : 'cadastre o custo unitário'}</small></span></div>
       <div class="${buraco30.faltaCaixa ? 'ciclo-ruim' : ''}"><strong>${buracoTexto(buraco30).valor}</strong><span>${buracoTexto(buraco30).rotulo} em 30 dias<br><small>${buracoTexto(buraco30).detalhe}</small></span></div>
     </div>
+    ${c.dinheiroEmContaHoje !== null && c.dinheiroEmContaHoje !== undefined ? `<p class="muted"><strong>Dinheiro em conta hoje: ${brl(c.dinheiroEmContaHoje)}</strong> · recebido histórico não é saldo disponível.</p>` : ''}
     ${!detalhado && c.alertas && c.alertas.length ? `<p class="ciclo-alerta">⚠ ${esc(c.alertas[0].mensagem)}</p>` : ''}
     ${!c.incluiEstoque ? '<p class="muted">Ciclo sem o prazo de estoque: falta custo unitário completo ou base de consumo de material.</p>' : ''}
   </div>`;
@@ -122,7 +123,7 @@ function cicloCaixaHtml(c, detalhado = false) {
       = capital preso <strong>${brl(c.capitalPreso)}</strong>.</p>
     ${c.medicoesPendentes.quantidade ? `<p class="muted">Medições aguardando aprovação: ${c.medicoesPendentes.quantidade} (${brl(c.medicoesPendentes.valor)}) — ainda não entraram no capital preso.</p>` : ''}
     ${c.tendencia ? `<p class="muted">Tendência: ciclo de ${fmtDias(c.tendencia.cicloAnteriorDias)} para ${fmtDias(c.tendencia.cicloRecenteDias)} nos últimos 90 dias.</p>` : ''}
-    <h3>Buraco ou folga projetada (inclui contas vencidas)</h3>
+    <h3>Buraco ou folga projetada (considera o saldo em conta de hoje; inclui contas vencidas)</h3>
     <div class="ciclo-grade ciclo-buracos">
       ${c.buracos.map((b) => `<div class="${b.faltaCaixa ? 'ciclo-ruim' : ''}"><strong>${buracoTexto(b).valor}</strong>
         <span>${buracoTexto(b).rotulo} em ${b.dias} dias<br><small>entra ${brl(b.aReceber)} · sai ${brl(b.aPagar)}</small></span></div>`).join('')}
@@ -277,11 +278,11 @@ async function vDashboard() {
   content(`<div class="hero"><h2>Painel da J4</h2><p>Obras, propostas, compras e caixa em um só lugar.</p></div>
   ${d.cicloCaixa ? cicloCaixaHtml(d.cicloCaixa) : ''}
   <div class="grade" style="margin-top:1rem">
-    ${fc ? `<div class="cartao"><h3>Saldo bancário</h3><div class="valor">${brl(fc.saldoBancario)}</div>
-      <p class="muted">Saldo inicial das contas ${brl(fc.saldoInicial)} + movimentos pagos ${brl(fc.movimentoLancamentosPagos)}${fc.bancoSemLancamento ? ` + extrato sem lançamento ${brl(fc.bancoSemLancamento)}` : ''}<br>
+    ${fc ? `<div class="cartao"><h3>Dinheiro em conta hoje</h3><div class="valor">${brl(fc.dinheiroEmContaHoje ?? fc.saldoBancario)}</div>
+      <p class="muted">Recebido historicamente: ${brl(fc.recebidoHistorico ?? fc.receitasPagas)} (não é saldo disponível)<br>
       A receber ${brl(fc.aReceber)} · A pagar ${brl(fc.aPagar)}<br>Previsto no banco: <strong>${brl(fc.saldoPrevistoBancario)}</strong></p></div>` : ''}
     ${d.metas ? metasHtml(d.metas) : ''}
-    ${d.propostas ? `<div class="cartao"><h3>Propostas</h3><div class="valor">${brl(d.propostas.valorAprovado)}</div>
+    ${d.propostas ? `<div class="cartao"><h3>Propostas aprovadas (valor histórico)</h3><div class="valor">${brl(d.propostas.valorAprovado)}</div>
       <p class="muted">${d.propostas.aprovadas} aprovadas · ${d.propostas.pendentes} pendentes · ${d.propostas.recusadas} recusadas</p></div>` : ''}
     <div class="cartao"><h3>Compras aguardando</h3><div class="valor">${d.comprasPendentes}</div>
       <p class="muted">Pedidos da obra aguardando aprovação.</p></div>
@@ -629,11 +630,13 @@ async function vCompras() {
 
 function faturamentoHtml(f) {
   if (!f) return '';
-  return `<div class="cartao"><h3>Faturamento formal (notas fiscais)</h3>
+  return `<div class="cartao"><h3>Faturamento formal histórico (notas fiscais)</h3>
     <div class="valor">${brl(f.totalFormal)}</div>
-    <p class="muted">${esc(f.nota || '')}<br>
-    Perdizes: faturado/recebido <strong>${brl(f.perdizes ? f.perdizes.recebido : 0)}</strong> de ${brl(f.perdizes ? f.perdizes.orcamento : 0)} · saldo a confirmar ${brl(f.perdizes ? f.perdizes.saldoAConfirmar : 0)}<br>
-    COOPERPAC: faturado ${brl(f.cooperpac ? f.cooperpac.faturado : 0)} · recebimento a confirmar<br>
+    <p class="muted"><strong>Dinheiro em conta hoje: ${brl(f.dinheiroEmContaHoje ?? 0)}</strong> · recebido historicamente ${brl(f.recebidoHistorico ?? 0)} · a receber ${brl(f.aReceber ?? 0)}<br>
+    ${esc(f.nota || '')}<br>
+    Spotlight/Perdizes: recebido histórico <strong>${brl(f.perdizes ? f.perdizes.recebidoHistorico ?? f.perdizes.recebido : 0)}</strong> · a receber ao concluir <strong>${brl(f.perdizes ? f.perdizes.aReceber : 0)}</strong> (não é dinheiro em conta)<br>
+    ${(f.perdizes && f.perdizes.atividades ? f.perdizes.atividades : []).map((a) => `${esc(a.nome)}: ${esc(a.status)} · recebido ${brl(a.recebido)}${a.faltaReceber ? ` · falta receber ${brl(a.faltaReceber)}` : ''}`).join('<br>')}<br>
+    COOPERPAC (histórico): faturado ${brl(f.cooperpac ? f.cooperpac.faturado : 0)} · recebimento a confirmar<br>
     Receita de obra sem nota confirmada: <strong>${brl(f.receitaObraSemNotaConfirmada)}</strong> (Calimerio ${brl(f.receitaSemNotaCalimerio)} · Parceria Co-Braind/MR ${brl(f.receitaSemNotaMr)})<br>
     Obra indireta/a identificar (sem nota): ${brl(f.entradasIndiretas)} · aportes/transferências: ${brl(f.aportes)}</p></div>`;
 }
@@ -646,12 +649,14 @@ async function vFinanceiro() {
   const pendentes = lanc.itens.filter((l) => !l.conciliadoCom);
   content(`<h2>Financeiro e fluxo de caixa</h2>
   <div class="grade">
-    <div class="cartao"><h3>Saldo bancário atual</h3><div class="valor">${brl(fc.saldoBancario)}</div>
-      <p class="muted">Saldo inicial ${brl(fc.saldoInicial)} + movimentos pagos ${brl(fc.movimentoLancamentosPagos)}${fc.bancoSemLancamento ? `<br>Extrato sem lançamento: ${brl(fc.bancoSemLancamento)}` : ''}</p></div>
-    <div class="cartao"><h3>Previsto no banco</h3><div class="valor">${brl(fc.saldoPrevistoBancario)}</div>
-      <p class="muted">A receber ${brl(fc.aReceber)} · A pagar ${brl(fc.aPagar)}<br>Movimento realizado sem saldo inicial: ${brl(fc.saldoRealizado)}</p></div>
+    <div class="cartao"><h3>Dinheiro em conta hoje</h3><div class="valor">${brl(fc.dinheiroEmContaHoje ?? fc.saldoBancario)}</div>
+      <p class="muted">Saldo bancário atual. Recebido histórico e a receber não são saldo disponível.</p></div>
+    <div class="cartao"><h3>Recebido historicamente</h3><div class="valor">${brl(fc.recebidoHistorico ?? fc.receitasPagas)}</div>
+      <p class="muted">Tudo que já entrou historicamente. Não significa que esse dinheiro esteja em conta hoje.</p></div>
+    <div class="cartao"><h3>A receber</h3><div class="valor">${brl(fc.aReceber)}</div>
+      <p class="muted">A pagar ${brl(fc.aPagar)}<br>Previsto no banco: <strong>${brl(fc.saldoPrevistoBancario)}</strong></p></div>
     ${resumo.porObra.map((o) => `<div class="cartao"><h3>${esc(o.obraNome)}</h3>
-      <p class="muted">Receitas ${brl(o.receitas)} · Despesas ${brl(o.despesas)}<br>
+      <p class="muted">${esc(o.obraStatus || '')}<br>Receitas históricas/a receber ${brl(o.receitas)} · Despesas ${brl(o.despesas)}<br>
       Orçamento previsto ${brl(o.orcamento)} · Saldo do orçamento <strong>${brl(o.saldoOrcamento)}</strong></p>
       <div class="barra ${o.orcamento && o.despesas > o.orcamento ? 'vermelha' : ''}"><div style="width:${o.orcamento ? Math.min(100, Math.round((o.despesas / o.orcamento) * 100)) : 0}%"></div></div>
       <div class="valor">${brl(o.resultado)}</div></div>`).join('')}
@@ -677,7 +682,7 @@ async function vFinanceiro() {
       Em aberto: a receber ${brl(resumo.dre.previstoAberto.receitas)} · a pagar ${brl(resumo.dre.previstoAberto.despesas)}</p>
       ${resumo.dre.centrosCusto.length ? `<p class="muted"><strong>Centros de custo:</strong><br>${resumo.dre.centrosCusto.map((c) => `${esc(c.centroCusto)}: ${brl(c.resultado)}`).join('<br>')}</p>` : ''}</div>` : ''}
     ${resumo.fluxoProjetado ? `<div class="cartao"><h3>Fluxo de caixa projetado</h3>
-      <p class="muted">Parte do saldo bancário atual e inclui contas vencidas/sem vencimento já no primeiro mês.</p>
+      <p class="muted">Parte do dinheiro em conta hoje e inclui contas vencidas/sem vencimento já no primeiro mês.</p>
       ${resumo.fluxoProjetado.map((m) => `<div class="barra-linha"><span>${mesLabel(m.mes)}</span><span class="muted">+${brl(m.entradas)} / −${brl(m.saidas)}${m.vencidosSaidas || m.vencidosEntradas ? `<br>inclui vencidos +${brl(m.vencidosEntradas)} / −${brl(m.vencidosSaidas)}` : ''}</span><strong>${brl(m.saldoProjetado)}</strong></div>`).join('')}</div>` : ''}
     <div class="cartao"><h3>Contas bancárias</h3>
       ${(resumo.contasBancarias || []).map((c) => `<p>${esc(c.banco)}${c.agencia ? ' · ag. ' + esc(c.agencia) : ''}${c.conta ? ' · conta ' + esc(c.conta) : ''}<br><span class="muted">Saldo inicial ${brl(c.saldoInicial)} · saldo atual vinculado <strong>${brl(c.saldoAtual)}</strong></span></p>`).join('') || '<p class="muted">Nenhuma conta cadastrada (ex.: Santander Empresas).</p>'}
@@ -715,7 +720,7 @@ async function vFinanceiro() {
   <table><tr><th>Descrição</th><th>Obra</th><th>Valor</th><th>Vencimento</th><th>Situação</th></tr>
   ${lanc.itens.map((l) => `<tr><td>${esc(l.descricao)}<br><span class="muted">${esc(l.categoria || '')}${l.observacoes ? `<br>${esc(l.observacoes).replaceAll('\n', '<br>')}` : ''}</span></td>
     <td>${esc(l.obraId ? obraNome(l.obraId) : 'Empresa')}</td>
-    <td>${['receita', 'aporte'].includes(l.tipo) ? '+' : '−'} ${brl(l.valor)}</td><td>${esc(l.vencimento || '')}</td>
+    <td>${l.tipo === 'ajuste_saldo' ? brl(l.valor) : `${['receita', 'aporte'].includes(l.tipo) ? '+' : '−'} ${brl(Math.abs(l.valor))}`}</td><td>${esc(l.vencimento || '')}</td>
     <td><span class="selo ${esc(l.status)}">${esc(l.status)}</span>${l.conciliadoCom ? ' <span class="selo aprovada">conciliado</span>' : ''}</td></tr>`).join('')}
   </table>
   <h2>Extrato importado</h2>
@@ -1261,12 +1266,12 @@ async function vIndicadores() {
   const semBase = '<span class="muted">sem base suficiente</span>';
   content(`<h2>Indicadores (BI)</h2>
   <div class="grade">
-    <div class="cartao"><h3>Saldo bancário</h3><div class="valor">${brl(emp.saldoBancario ? emp.saldoBancario.saldoBancario : 0)}</div>
-      <p class="muted">Saldo inicial + movimentos pagos/conciliados.</p></div>
+    <div class="cartao"><h3>Dinheiro em conta hoje</h3><div class="valor">${brl(emp.saldoBancario ? emp.saldoBancario.dinheiroEmContaHoje ?? emp.saldoBancario.saldoBancario : 0)}</div>
+      <p class="muted">Recebido historicamente: ${brl(emp.saldoBancario ? emp.saldoBancario.recebidoHistorico : 0)} (não é saldo disponível)<br>A receber: ${brl(emp.saldoBancario ? emp.saldoBancario.aReceber : 0)}</p></div>
     <div class="cartao"><h3>Break-even mensal</h3><div class="valor">${emp.breakEven && emp.breakEven.mensal !== null ? brl(emp.breakEven.mensal) : '—'}</div>
       <p class="muted">${emp.breakEven && emp.breakEven.mensal !== null ? `Faturar/receber isso por mês cobre fixos de ${brl(emp.breakEven.custoFixoMensal)} com variáveis de ${emp.breakEven.razaoVariavelPercentual}%.` : 'Sem base suficiente: classifique lançamentos como fixo/variável e recorrente.'}</p></div>
     <div class="cartao"><h3>Burn rate / runway</h3><div class="valor">${emp.burnRateMensal === null || emp.burnRateMensal === undefined ? '—' : brl(emp.burnRateMensal) + '/mês'}</div>
-      <p class="muted">${emp.burnRateMensal === null || emp.burnRateMensal === undefined ? 'Sem base suficiente de pagos nos últimos 90 dias.' : emp.runwaySemQueima ? 'Sem queima líquida nos últimos 90 dias.' : `Runway: <strong>${emp.runwayMeses} mês(es)</strong> com o saldo bancário atual.`}</p></div>
+      <p class="muted">${emp.burnRateMensal === null || emp.burnRateMensal === undefined ? 'Sem base suficiente de pagos nos últimos 90 dias.' : emp.runwaySemQueima ? 'Sem queima líquida nos últimos 90 dias.' : `Runway: <strong>${emp.runwayMeses} mês(es)</strong> com o dinheiro em conta hoje.`}</p></div>
     <div class="cartao"><h3>Ticket médio</h3><div class="valor">${emp.ticketMedioPropostasAprovadas === null || emp.ticketMedioPropostasAprovadas === undefined ? '—' : brl(emp.ticketMedioPropostasAprovadas)}</div>
       <p class="muted">Propostas aprovadas${emp.ticketMedioObras ? ` · obras: ${brl(emp.ticketMedioObras)}` : ''}</p></div>
     <div class="cartao"><h3>Pós-venda / NPS</h3><div class="valor">${emp.posvenda && emp.posvenda.npsMedio !== null ? emp.posvenda.npsMedio : '—'}</div>
@@ -1301,7 +1306,7 @@ async function vIndicadores() {
   <h2>Margem e custo por obra</h2>
   <p class="muted">Realizado usa só pago/recebido. Previsto inclui contas em aberto. Margem bruta desconta custo direto e impostos; líquida desconta tudo.</p>
   <table><tr><th>Obra</th><th>Progresso</th><th>Recebido / a receber</th><th>Pago / a pagar</th><th>Resultado realizado</th><th>Margem bruta realizada</th><th>Margem líquida realizada</th><th>Margem líquida prevista</th><th>Custo/m² realizado</th></tr>
-  ${d.porObra.map((o) => `<tr><td>${esc(o.obraNome)}</td><td>${o.progresso}%</td>
+  ${d.porObra.map((o) => `<tr><td>${esc(o.obraNome)}<br><span class="muted">${esc(o.obraStatus || '')}</span></td><td>${o.progresso}%</td>
     <td>${brl(o.receitasPagas)}<br><span class="muted">aberto ${brl(o.receitasAbertas)}</span></td>
     <td>${brl(o.despesasPagas)}<br><span class="muted">aberto ${brl(o.despesasAbertas)}</span></td>
     <td><strong>${brl(o.resultadoRealizado)}</strong></td>
@@ -1309,8 +1314,8 @@ async function vIndicadores() {
     <td>${o.margemLiquidaRealizadaPercentual === null ? 'sem base' : o.margemLiquidaRealizadaPercentual + '%'}</td>
     <td>${o.margemLiquidaPercentual === null ? 'sem base' : o.margemLiquidaPercentual + '%'}</td>
     <td>${o.custoM2 === null ? 'informe a área da obra' : brl(o.custoM2)}</td></tr>`).join('')}</table>
-  <h2>Receita e margem acumuladas por cliente</h2>
-  <table><tr><th>Cliente</th><th>Recebido</th><th>Despesas das obras</th><th>Margem acumulada</th><th>Margem %</th><th>Propostas aprovadas</th></tr>
+  <h2>Receita histórica e margem acumuladas por cliente</h2>
+  <table><tr><th>Cliente</th><th>Recebido histórico</th><th>Despesas das obras</th><th>Margem acumulada histórica</th><th>Margem %</th><th>Propostas aprovadas</th></tr>
   ${(emp.porCliente || []).map((c) => `<tr><td>${esc(c.clienteNome)}</td><td>${brl(c.receitaRecebida)}</td>
     <td>${brl(c.despesasObras)}</td><td><strong>${brl(c.margemAcumulada)}</strong></td>
     <td>${c.margemPercentual === null ? 'sem base' : c.margemPercentual + '%'}</td>

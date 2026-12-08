@@ -136,8 +136,9 @@ check('contratos COOPERPAC/CBH e inventariados cadastrados',
   && r.data.itens.some((c) => c.seedId === 'contrato-cbh-hidraulico' && c.valor === 35300)
   && r.data.itens.some((c) => c.seedId === 'contrato-registrado-2026-11-14'));
 r = await dono('/api/obras');
-check('COOPERPAC criada como faturada, recebimento a confirmar, sem proposta aprovada',
-  r.data.itens.some((o) => o.seedId === 'obra-cooperpac' && o.status.includes('recebimento a confirmar')));
+check('COOPERPAC como histórico encerrado, recebimento a confirmar, sem proposta aprovada',
+  r.data.itens.some((o) => o.seedId === 'obra-cooperpac' && o.status.includes('histórico')
+    && o.status.includes('recebimento a confirmar') && o.unicaEmAndamento === false));
 const obraCalimerio = r.data.itens.find((o) => o.seedId === 'obra-calimerio-reforma-dois-apartamentos');
 check('obra Calimerio com dois endereços e reforma geral',
   !!obraCalimerio && obraCalimerio.nome === 'Calimerio - Reforma geral de dois apartamentos'
@@ -145,14 +146,30 @@ check('obra Calimerio com dois endereços e reforma geral',
   && obraCalimerio.endereco.includes('Rua Doutor Rodrigues Alceu, 291')
   && obraCalimerio.endereco.includes('Rua Inhambu, 666')
   && JSON.stringify(obraCalimerio.enderecos) === JSON.stringify(['Rua Doutor Rodrigues Alceu, 291', 'Rua Inhambu, 666'])
-  && obraCalimerio.orcamento === 102112.50,
+  && obraCalimerio.orcamento === 102112.50 && obraCalimerio.status === 'encerrada — histórico',
   JSON.stringify(obraCalimerio));
 check('MR como parceria Co-Braind guarda-chuva de várias obras',
   r.data.itens.some((o) => o.seedId === 'obra-mr-construcoes-subcontratacao'
     && o.nome === 'Parceria Co-Braind - MR Construções (várias obras)'
     && o.clienteNome === 'MR Construções Ltda'
-    && o.status.includes('várias obras a detalhar')
+    && o.status.includes('parceria histórica') && o.status.includes('encerrada')
     && o.observacoes.includes('não uma obra única')));
+const obrasSemeadas = r.data.itens.filter((o) => ['obra-perdizes-manutencao-predial',
+  'obra-calimerio-reforma-dois-apartamentos', 'obra-mr-construcoes-subcontratacao', 'obra-cooperpac'].includes(o.seedId));
+check('realidade: única obra semeada em andamento é Perdizes/Spotlight',
+  obrasSemeadas.filter((o) => o.status === 'em andamento').length === 1
+  && obrasSemeadas.find((o) => o.status === 'em andamento').seedId === 'obra-perdizes-manutencao-predial'
+  && obraSeed.unicaEmAndamento === true && obraSeed.aReceberSpotlight === 9086.50
+  && obraSeed.recebidoHistoricoSpotlight === 14601.50,
+  JSON.stringify(obrasSemeadas.map((o) => [o.nome, o.status])));
+check('Spotlight: impermeabilização concluída e demais atividades a concluir',
+  obraSeed.etapas.some((e) => e.seedId === 'etapa-spotlight-impermeabilizacao' && e.status === 'concluída' && e.percentual === 100)
+  && obraSeed.etapas.some((e) => e.seedId === 'etapa-spotlight-umidade-repintura' && e.status === 'em andamento')
+  && obraSeed.etapas.some((e) => e.seedId === 'etapa-spotlight-garagem-drenagem' && e.status === 'em andamento')
+  && obraSeed.atividadesSpotlight.find((a) => a.nome.includes('Impermeabilização')).valorRecebido === 5515
+  && obraSeed.observacoes.includes('Total a receber do Spotlight ao concluir')
+  && obraSeed.observacoes.includes('R$ 9.086,50'),
+  JSON.stringify(obraSeed.etapas));
 r = await dono('/api/clientes');
 check('clientes Calimerio, Marielle e MR cadastrados uma vez',
   r.data.itens.filter((c) => c.nome === 'Calimerio Botos de Carvalho').length === 1
@@ -188,7 +205,16 @@ r = await dono('/api/financeiro/resumo');
 check('faturamento formal separado de receita sem nota confirmada, indiretas e aportes',
   r.data.faturamento.totalFormal === 29157.50
   && r.data.faturamento.perdizes.recebido === 14601.50
-  && r.data.faturamento.perdizes.saldoAConfirmar === 5398.50
+  && r.data.faturamento.perdizes.recebidoHistorico === 14601.50
+  && r.data.faturamento.perdizes.aReceber === 9086.50
+  && r.data.faturamento.perdizes.saldoAReceberAoConcluir === 9086.50
+  && r.data.faturamento.perdizes.atividades.find((a) => a.nome.includes('Impermeabilização')).status === 'concluída'
+  && r.data.faturamento.perdizes.atividades.find((a) => a.nome.includes('Impermeabilização')).recebido === 5515
+  && r.data.faturamento.perdizes.atividades.find((a) => a.nome.includes('umidade')).faltaReceber === 5949
+  && r.data.faturamento.perdizes.atividades.find((a) => a.nome.includes('garagem')).faltaReceber === 3137.50
+  && r.data.faturamento.dinheiroEmContaHoje === 0
+  && r.data.faturamento.recebidoHistorico === 99228.39
+  && r.data.faturamento.aReceber === 23642.50
   && r.data.faturamento.cooperpac.faturado === 14556
   && r.data.faturamento.receitaObraSemNotaConfirmada === 74239.27
   && r.data.faturamento.receitaSemNotaCalimerio === 36515.50
@@ -196,9 +222,42 @@ check('faturamento formal separado de receita sem nota confirmada, indiretas e a
   && r.data.faturamento.entradasIndiretas === 10387.62
   && r.data.faturamento.aportes === 9294.32,
   JSON.stringify(r.data.faturamento));
+check('realidade: dinheiro em conta hoje zerado, separado de recebido histórico e a receber',
+  r.data.fluxoCaixa.dinheiroEmContaHoje === 0 && r.data.fluxoCaixa.saldoBancario === 0
+  && r.data.saldoBancario.dinheiroEmContaHoje === 0
+  && r.data.saldoBancario.recebidoHistorico === 99228.39
+  && r.data.saldoBancario.aReceber === 23642.50
+  && r.data.cicloCaixa.dinheiroEmContaHoje === 0
+  && r.data.cicloCaixa.alertas.some((a) => a.tipo === 'saldo_zero'),
+  JSON.stringify({ fluxo: r.data.fluxoCaixa, saldo: r.data.saldoBancario }));
+r = await dono('/api/lancamentos');
+const ajustesRealidade = r.data.itens.filter((l) => l.seedId === 'lancamento-ajuste-realidade-saldo-v5');
+const aReceberSpotlight = r.data.itens.filter((l) => String(l.seedId || '').startsWith('lancamento-a-receber-spotlight-'));
+check('ajuste de realidade zera a conta sem apagar o histórico',
+  ajustesRealidade.length === 1 && ajustesRealidade[0].tipo === 'ajuste_saldo'
+  && ajustesRealidade[0].valor === -108522.71 && ajustesRealidade[0].status === 'pago'
+  && ajustesRealidade[0].observacoes.includes('não tem R$ 1 em conta'),
+  JSON.stringify(ajustesRealidade));
+check('a receber Spotlight: outra metade das duas atividades, total R$ 9.086,50 condicionado',
+  aReceberSpotlight.length === 2
+  && aReceberSpotlight.reduce((a, l) => a + l.valor, 0) === 9086.50
+  && aReceberSpotlight.every((l) => l.status === 'pendente' && l.obraId === obraSeed.id
+    && l.observacoes.includes('condicionado à conclusão')
+    && l.observacoes.includes('não é dinheiro em conta')),
+  JSON.stringify(aReceberSpotlight));
+r = await dono('/api/dashboard');
+check('painel separa dinheiro em conta hoje, recebido histórico e a receber',
+  r.data.fluxoCaixa.dinheiroEmContaHoje === 0
+  && r.data.fluxoCaixa.recebidoHistorico === 99228.39
+  && r.data.fluxoCaixa.aReceber === 23642.50
+  && r.data.cicloCaixa.dinheiroEmContaHoje === 0,
+  JSON.stringify(r.data.fluxoCaixa));
 r = await dono('/api/indicadores');
 check('indicadores mostram faturamento formal e receita sem nota confirmada separados',
   r.data.faturamento.totalFormal === 29157.50 && r.data.faturamento.perdizes.recebido === 14601.50
+  && r.data.faturamento.perdizes.aReceber === 9086.50
+  && r.data.empresa.saldoBancario.dinheiroEmContaHoje === 0
+  && r.data.empresa.saldoBancario.recebidoHistorico === 99228.39
   && r.data.faturamento.receitaObraSemNotaConfirmada === 74239.27);
 
 // 2) Obra + etapa pelo dono; segunda obra sem atribuição
@@ -339,12 +398,13 @@ const ciclo = r.data.cicloCaixa;
 check('ciclo com estoque: 2,9 + 29,3 - 15 = 17,2 dias',
   ciclo && ciclo.incluiEstoque === true && ciclo.estoque.valor === 1000 && ciclo.estoque.prazoDias === 2.9
   && ciclo.cicloDias === 17.2, JSON.stringify(ciclo));
-check('capital preso inclui COOPERPAC a receber: 34556 + 1000 - 43800 = -8244',
-  ciclo.capitalPreso === -8244 && ciclo.componentes.aReceber === 34556
+check('capital preso inclui COOPERPAC e Spotlight a receber: 43642,50 + 1000 - 43800 = 842,50',
+  ciclo.capitalPreso === 842.50 && ciclo.componentes.aReceber === 43642.50
   && ciclo.componentes.aPagar === 43800, JSON.stringify(ciclo.componentes));
-check('buraco projetado 30/60/90 inclui vencidos e COOPERPAC sem vencimento',
-  ciclo.buracos[0].buraco === 2244 && ciclo.buracos[0].faltaCaixa === true
-  && ciclo.buracos[1].buraco === 9244 && ciclo.buracos[2].buraco === 9244,
+check('buraco projetado considera saldo em conta de hoje e inclui vencidos/sem vencimento',
+  ciclo.dinheiroEmContaHoje === 500
+  && ciclo.buracos[0].buraco === -7342.50 && ciclo.buracos[0].faltaCaixa === false
+  && ciclo.buracos[1].buraco === -342.50 && ciclo.buracos[2].buraco === -342.50,
   JSON.stringify(ciclo.buracos));
 const cicloObraA = ciclo.porObra.find((o) => o.obraId === obraA.id);
 const cicloEmpresa = ciclo.porObra.find((o) => o.obraNome === 'Empresa');
@@ -353,8 +413,8 @@ check('quebra por obra e Empresa no ciclo',
   && cicloObraA.prazoRecebimentoDias === 40 && cicloObraA.buracos[0].buraco === -15000
   && cicloEmpresa.capitalPreso === -8800,
   JSON.stringify(ciclo.porObra));
-check('alertas do ciclo trazem buraco e conta vencida',
-  ciclo.alertas.some((a) => a.tipo === 'buraco_30') && ciclo.alertas.some((a) => a.tipo === 'pagar_vencido'),
+check('alertas do ciclo trazem conta vencida sem inventar buraco de 30 dias',
+  !ciclo.alertas.some((a) => a.tipo === 'buraco_30') && ciclo.alertas.some((a) => a.tipo === 'pagar_vencido'),
   JSON.stringify(ciclo.alertas));
 
 // 9) Auditoria registra quem fez o quê
@@ -643,6 +703,19 @@ if (fs.existsSync(path.join(dataDir, 'db.json'))) {
   dbAntigo.seedRegistrosReaisV2 = false;
   dbAntigo.seedConfirmacaoPixV3 = false;
   dbAntigo.seedConfirmacoesDonoV4 = false;
+  dbAntigo.seedRealidadeFinanceiraV5 = false;
+  dbAntigo.realidadeFinanceira = null;
+  dbAntigo.lancamentos = dbAntigo.lancamentos.filter((l) => l.seedId !== 'lancamento-ajuste-realidade-saldo-v5'
+    && !String(l.seedId || '').startsWith('lancamento-a-receber-spotlight-'));
+  for (const o of dbAntigo.obras) {
+    if (o.seedId === 'obra-calimerio-reforma-dois-apartamentos') o.status = 'em andamento';
+    if (o.seedId === 'obra-mr-construcoes-subcontratacao') o.status = 'parceria confirmada — várias obras a detalhar';
+    if (o.seedId === 'obra-cooperpac') o.status = 'faturada — recebimento a confirmar';
+    if (o.seedId === 'obra-perdizes-manutencao-predial') {
+      o.etapas = (o.etapas || []).filter((e) => !String(e.seedId || '').startsWith('etapa-spotlight-'));
+      delete o.atividadesSpotlight; delete o.aReceberSpotlight;
+    }
+  }
   dbAntigo.obras = dbAntigo.obras.filter((o) => !['obra-calimerio-reforma-dois-apartamentos', 'obra-mr-construcoes-subcontratacao'].includes(o.seedId));
   for (const p of dbAntigo.propostas) {
     if (p.seedId === 'proposta-icloud-rua-helena') { p.titulo = 'Rua Helena'; p.status = 'recusada'; p.clienteNome = 'Calimerio'; }
@@ -735,6 +808,26 @@ if (fs.existsSync(path.join(dataDir, 'db.json'))) {
       r.data.faturamento.totalFormal === 29157.50 && r.data.faturamento.perdizes.recebido === 14601.50
       && r.data.faturamento.receitaObraSemNotaConfirmada === 74239.27
       && r.data.faturamento.entradasIndiretas === 10387.62);
+    check('migração V5 no banco anterior zera saldo e separa histórico/a receber sem duplicar',
+      r.data.fluxoCaixa.dinheiroEmContaHoje === 0 && r.data.saldoBancario.saldoBancario === 0
+      && r.data.faturamento.perdizes.recebidoHistorico === 14601.50
+      && r.data.faturamento.perdizes.aReceber === 9086.50,
+      JSON.stringify({ fluxo: r.data.fluxoCaixa, perdizes: r.data.faturamento.perdizes }));
+    r = await dono2('/api/lancamentos');
+    check('migração V5 cria ajuste e a receber Spotlight uma vez no banco anterior',
+      r.data.itens.filter((l) => l.seedId === 'lancamento-ajuste-realidade-saldo-v5').length === 1
+      && r.data.itens.filter((l) => String(l.seedId || '').startsWith('lancamento-a-receber-spotlight-')).length === 2
+      && r.data.itens.filter((l) => String(l.seedId || '').startsWith('lancamento-a-receber-spotlight-'))
+        .reduce((a, l) => a + l.valor, 0) === 9086.50);
+    r = await dono2('/api/obras');
+    const semeadasReinicio = r.data.itens.filter((o) => ['obra-perdizes-manutencao-predial',
+      'obra-calimerio-reforma-dois-apartamentos', 'obra-mr-construcoes-subcontratacao', 'obra-cooperpac'].includes(o.seedId));
+    check('migração V5 deixa só Perdizes/Spotlight em andamento no banco anterior',
+      semeadasReinicio.filter((o) => o.status === 'em andamento').length === 1
+      && semeadasReinicio.find((o) => o.status === 'em andamento').seedId === 'obra-perdizes-manutencao-predial'
+      && semeadasReinicio.filter((o) => o.seedId !== 'obra-perdizes-manutencao-predial')
+        .every((o) => /encerrad|histórico/.test(o.status)),
+      JSON.stringify(semeadasReinicio.map((o) => [o.nome, o.status])));
     r = await dono2('/api/documentos');
     check('reiniciar não duplica documentos da empresa',
       r.data.itens.filter((d) => d.seedId === 'documento-empresa-quadro-societario').length === 1

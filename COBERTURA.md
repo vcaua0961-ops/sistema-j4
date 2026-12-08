@@ -86,14 +86,16 @@ SafetyCulture)
 
 - ✅ Contas a pagar/receber por obra, fluxo de caixa realizado e previsto
 - ✅ Ciclo de conversão de caixa: PMR/PMP ponderados, estoque com custo
-  unitário, capital preso, buraco 30/60/90 dias e quebra por obra/Empresa
-- ✅ Fluxo de caixa projetado (6 meses) a partir do saldo bancário,
+  unitário, capital preso (não é dinheiro em conta), buraco 30/60/90 dias
+  considerando o saldo em conta de hoje e quebra por obra/Empresa
+- ✅ Fluxo de caixa projetado (6 meses) a partir do dinheiro em conta hoje,
   incluindo contas vencidas/sem vencimento no primeiro mês
 - ✅ Lançamentos classificados em OPEX/CAPEX, fixo/variável e recorrente
 - ✅ DRE simplificado por competência (não contábil formal): receita,
   impostos, custo direto, margem bruta, OPEX, CAPEX e margem líquida,
   separando realizado e em aberto
-- ✅ Saldo bancário = saldo inicial + movimentos pagos/conciliados
+- ✅ Dinheiro em conta hoje separado de recebido historicamente e de
+  a receber; ajuste de realidade zera o saldo sem apagar o histórico
 - ✅ Orçamento realizado rateado por categoria, sem duplicar despesa;
   orçamento geral × soma dos itens reconciliados na tela
 - ✅ Centros de custo nos lançamentos e no DRE
@@ -157,7 +159,7 @@ SafetyCulture)
 
 - ✅ Propostas do iCloud Drive cadastradas de forma idempotente com os
   valores reais extraídos dos PDFs. Perdizes e Calimerio constam como
-  fechadas/aprovadas; as demais propostas comerciais constam como não
+  fechadas/aprovadas no histórico; as demais propostas comerciais constam como não
   aprovadas, conforme o dono. A proposta arquivada como “Rua Helena” foi
   corrigida: reforma geral de dois apartamentos do Calimerio Botos de
   Carvalho, Rua Doutor Rodrigues Alceu, 291 e Rua Inhambu, 666, valor
@@ -168,10 +170,18 @@ SafetyCulture)
   indicadores de propostas comerciais.
 - ✅ Notas fiscais cadastradas como documentos e lançamentos: Perdizes
   (cliente formal Edifício Spotlight Perdizes; Irina como contato/responsável do condomínio) com
-  R$ 14.601,50 faturados e recebidos/conciliados, e COOPERPAC com
+  R$ 14.601,50 recebidos historicamente. Só a impermeabilização foi
+  concluída (R$ 2.770,00 + R$ 2.745,00 = R$ 5.515,00); nas outras
+  atividades falta a outra metade no mesmo valor da NF
+  (R$ 5.949,00 + R$ 3.137,50 = **R$ 9.086,50 a receber ao concluir**,
+  condicionado à conclusão e fora do dinheiro em conta). COOPERPAC com
   R$ 14.556,00 faturados e recebimento a confirmar. Faturamento formal
-  total das notas enviadas: **R$ 29.157,50**, sem retenções destacadas,
-  exibido no Financeiro e nos Indicadores.
+  histórico total das notas enviadas: **R$ 29.157,50**, sem retenções
+  destacadas, exibido no Financeiro e nos Indicadores.
+- ✅ Realidade financeira/operacional: **dinheiro em conta hoje
+  R$ 0,00**, recebido histórico e a receber separados; única obra em
+  andamento é Perdizes/Edifício Spotlight (depósito) e Calimerio,
+  parceria Co-Braind/MR e COOPERPAC constam como histórico encerrado.
 - ✅ Receita de obra sem nota confirmada pelo dono, separada do
   faturamento formal: Calimerio/Marielle R$ 36.515,50 vinculados à obra dos dois
   apartamentos e parceria empresarial Co-Braind com a MR Construções

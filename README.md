@@ -72,13 +72,15 @@ permissões por módulo e obras de cada um.
 - **Financeiro avançado:** lançamentos com **OPEX/CAPEX, fixo/variável e
   recorrente**; **DRE simplificado por competência** (não é DRE contábil
   formal) separando receita, impostos, custo direto, lucro/margem bruta,
-  despesas operacionais, CAPEX e resultado/margem líquida; saldo bancário
-  com saldo inicial + movimentos pagos/conciliados; forecast de 6 meses
+  despesas operacionais, CAPEX e resultado/margem líquida; **dinheiro em
+  conta hoje** separado de **recebido historicamente** e de **a receber**
+  (recebido histórico não é saldo disponível); forecast de 6 meses
   incluindo contas vencidas no primeiro mês; centros de custo e CSV.
 - **Ciclo de conversão de caixa:** destaque no painel e detalhe no
   Financeiro/Indicadores com prazo médio de recebimento/pagamento, prazo de
-  estoque (quando há custo unitário), capital preso, buraco projetado de
-  30/60/90 dias, quebra por obra/Empresa e alertas. Sem histórico ou sem
+  estoque (quando há custo unitário), capital preso (não é dinheiro em
+  conta), buraco projetado de 30/60/90 dias considerando o saldo em conta
+  de hoje, quebra por obra/Empresa e alertas. Sem histórico ou sem
   custo de estoque, o sistema marca a estimativa em vez de inventar precisão.
 - **Indicadores (BI):** margem bruta/líquida realizada e prevista por obra,
   custo por m², conversão, **break-even mensal, burn rate, runway, ticket
@@ -97,10 +99,14 @@ permissões por módulo e obras de cada um.
   plataformas de referência e o que depende de integração externa/base
   licenciada (SINAPI/TCPO, BIM, assinatura digital, fiscal, Open Finance).
 - **Registros reais (iCloud/notas/extratos):** propostas do iCloud com
-  valores extraídos dos PDFs (Perdizes e Calimerio aprovadas; demais não
-  aprovadas; Piso Piratininga como cotação de fornecedor), notas fiscais de Perdizes
-  (R$ 14.601,50 recebidos/conciliados) e COOPERPAC (R$ 14.556,00 faturados,
-  recebimento a confirmar), faturamento formal de **R$ 29.157,50** no
+  valores extraídos dos PDFs (Perdizes e Calimerio aprovadas no histórico;
+  demais não aprovadas; Piso Piratininga como cotação de fornecedor), notas
+  fiscais de Perdizes/Spotlight (R$ 14.601,50 recebidos historicamente;
+  impermeabilização concluída com R$ 2.770,00 + R$ 2.745,00; falta a outra
+  metade das demais atividades, R$ 5.949,00 + R$ 3.137,50 =
+  **R$ 9.086,50 a receber ao concluir**, que não é dinheiro em conta) e
+  COOPERPAC (R$ 14.556,00 faturados, recebimento a confirmar), faturamento
+  formal histórico de **R$ 29.157,50** no
   Financeiro/Indicadores, receita de obra sem nota confirmada pelo dono
   (Calimerio — reforma geral de dois apartamentos na Rua Doutor Rodrigues
   Alceu, 291 e Rua Inhambu, 666, R$ 36.515,50 recebidos vinculados
@@ -108,7 +114,11 @@ permissões por módulo e obras de cada um.
   empresarial Co-Braind com a MR Construções, várias obras diferentes,
   R$ 37.723,77 recebidos) separada do faturamento
   formal, demais entradas sem identificação como “obra indireta / a
-  identificar”, aportes do sócio separados de receita e documentação da
+  identificar”, aportes do sócio separados de receita, **saldo em conta
+  hoje de R$ 0,00** por ajuste de realidade (saídas históricas não
+  detalhadas, sem apagar o histórico nem virar despesa no DRE), única obra
+  em andamento Perdizes/Edifício Spotlight (depósito) e Calimerio,
+  Co-Braind/MR e COOPERPAC como histórico encerrado, e documentação da
   empresa/planilhas/acervo técnico inventariados em Documentos/Contratos
   (arquivos originais no iCloud; documentos societários/fiscais restritos
   a dono/financeiro).
@@ -158,7 +168,9 @@ DRE simplificado/classificação/saldo/forecast, CRM, indicadores empresariais,
 contratos/aditivos, pós-venda, RH/turnover, metas e registros reais
 (valores do iCloud, notas/faturamento formal, COOPERPAC, documentos da
 empresa, migração de banco anterior zerado e correção dos Pix
-Calimerio/MR, Marielle vinculada ao Calimerio e Irina/Spotlight), com 403 nos módulos sem permissão) — ver total ao final da
+Calimerio/MR, Marielle vinculada ao Calimerio, Irina/Spotlight, realidade
+financeira com saldo zerado e conta do Spotlight de R$ 9.086,50 a receber
+ao concluir), com 403 nos módulos sem permissão) — ver total ao final da
 suíte.
 
 ## Publicar para os funcionários (link compartilhável)

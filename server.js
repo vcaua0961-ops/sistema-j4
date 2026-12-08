@@ -50,6 +50,8 @@ function emptyDb() {
     seedRegistrosReaisV2: false,
     seedConfirmacaoPixV3: false,
     seedConfirmacoesDonoV4: false,
+    seedRealidadeFinanceiraV5: false,
+    realidadeFinanceira: null,
   };
 }
 let db = emptyDb();
@@ -837,12 +839,250 @@ function seedConfirmacoesDonoV4() {
   return true;
 }
 
+
+/*
+ * Realidade financeira/operacional confirmada pelo dono em 2026-12-08:
+ * a empresa não tem R$ 1 em conta; recebido histórico não é dinheiro
+ * disponível hoje. O único trabalho em andamento é Perdizes / Edifício
+ * Spotlight, etapa Depósito. Das NF do Spotlight, só a impermeabilização
+ * foi concluída (R$ 2.770,00 + R$ 2.745,00 = R$ 5.515,00); nas outras
+ * atividades falta a outra metade no mesmo valor da NF emitida
+ * (R$ 5.949,00 + R$ 3.137,50 = R$ 9.086,50 a receber ao concluir).
+ * Calimerio, parceria Co-Braind/MR e COOPERPAC são histórico.
+ * Migração versionada (flag seedRealidadeFinanceiraV5), idempotente.
+ * O ajuste de saldo é um lançamento próprio (tipo ajuste_saldo): representa
+ * as saídas históricas não detalhadas nos lançamentos agregados e zera o
+ * saldo em conta sem apagar o recebido histórico nem virar despesa no DRE.
+ */
+function seedRealidadeFinanceiraV5() {
+  if (db.seedRealidadeFinanceiraV5) return false;
+  const appendObs = (obj, texto) => {
+    if (!obj || !texto) return;
+    const atual = String(obj.observacoes || '');
+    if (!atual.includes(texto)) obj.observacoes = atual ? `${atual} ${texto}` : texto;
+  };
+  const substituir = (obj, pares) => {
+    if (!obj) return;
+    for (const campo of ['descricao', 'observacoes']) {
+      if (typeof obj[campo] !== 'string') continue;
+      for (const [de, para] of pares) obj[campo] = obj[campo].replaceAll(de, para);
+    }
+  };
+  const textoOutraMetade = 'Única obra em andamento. Recebido histórico do Spotlight: R$ 14.601,50. '
+    + 'A única atividade concluída é a impermeabilização/recuperação de piso externo '
+    + '(NF de R$ 2.770,00 e R$ 2.745,00, total R$ 5.515,00). Nas outras atividades só a primeira '
+    + 'metade foi faturada/recebida e falta a outra metade no mesmo valor de cada NF: '
+    + 'umidade/mofo e repintura R$ 5.949,00 e recuperação de paredes da garagem/drenagem R$ 3.137,50. '
+    + 'Total a receber do Spotlight ao concluir as atividades restantes/depósito: R$ 9.086,50. '
+    + 'Esse valor é a receber condicionado à conclusão, não é dinheiro em conta.';
+  const atividadesSpotlight = [
+    { seedId: 'atividade-spotlight-impermeabilizacao', nome: 'Impermeabilização/recuperação de piso externo',
+      status: 'concluída', valorRecebido: 5515, valorFaltaReceber: 0,
+      notas: ['R$ 2.770,00', 'R$ 2.745,00'] },
+    { seedId: 'atividade-spotlight-umidade-repintura', nome: 'Tratamento de umidade/mofo e repintura',
+      status: 'em andamento — a concluir', valorRecebido: 5949, valorFaltaReceber: 5949,
+      notas: ['R$ 5.949,00'] },
+    { seedId: 'atividade-spotlight-garagem-drenagem', nome: 'Recuperação de paredes da garagem/drenagem',
+      status: 'em andamento — a concluir', valorRecebido: 3137.50, valorFaltaReceber: 3137.50,
+      notas: ['R$ 3.137,50'] },
+  ];
+
+  const obraPerdizes = db.obras.find((o) => o.seedId === 'obra-perdizes-manutencao-predial')
+    || db.obras.find((o) => o.nome === 'Perdizes - Manutenção Predial');
+  if (obraPerdizes) {
+    obraPerdizes.status = 'em andamento';
+    obraPerdizes.unicaEmAndamento = true;
+    obraPerdizes.recebimentoPendenteDescricao = 'A receber do Spotlight ao concluir as atividades restantes/depósito: R$ 9.086,50';
+    obraPerdizes.valorOutraMetade = 9086.50;
+    obraPerdizes.valorOutraMetadeAConfirmar = false;
+    obraPerdizes.recebidoHistoricoSpotlight = 14601.50;
+    obraPerdizes.aReceberSpotlight = 9086.50;
+    obraPerdizes.atividadesSpotlight = atividadesSpotlight;
+    obraPerdizes.etapas = obraPerdizes.etapas || [];
+    for (const etapa of obraPerdizes.etapas) {
+      if (etapa.seedId === 'etapa-deposito' || etapa.nome === 'Depósito') etapa.status = 'em andamento';
+    }
+    const etapasAtividades = [
+      ['etapa-spotlight-impermeabilizacao', 'Impermeabilização/recuperação de piso externo', 100, 'concluída'],
+      ['etapa-spotlight-umidade-repintura', 'Tratamento de umidade/mofo e repintura', 50, 'em andamento'],
+      ['etapa-spotlight-garagem-drenagem', 'Recuperação de paredes da garagem/drenagem', 50, 'em andamento'],
+    ];
+    for (const [seedId, nome, percentual, status] of etapasAtividades) {
+      let etapa = obraPerdizes.etapas.find((e) => e.seedId === seedId || e.nome === nome);
+      if (!etapa) {
+        etapa = { id: uid(), seedId, nome, percentual, responsavel: '', dataInicio: '', dataFim: '', status };
+        obraPerdizes.etapas.push(etapa);
+      } else {
+        etapa.seedId = etapa.seedId || seedId;
+        etapa.percentual = percentual;
+        etapa.status = status;
+      }
+    }
+    substituir(obraPerdizes, [[
+      'Saldo de R$ 5.398,50 a faturar/receber é pendência a confirmar com o dono, não conta a receber certa.',
+      'A receber ao concluir as atividades restantes/depósito: R$ 9.086,50 (outra metade das NF de R$ 5.949,00 e R$ 3.137,50).',
+    ]]);
+    appendObs(obraPerdizes, textoOutraMetade);
+  }
+  const propostaPerdizes = db.propostas.find((p) => p.seedId === 'proposta-perdizes-manutencao-predial');
+  if (propostaPerdizes) {
+    propostaPerdizes.status = 'aprovada';
+    substituir(propostaPerdizes, [[
+      'Saldo de R$ 5.398,50 a confirmar.',
+      'A receber ao concluir as atividades restantes/depósito: R$ 9.086,50.',
+    ]]);
+    appendObs(propostaPerdizes, textoOutraMetade);
+    if (typeof propostaPerdizes.descricao === 'string'
+      && !propostaPerdizes.descricao.includes('Total a receber do Spotlight')) {
+      propostaPerdizes.descricao = `${propostaPerdizes.descricao} ${textoOutraMetade}`;
+    }
+  }
+
+  // NF do Spotlight por atividade e conta a receber condicionada.
+  const notasSpotlight = [
+    ['documento-nota-perdizes-nfse-municipal-2', 'Tratamento de umidade/mofo e repintura', 'em andamento — a concluir', 5949],
+    ['documento-nota-perdizes-danfse-1', 'Recuperação de paredes da garagem/drenagem', 'em andamento — a concluir', 3137.50],
+    ['documento-nota-perdizes-danfse-2', 'Impermeabilização/recuperação de piso externo', 'concluída', 0],
+    ['documento-nota-perdizes-danfse-3', 'Impermeabilização/recuperação de piso externo', 'concluída', 0],
+  ];
+  for (const [seedId, atividade, statusAtividade, faltaReceber] of notasSpotlight) {
+    const documento = db.documentos.find((d) => d.seedId === seedId);
+    if (documento) {
+      documento.atividadeSpotlight = atividade;
+      documento.statusAtividade = statusAtividade;
+      documento.valorFaltaReceber = faltaReceber;
+      appendObs(documento, statusAtividade === 'concluída'
+        ? 'Atividade concluída: impermeabilização com duas NF de valores praticamente iguais '
+          + '(R$ 2.770,00 e R$ 2.745,00, total R$ 5.515,00).'
+        : `Atividade em andamento/a concluir: esta NF é a primeira metade; falta receber `
+          + `R$ ${faltaReceber.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} ao concluir.`);
+    }
+  }
+  const aReceberSpotlight = [
+    ['lancamento-a-receber-spotlight-umidade-repintura',
+      'A receber ao concluir — Spotlight: umidade/mofo e repintura (outra metade)', 5949],
+    ['lancamento-a-receber-spotlight-garagem-drenagem',
+      'A receber ao concluir — Spotlight: paredes da garagem/drenagem (outra metade)', 3137.50],
+  ];
+  for (const [seedId, descricao, valor] of aReceberSpotlight) {
+    let lanc = db.lancamentos.find((l) => l.seedId === seedId);
+    if (!lanc) {
+      lanc = { id: uid(), seedId, centroCusto: 'Perdizes - Manutenção Predial',
+        contaBancariaId: '', competencia: '', vencimento: '', pagoEm: '',
+        fornecedorId: '', natureza: '', comportamento: 'variavel', recorrente: 'nao',
+        conciliadoCom: null, criadoEm: now(), criadoPor: 'sistema' };
+      db.lancamentos.push(lanc);
+    }
+    Object.assign(lanc, {
+      obraId: obraPerdizes ? obraPerdizes.id : '',
+      clienteId: obraPerdizes ? (obraPerdizes.clienteId || '') : '',
+      tipo: 'receita', descricao,
+      categoria: 'A receber ao concluir — Spotlight (outra metade)',
+      centroCusto: 'Perdizes - Manutenção Predial',
+      valor, vencimento: '', pagoEm: '', status: 'pendente',
+      observacoes: 'Outra metade no mesmo valor da NF já emitida/recebida desta atividade. '
+        + 'Recebimento condicionado à conclusão das atividades restantes/depósito do Spotlight. '
+        + 'É a receber, não é dinheiro em conta hoje (saldo em conta: R$ 0,00).',
+    });
+  }
+
+  const obraCalimerio = db.obras.find((o) => o.seedId === 'obra-calimerio-reforma-dois-apartamentos');
+  if (obraCalimerio) {
+    obraCalimerio.status = 'encerrada — histórico';
+    obraCalimerio.unicaEmAndamento = false;
+    appendObs(obraCalimerio, 'Obra encerrada/histórico, conforme o dono em 2026-12-08: não está em andamento. '
+      + 'O recebido vinculado é histórico e não é dinheiro em conta hoje.');
+  }
+  const propostaCalimerio = db.propostas.find((p) => p.seedId === 'proposta-icloud-rua-helena');
+  if (propostaCalimerio) {
+    substituir(propostaCalimerio, [[
+      'Proposta aprovada/fechada em execução.',
+      'Proposta aprovada/fechada no histórico; obra encerrada, não está em andamento.',
+    ]]);
+    appendObs(propostaCalimerio, 'Histórico encerrado: recebido vinculado não é dinheiro em conta hoje.');
+  }
+  const obraMr = db.obras.find((o) => o.seedId === 'obra-mr-construcoes-subcontratacao');
+  if (obraMr) {
+    obraMr.status = 'parceria histórica — encerrada (várias obras)';
+    obraMr.unicaEmAndamento = false;
+    appendObs(obraMr, 'Parceria histórica/encerrada, conforme o dono em 2026-12-08: não é obra em andamento. '
+      + 'O recebido da parceria é histórico e não é dinheiro em conta hoje.');
+  }
+  const obraCooperpac = db.obras.find((o) => o.seedId === 'obra-cooperpac');
+  if (obraCooperpac) {
+    obraCooperpac.status = 'encerrada — histórico (NF faturada; recebimento a confirmar)';
+    obraCooperpac.unicaEmAndamento = false;
+    appendObs(obraCooperpac, 'Histórico encerrado, conforme o dono em 2026-12-08: não está em andamento. '
+      + 'NF formal de R$ 14.556,00 mantida; recebimento segue a confirmar, sem evidência no extrato.');
+  }
+  const contratoCooperpac = db.contratos.find((c) => c.seedId === 'contrato-cooperpac');
+  if (contratoCooperpac) {
+    contratoCooperpac.status = 'encerrado — histórico; recebimento a confirmar';
+    appendObs(contratoCooperpac, 'Histórico encerrado; NF formal mantida e recebimento a confirmar.');
+  }
+
+  // Zera o saldo em conta sem apagar o histórico: os extratos PJ finais
+  // estavam zerados e o dono confirmou que não há R$ 1 em conta. As saídas
+  // históricas não foram detalhadas lançamento a lançamento, então o ajuste
+  // compensa o movimento agregado. Calculado manualmente porque esta
+  // migração roda na inicialização, antes das funções financeiras.
+  const arred2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
+  const saldoInicial = db.contasBancarias.reduce((a, c) => a + (Number(c.saldoInicial) || 0), 0);
+  const movimentoSemAjuste = db.lancamentos
+    .filter((l) => l.status === 'pago' && l.seedId !== 'lancamento-ajuste-realidade-saldo-v5')
+    .reduce((a, l) => a + (['receita', 'aporte'].includes(l.tipo)
+      ? Math.abs(Number(l.valor) || 0) : -Math.abs(Number(l.valor) || 0)), 0);
+  const bancoSemLancamento = db.transacoesBanco
+    .filter((t) => !t.lancamentoId)
+    .reduce((a, t) => a + (Number(t.valor) || 0), 0);
+  const saldoAntesDoAjuste = arred2(saldoInicial + movimentoSemAjuste + bancoSemLancamento);
+  let ajuste = db.lancamentos.find((l) => l.seedId === 'lancamento-ajuste-realidade-saldo-v5');
+  if (!ajuste) {
+    ajuste = { id: uid(), seedId: 'lancamento-ajuste-realidade-saldo-v5', obraId: '',
+      centroCusto: 'Empresa', contaBancariaId: '', competencia: '2026-12-08',
+      vencimento: '2026-12-08', pagoEm: '2026-12-08', fornecedorId: '', clienteId: '',
+      natureza: '', comportamento: '', recorrente: 'nao', conciliadoCom: null,
+      criadoEm: now(), criadoPor: 'sistema' };
+    db.lancamentos.push(ajuste);
+  }
+  Object.assign(ajuste, {
+    tipo: 'ajuste_saldo',
+    descricao: 'Ajuste de realidade — saldo em conta zerado (saídas históricas não detalhadas)',
+    categoria: 'Ajuste de saldo',
+    centroCusto: 'Empresa',
+    valor: arred2(-saldoAntesDoAjuste),
+    competencia: '2026-12-08', vencimento: '2026-12-08', pagoEm: '2026-12-08',
+    status: 'pago',
+    observacoes: 'O dono confirmou em 2026-12-08 que a empresa não tem R$ 1 em conta, coerente com os '
+      + 'extratos PJ finais zerados. Recebido/faturamento histórico não é dinheiro disponível hoje. '
+      + 'Este ajuste representa as saídas históricas não detalhadas nos lançamentos agregados e zera o '
+      + 'saldo em conta; não é despesa nova, não entra no DRE e não apaga o histórico recebido.',
+  });
+  db.realidadeFinanceira = {
+    saldoContaConfirmado: 0,
+    confirmadoEm: '2026-12-08',
+    unicaObraEmAndamento: 'Perdizes - Manutenção Predial (Edifício Spotlight), etapa Depósito',
+    recebidoHistoricoSpotlight: 14601.50,
+    aReceberSpotlight: 9086.50,
+    observacao: 'Dinheiro em conta hoje: R$ 0,00. Recebido histórico do Spotlight de R$ 14.601,50 e '
+      + 'a receber de R$ 9.086,50 ao concluir são valores separados e não representam saldo disponível.',
+  };
+
+  db.seedRealidadeFinanceiraV5 = true;
+  audit(null, 'seed.realidade-financeira-v5',
+    'Saldo em conta zerado por ajuste de realidade; única obra em andamento é Perdizes/Edifício Spotlight '
+    + '(depósito; impermeabilização concluída; R$ 9.086,50 a receber ao concluir o restante); Calimerio, Co-Braind/MR e '
+    + 'COOPERPAC marcados como histórico encerrado.');
+  return true;
+}
+
 const seedPainelAplicado = seedInitialData();
 const seedPropostasAplicado = seedPropostasICloud();
 const seedRegistrosAplicado = seedRegistrosReaisV2();
 const seedPixAplicado = seedConfirmacaoPixV3();
 const seedConfirmacoesAplicado = seedConfirmacoesDonoV4();
-if (seedPainelAplicado || seedPropostasAplicado || seedRegistrosAplicado || seedPixAplicado || seedConfirmacoesAplicado) save();
+const seedRealidadeAplicado = seedRealidadeFinanceiraV5();
+if (seedPainelAplicado || seedPropostasAplicado || seedRegistrosAplicado || seedPixAplicado || seedConfirmacoesAplicado || seedRealidadeAplicado) save();
 
 function publicUser(u) {
   if (!u) return null;
@@ -1171,24 +1411,39 @@ function normalizarLancamento(item) {
   item.recorrente = ['sim', 'nao'].includes(item.recorrente) ? item.recorrente : 'nao';
   return item;
 }
+const movimentoLancamento = (l) => (l.tipo === 'ajuste_saldo'
+  ? num(l.valor)
+  : (['receita', 'aporte'].includes(l.tipo) ? valorAbs(l) : -valorAbs(l)));
 function saldoBancarioData() {
   const saldoInicial = round2(db.contasBancarias.reduce((a, c) => a + num(c.saldoInicial), 0));
   const pagos = db.lancamentos.filter((l) => l.status === 'pago');
-  const movimentoLancamentos = round2(pagos.reduce((a, l) => a + (['receita', 'aporte'].includes(l.tipo) ? valorAbs(l) : -valorAbs(l)), 0));
+  const movimentoLancamentos = round2(pagos.reduce((a, l) => a + movimentoLancamento(l), 0));
   // Movimentação do extrato ainda sem lançamento também já está no banco.
   const bancoSemLancamento = round2(db.transacoesBanco.filter((t) => !t.lancamentoId)
     .reduce((a, t) => a + num(t.valor), 0));
   const contas = db.contasBancarias.map((c) => {
     const mov = pagos.filter((l) => l.contaBancariaId === c.id)
-      .reduce((a, l) => a + (l.tipo === 'receita' ? valorAbs(l) : -valorAbs(l)), 0);
+      .reduce((a, l) => a + movimentoLancamento(l), 0);
     return { ...c, saldoAtual: round2(num(c.saldoInicial) + mov) };
   });
+  const saldoBancario = round2(saldoInicial + movimentoLancamentos + bancoSemLancamento);
   return {
     saldoInicial, movimentoLancamentosPagos: movimentoLancamentos,
-    bancoSemLancamento, saldoBancario: round2(saldoInicial + movimentoLancamentos + bancoSemLancamento),
+    bancoSemLancamento, saldoBancario,
+    // Separação de realidade: dinheiro em conta hoje não é o recebido
+    // histórico nem o que ainda está a receber.
+    dinheiroEmContaHoje: saldoBancario,
+    recebidoHistorico: somaLanc(pagos.filter((l) => l.tipo === 'receita')),
+    aportesHistorico: somaLanc(pagos.filter((l) => l.tipo === 'aporte')),
+    ajusteRealidade: round2(pagos.filter((l) => l.tipo === 'ajuste_saldo')
+      .reduce((a, l) => a + num(l.valor), 0)),
+    aReceber: somaLanc(db.lancamentos.filter((l) => l.tipo === 'receita' && l.status !== 'pago')),
+    aPagar: somaLanc(db.lancamentos.filter((l) => l.tipo === 'despesa' && l.status !== 'pago')),
+    notaRealidade: 'Dinheiro em conta hoje é o saldo bancário atual. Recebido historicamente '
+      + 'e a receber são valores separados e não representam saldo disponível.',
     contas,
     semContaVinculada: round2(pagos.filter((l) => !l.contaBancariaId)
-      .reduce((a, l) => a + (['receita', 'aporte'].includes(l.tipo) ? valorAbs(l) : -valorAbs(l)), 0)),
+      .reduce((a, l) => a + movimentoLancamento(l), 0)),
   };
 }
 function medicaoValores(m) {
@@ -1235,7 +1490,7 @@ function metasData() {
   const despesas = somaLanc(doMes.filter((l) => l.tipo === 'despesa'));
   const margem = receita > 0 ? round2(((receita - despesas) / receita) * 100) : null;
   const caixa = saldoBancarioData().saldoBancario;
-  const obrasAtivas = db.obras.filter((o) => !/conclu|entregue|cancel/i.test(String(o.status || ''))).length;
+  const obrasAtivas = db.obras.filter((o) => !/conclu|entregue|cancel|encerr|hist[oó]ric|faturada/i.test(String(o.status || ''))).length;
   const progresso = (atual, alvo) => (atual !== null && num(alvo) > 0 ? Math.min(100, Math.max(0, Math.round((atual / num(alvo)) * 100))) : null);
   return { mes, meta, atual: { receita, margemPercentual: margem, caixa, obrasAtivas },
     progresso: meta ? { receita: progresso(receita, meta.receitaMeta), margem: progresso(margem, meta.margemMeta),
@@ -1260,8 +1515,24 @@ function faturamentoData() {
     totalFormal,
     notasQuantidade: notas.length,
     perdizes: { faturado: round2(notasPerdizes.reduce((a, d) => a + Math.abs(Number(d.valor) || 0), 0)),
-      recebido: recebidoPerdizes, orcamento: 20000,
-      saldoAConfirmar: round2(20000 - recebidoPerdizes) },
+      recebido: recebidoPerdizes, recebidoHistorico: recebidoPerdizes, orcamento: 20000,
+      // Só a impermeabilização foi concluída (R$ 2.770,00 + R$ 2.745,00).
+      // Nas outras atividades falta a outra metade no mesmo valor da NF:
+      // R$ 5.949,00 + R$ 3.137,50 = R$ 9.086,50 ao concluir.
+      aReceber: round2(db.lancamentos
+        .filter((l) => String(l.seedId || '').startsWith('lancamento-a-receber-spotlight-') && l.status !== 'pago')
+        .reduce((a, l) => a + valorAbs(l), 0)),
+      saldoAReceberAoConcluir: 9086.50,
+      atividades: [
+        { nome: 'Impermeabilização/recuperação de piso externo', status: 'concluída',
+          recebido: 5515, faltaReceber: 0 },
+        { nome: 'Tratamento de umidade/mofo e repintura', status: 'em andamento — a concluir',
+          recebido: 5949, faltaReceber: 5949 },
+        { nome: 'Recuperação de paredes da garagem/drenagem', status: 'em andamento — a concluir',
+          recebido: 3137.50, faltaReceber: 3137.50 },
+      ],
+      outraMetade: { descricao: 'A receber do Spotlight ao concluir as atividades restantes/depósito',
+        valor: 9086.50, aConfirmar: false, condicionadoAConclusao: true } },
     cooperpac: { faturado: round2(cooperpac.reduce((a, d) => a + Math.abs(Number(d.valor) || 0), 0)),
       recebimento: 'a confirmar' },
     entradasIndiretas: round2(indiretas.reduce((a, l) => a + valorAbs(l), 0)),
@@ -1269,7 +1540,10 @@ function faturamentoData() {
     receitaSemNotaCalimerio: somaSemNota('calimerio'),
     receitaSemNotaMr: somaSemNota('mr constru'),
     aportes: round2(aportes.reduce((a, l) => a + valorAbs(l), 0)),
-    nota: 'Faturamento formal = notas fiscais emitidas. Receita de obra sem nota confirmada pelo dono (Calimerio/Marielle e parceria Co-Braind/MR Construções) é separada e não entra no faturamento formal; o restante sem identificação segue como obra indireta/a identificar.',
+    dinheiroEmContaHoje: saldoBancarioData().dinheiroEmContaHoje,
+    recebidoHistorico: saldoBancarioData().recebidoHistorico,
+    aReceber: saldoBancarioData().aReceber,
+    nota: 'Faturamento formal histórico = notas fiscais emitidas. Receita de obra sem nota confirmada pelo dono (Calimerio/Marielle e parceria Co-Braind/MR Construções) é separada e não entra no faturamento formal; o restante sem identificação segue como obra indireta/a identificar. Nada disso é dinheiro em conta hoje: o saldo atual está separado acima.',
   };
 }
 function podeVerDocumentoRestrito(user) {
@@ -1381,7 +1655,7 @@ function dreData(inicio, fim, obraId) {
   const abertos = lanc.filter((l) => l.status !== 'pago');
   return {
     nome: 'DRE simplificado (por competência)',
-    nota: 'Não é DRE contábil formal: usa lançamentos do sistema, competência quando houver e classificação OPEX/CAPEX/categoria.',
+    nota: 'Não é DRE contábil formal: usa lançamentos do sistema, competência quando houver e classificação OPEX/CAPEX/categoria. Resultado histórico não é dinheiro em conta hoje.',
     inicio: inicio || '', fim: fim || '', obraId: obraId || '',
     receitas: grupo(receitasArr), despesas: grupo(despesasArr),
     receitaBruta: totalReceitas, totalReceitas, impostos, custoDireto,
@@ -1530,7 +1804,8 @@ function cicloCaixaData(user) {
     .reduce((a, l) => a + Math.abs(num(l.valor)), 0);
   const capitalPreso = round2(aReceberLancamentos + aReceberMedicoes + estoqueValor - aPagar);
 
-  const buracoPeriodo = (lanc, meds, dias) => {
+  const saldoContaHoje = isRestricted(user) ? null : saldoBancarioData().dinheiroEmContaHoje;
+  const buracoPeriodo = (lanc, meds, dias, saldoInicialPeriodo = 0) => {
     const limite = new Date(`${hoje}T00:00:00Z`); limite.setUTCDate(limite.getUTCDate() + dias);
     const limiteIso = limite.toISOString().slice(0, 10);
     const venceAte = (data) => !dataValida(data) || data <= limiteIso; // inclui vencidos e sem vencimento
@@ -1539,12 +1814,16 @@ function cicloCaixaData(user) {
       + meds.filter((m) => venceAte(m.data)).reduce((a, m) => a + medicaoValores(m).valorLiquido, 0);
     const pagar = lanc.filter((l) => l.tipo === 'despesa' && l.status !== 'pago' && venceAte(l.vencimento))
       .reduce((a, l) => a + Math.abs(num(l.valor)), 0);
+    // O buraco considera o dinheiro que já está em conta hoje: com saldo
+    // zerado, qualquer saída sem entrada correspondente é falta de caixa.
+    const buraco = round2(pagar - receber - num(saldoInicialPeriodo));
     return {
       dias, aReceber: round2(receber), aPagar: round2(pagar),
-      buraco: round2(pagar - receber), faltaCaixa: pagar - receber > 0,
+      saldoContaHoje: round2(num(saldoInicialPeriodo)),
+      buraco, faltaCaixa: buraco > 0,
     };
   };
-  const buracos = [30, 60, 90].map((d) => buracoPeriodo(lancamentos, medicoesAReceber, d));
+  const buracos = [30, 60, 90].map((d) => buracoPeriodo(lancamentos, medicoesAReceber, d, saldoContaHoje || 0));
 
   const grupos = new Map();
   const grupoDe = (obraId) => {
@@ -1604,7 +1883,8 @@ function cicloCaixaData(user) {
   if (cicloDias !== null && cicloDias >= 60) alertas.push({ tipo: 'ciclo_longo', mensagem: `Ciclo de caixa longo: ${cicloDias} dias com dinheiro preso na operação.` });
   else if (cicloDias !== null && cicloDias >= 45) alertas.push({ tipo: 'ciclo_longo', mensagem: `Ciclo de caixa de ${cicloDias} dias — vale encurtar recebimento ou alongar pagamento.` });
   if (tendencia && tendencia.variacaoDias >= 7) alertas.push({ tipo: 'ciclo_crescente', mensagem: `O ciclo cresceu ${tendencia.variacaoDias} dias nos últimos 90 dias (de ${tendencia.cicloAnteriorDias} para ${tendencia.cicloRecenteDias}).` });
-  if (buracos[0].faltaCaixa) alertas.push({ tipo: 'buraco_30', mensagem: `Nos próximos 30 dias faltam ${buracos[0].buraco.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}: sai mais do que entra (inclui contas vencidas).` });
+  if (saldoContaHoje !== null && saldoContaHoje <= 0) alertas.push({ tipo: 'saldo_zero', mensagem: `Dinheiro em conta hoje: ${saldoContaHoje.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}. Recebido histórico não é saldo disponível.` });
+  if (buracos[0].faltaCaixa) alertas.push({ tipo: 'buraco_30', mensagem: `Nos próximos 30 dias faltam ${buracos[0].buraco.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} considerando o saldo em conta de hoje (inclui contas vencidas).` });
   if (vencidasReceber.length) alertas.push({ tipo: 'receber_vencido', mensagem: `${vencidasReceber.length} conta(s) a receber vencida(s), somando ${vencidasReceber.reduce((a, l) => a + Math.abs(num(l.valor)), 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}.` });
   if (vencidasPagar.length) alertas.push({ tipo: 'pagar_vencido', mensagem: `${vencidasPagar.length} conta(s) a pagar vencida(s), somando ${vencidasPagar.reduce((a, l) => a + Math.abs(num(l.valor)), 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}.` });
   const capitalPositivoTotal = porObra.filter((o) => o.capitalPreso > 0).reduce((a, o) => a + o.capitalPreso, 0);
@@ -1621,6 +1901,8 @@ function cicloCaixaData(user) {
 
   return {
     hoje, pmr, pmp, estoque, cicloDias, incluiEstoque,
+    saldoContaHoje,
+    dinheiroEmContaHoje: saldoContaHoje,
     capitalPreso,
     componentes: {
       aReceber: round2(aReceberLancamentos + aReceberMedicoes),
@@ -1654,7 +1936,7 @@ function indicadoresData(user) {
     const resultadoRealizado = round2(receitasPagas - despesasPagas);
     const margem = (rec, custo) => (rec > 0 ? round2(((rec - custo) / rec) * 100) : null);
     return {
-      obraId: o.id, obraNome: o.nome, progresso: obraProgresso(o), orcamento: num(o.orcamento), areaM2: num(o.areaM2),
+      obraId: o.id, obraNome: o.nome, obraStatus: o.status || '', progresso: obraProgresso(o), orcamento: num(o.orcamento), areaM2: num(o.areaM2),
       receitas, despesas, resultado, receitasPagas, despesasPagas, resultadoRealizado,
       receitasAbertas: round2(receitas - receitasPagas), despesasAbertas: round2(despesas - despesasPagas),
       custoDireto, custoDiretoPago, impostos,
@@ -1765,8 +2047,13 @@ function dashboardData(user) {
       valorPendente: db.propostas.filter((p) => p.status === 'pendente').reduce((a, p) => a + num(p.valor), 0),
       valorRecusado: db.propostas.filter((p) => p.status === 'recusada').reduce((a, p) => a + num(p.valor), 0),
     },
-    fluxoCaixa: { receitasPagas, despesasPagas, saldoRealizado: receitasPagas - despesasPagas, aReceber, aPagar,
-      saldoPrevisto: receitasPagas - despesasPagas + aReceber - aPagar,
+    fluxoCaixa: { receitasPagas, despesasPagas,
+      recebidoHistorico: round2(receitasPagas),
+      // Saldo realizado é o movimento pago total (inclui aporte e ajuste de
+      // realidade), não receitas históricas menos despesas detalhadas.
+      saldoRealizado: saldoBancarioData().movimentoLancamentosPagos,
+      aReceber, aPagar,
+      saldoPrevisto: round2(saldoBancarioData().saldoBancario + aReceber - aPagar),
       ...saldoBancarioData(),
       saldoPrevistoBancario: round2(saldoBancarioData().saldoBancario + aReceber - aPagar) },
     metas: (can(user, 'financeiro') || can(user, 'indicadores')) ? metasData() : null,
@@ -1809,6 +2096,7 @@ async function handleApi(req, res, url) {
     seedRegistrosReaisV2();
     seedConfirmacaoPixV3();
     seedConfirmacoesDonoV4();
+    seedRealidadeFinanceiraV5();
     const dono = { id: uid(), nome, email, senhaHash: hashPassword(senha), cargo: 'dono', permissoes: normalizePerms(null, 'dono'), obraIds: [], ativo: true, criadoEm: now() };
     db.users.push(dono);
     audit(dono, 'setup', 'Conta do dono criada na configuração inicial.');
@@ -2015,7 +2303,7 @@ async function handleApi(req, res, url) {
       const des = ls.filter((l) => l.tipo === 'despesa').reduce((a, l) => a + Math.abs(l.valor), 0);
       const desPagas = ls.filter((l) => l.tipo === 'despesa' && l.status === 'pago').reduce((a, l) => a + Math.abs(l.valor), 0);
       const recPagas = ls.filter((l) => l.tipo === 'receita' && l.status === 'pago').reduce((a, l) => a + Math.abs(l.valor), 0);
-      return { obraId: o.id, obraNome: o.nome, receitas: rec, despesas: des, resultado: rec - des,
+      return { obraId: o.id, obraNome: o.nome, obraStatus: o.status || '', receitas: rec, despesas: des, resultado: rec - des,
         orcamento: num(o.orcamento), despesasPagas: desPagas, receitasPagas: recPagas,
         saldoOrcamento: num(o.orcamento) - des };
     });
@@ -2177,7 +2465,9 @@ async function handleApi(req, res, url) {
       ['Break-even mensal', ind.empresa.breakEven.mensal ?? 'sem base suficiente'],
       ['Burn rate mensal', ind.empresa.burnRateMensal ?? 'sem base suficiente'],
       ['Runway (meses)', ind.empresa.runwayMeses ?? ''],
-      ['Saldo bancário', ind.empresa.saldoBancario.saldoBancario],
+      ['Dinheiro em conta hoje (saldo bancário)', ind.empresa.saldoBancario.dinheiroEmContaHoje],
+      ['Recebido historicamente (não é saldo disponível)', ind.empresa.saldoBancario.recebidoHistorico],
+      ['A receber', ind.empresa.saldoBancario.aReceber],
       ['Etapas atrasadas', ind.cronograma.etapasAtrasadas], ['Atraso médio (dias)', ind.cronograma.atrasoMedioDias],
       ['Estoque crítico', ind.estoqueCritico], ['Contas vencidas (qtd)', ind.contasVencidas.quantidade],
       ['Contas vencidas (valor)', ind.contasVencidas.valor],
@@ -2206,7 +2496,7 @@ async function handleApi(req, res, url) {
     const obraNomeCsv = (id) => (db.obras.find((o) => o.id === id) || {}).nome || '';
     return sendCsv(res, 'lancamentos-j4.csv', [
       ['Descrição', 'Tipo', 'Categoria', 'Centro de custo', 'Obra', 'Valor', 'Competência', 'Vencimento', 'Pago em', 'Status', 'OPEX/CAPEX', 'Fixo/Variável', 'Recorrente', 'Observações'],
-      ...db.lancamentos.map((l) => [l.descricao, l.tipo, l.categoria || '', l.centroCusto || '', obraNomeCsv(l.obraId), Math.abs(l.valor), l.competencia || '', l.vencimento || '', l.pagoEm || '', l.status, l.natureza || '', l.comportamento || '', l.recorrente || '', l.observacoes || '']),
+      ...db.lancamentos.map((l) => [l.descricao, l.tipo, l.categoria || '', l.centroCusto || '', obraNomeCsv(l.obraId), l.tipo === 'ajuste_saldo' ? num(l.valor) : Math.abs(l.valor), l.competencia || '', l.vencimento || '', l.pagoEm || '', l.status, l.natureza || '', l.comportamento || '', l.recorrente || '', l.observacoes || '']),
     ]);
   }
 
