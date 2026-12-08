@@ -20,7 +20,7 @@ const SESSION_DAYS = 7;
 
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
-const MODULES = ['dashboard', 'propostas', 'obras', 'diario', 'compras', 'financeiro', 'clientes', 'fornecedores', 'rh', 'usuarios', 'auditoria'];
+const MODULES = ['dashboard', 'propostas', 'obras', 'diario', 'compras', 'cotacoes', 'estoque', 'tarefas', 'medicoes', 'documentos', 'orcamento', 'financeiro', 'clientes', 'fornecedores', 'rh', 'usuarios', 'auditoria'];
 const ROLES = ['dono', 'engenheiro', 'encarregado', 'financeiro', 'compras', 'rh', 'campo'];
 
 function perms(spec) {
@@ -33,18 +33,18 @@ function perms(spec) {
 }
 const ROLE_PERMS = {
   dono: perms(Object.fromEntries(MODULES.map((m) => [m, 'edit']))),
-  engenheiro: perms({ dashboard: 'view', propostas: 'edit', obras: 'edit', diario: 'edit', compras: 'edit', financeiro: 'view', clientes: 'edit', fornecedores: 'view', rh: 'view' }),
-  encarregado: perms({ dashboard: 'view', obras: 'view', diario: 'edit', compras: 'edit' }),
-  financeiro: perms({ dashboard: 'view', propostas: 'view', obras: 'view', compras: 'view', financeiro: 'edit', clientes: 'edit', fornecedores: 'edit' }),
-  compras: perms({ dashboard: 'view', obras: 'view', compras: 'edit', fornecedores: 'edit', financeiro: 'view' }),
-  rh: perms({ dashboard: 'view', obras: 'view', diario: 'view', rh: 'edit' }),
-  campo: perms({ dashboard: 'view', obras: 'view', diario: 'edit' }),
+  engenheiro: perms({ dashboard: 'view', propostas: 'edit', obras: 'edit', diario: 'edit', compras: 'edit', cotacoes: 'edit', estoque: 'view', tarefas: 'edit', medicoes: 'edit', documentos: 'edit', orcamento: 'edit', financeiro: 'view', clientes: 'edit', fornecedores: 'view', rh: 'view' }),
+  encarregado: perms({ dashboard: 'view', obras: 'view', diario: 'edit', compras: 'edit', estoque: 'view', tarefas: 'edit', documentos: 'view' }),
+  financeiro: perms({ dashboard: 'view', propostas: 'view', obras: 'view', compras: 'view', cotacoes: 'view', estoque: 'view', tarefas: 'view', medicoes: 'view', documentos: 'view', orcamento: 'view', financeiro: 'edit', clientes: 'edit', fornecedores: 'edit' }),
+  compras: perms({ dashboard: 'view', obras: 'view', compras: 'edit', cotacoes: 'edit', estoque: 'edit', tarefas: 'view', documentos: 'view', orcamento: 'view', fornecedores: 'edit', financeiro: 'view' }),
+  rh: perms({ dashboard: 'view', obras: 'view', diario: 'view', tarefas: 'edit', documentos: 'view', rh: 'edit' }),
+  campo: perms({ dashboard: 'view', obras: 'view', diario: 'edit', estoque: 'view', tarefas: 'view' }),
 };
 
 function emptyDb() {
   return {
     users: [], sessions: [], propostas: [], obras: [], clientes: [], fornecedores: [],
-    compras: [], lancamentos: [], diario: [], rh: [], transacoesBanco: [], auditoria: [],
+    compras: [], cotacoes: [], estoque: [], tarefas: [], medicoes: [], documentos: [], orcamento: [], lancamentos: [], diario: [], rh: [], transacoesBanco: [], auditoria: [],
   };
 }
 let db = emptyDb();
@@ -105,7 +105,8 @@ function normalizePerms(input, role) {
 function can(user, module, level = 'view') {
   if (!user || !user.ativo) return false;
   if (user.cargo === 'dono') return true;
-  const p = user.permissoes && user.permissoes[module];
+  const p = (user.permissoes && user.permissoes[module])
+    || (ROLE_PERMS[user.cargo] && ROLE_PERMS[user.cargo][module]);
   return !!(p && p[level]);
 }
 const isRestricted = (user) => ['encarregado', 'campo'].includes(user.cargo);
@@ -188,6 +189,12 @@ const COLLECTIONS = {
   compras: { module: 'compras', fields: ['obraId', 'etapa', 'item', 'quantidade', 'unidade', 'urgencia', 'observacoes', 'status', 'fornecedorId', 'valorEstimado'], numbers: ['quantidade', 'valorEstimado'] },
   lancamentos: { module: 'financeiro', fields: ['obraId', 'tipo', 'descricao', 'categoria', 'valor', 'vencimento', 'pagoEm', 'status', 'fornecedorId', 'clienteId'], numbers: ['valor'] },
   rh: { module: 'rh', fields: ['nome', 'cargo', 'obraId', 'telefone', 'documento', 'admissao', 'status', 'avaliacao', 'observacoes'], numbers: [] },
+  estoque: { module: 'estoque', fields: ['nome', 'categoria', 'unidade', 'quantidade', 'estoqueMinimo', 'obraId', 'local', 'observacoes'], numbers: ['quantidade', 'estoqueMinimo'] },
+  cotacoes: { module: 'cotacoes', fields: ['obraId', 'compraId', 'item', 'fornecedorId', 'fornecedorNome', 'valor', 'prazoDias', 'condicoes', 'status', 'observacoes'], numbers: ['valor', 'prazoDias'] },
+  tarefas: { module: 'tarefas', fields: ['titulo', 'descricao', 'responsavel', 'obraId', 'prazo', 'prioridade', 'status'], numbers: [] },
+  medicoes: { module: 'medicoes', fields: ['obraId', 'titulo', 'periodo', 'data', 'percentual', 'valor', 'status', 'observacoes'], numbers: ['percentual', 'valor'] },
+  documentos: { module: 'documentos', fields: ['obraId', 'titulo', 'tipo', 'observacoes'], numbers: [] },
+  orcamento: { module: 'orcamento', fields: ['obraId', 'categoria', 'descricao', 'valorPrevisto'], numbers: ['valorPrevisto'] },
 };
 function pickFields(cfg, body) {
   const out = {};
@@ -213,6 +220,24 @@ function savePhoto(dataUrl) {
   if (!magicOk) throw Object.assign(new Error('O arquivo não é uma imagem válida.'), { status: 400 });
   const ext = m[1] === 'jpeg' ? 'jpg' : m[1];
   const name = `${Date.now()}-${crypto.randomBytes(6).toString('hex')}.${ext}`;
+  fs.writeFileSync(path.join(UPLOAD_DIR, name), buf);
+  return name;
+}
+
+function saveDocument(dataUrl) {
+  const m = /^data:(application\/pdf|image\/(jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || ''));
+  if (!m) throw Object.assign(new Error('Documento inválido: envie PDF, JPG, PNG ou WebP.'), { status: 400 });
+  const buf = Buffer.from(m[3], 'base64');
+  if (buf.length > MAX_PHOTO) throw Object.assign(new Error('Documento grande demais (limite 5 MB).'), { status: 413 });
+  const tipo = m[1];
+  const magicOk =
+    (tipo === 'application/pdf' && buf.toString('ascii', 0, 4) === '%PDF') ||
+    (tipo === 'image/jpeg' && buf[0] === 0xff && buf[1] === 0xd8) ||
+    (tipo === 'image/png' && buf[0] === 0x89 && buf[1] === 0x50) ||
+    (tipo === 'image/webp' && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP');
+  if (!magicOk) throw Object.assign(new Error('O arquivo não é um documento válido.'), { status: 400 });
+  const ext = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[tipo];
+  const name = `doc-${Date.now()}-${crypto.randomBytes(6).toString('hex')}.${ext}`;
   fs.writeFileSync(path.join(UPLOAD_DIR, name), buf);
   return name;
 }
@@ -265,7 +290,35 @@ function dashboardData(user) {
   const despesasPagas = sum(lanc.filter((l) => l.tipo === 'despesa' && l.status === 'pago'));
   const aReceber = sum(lanc.filter((l) => l.tipo === 'receita' && l.status !== 'pago'));
   const aPagar = sum(lanc.filter((l) => l.tipo === 'despesa' && l.status !== 'pago'));
+  const meses = [];
+  for (let i = 5; i >= 0; i -= 1) {
+    const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i);
+    const chave = d.toISOString().slice(0, 7);
+    const doMes = lanc.filter((l) => l.status === 'pago' && String(l.pagoEm || l.vencimento || '').slice(0, 7) === chave);
+    meses.push({
+      mes: chave,
+      receitas: sum(doMes.filter((l) => l.tipo === 'receita')),
+      despesas: sum(doMes.filter((l) => l.tipo === 'despesa')),
+    });
+  }
+  const despesasPorCategoria = {};
+  for (const l of lanc.filter((x) => x.tipo === 'despesa')) {
+    const cat = l.categoria || 'Sem categoria';
+    despesasPorCategoria[cat] = (despesasPorCategoria[cat] || 0) + Math.abs(l.valor);
+  }
+  const estoqueVisivel = filterByObra(user, db.estoque);
   return {
+    fluxo6Meses: meses,
+    despesasPorCategoria: Object.entries(despesasPorCategoria).map(([categoria, valor]) => ({ categoria, valor })).sort((a, b) => b.valor - a.valor),
+    despesasPorObra: obras.map((o) => ({
+      obraId: o.id, obraNome: o.nome,
+      despesas: sum(db.lancamentos.filter((l) => l.obraId === o.id && l.tipo === 'despesa')),
+      receitas: sum(db.lancamentos.filter((l) => l.obraId === o.id && l.tipo === 'receita')),
+      orcamento: num(o.orcamento),
+    })).sort((a, b) => b.despesas - a.despesas),
+    estoqueBaixo: estoqueVisivel.filter((i) => num(i.quantidade) <= num(i.estoqueMinimo)),
+    tarefasPendentes: filterByObra(user, db.tarefas).filter((t) => t.status !== 'concluida').length,
+    medicoesPendentes: filterByObra(user, db.medicoes).filter((m) => m.status === 'pendente').length,
     obras: obras.map((o) => ({
       ...o,
       progresso: o.etapas && o.etapas.length
@@ -278,6 +331,8 @@ function dashboardData(user) {
       pendentes: db.propostas.filter((p) => p.status === 'pendente').length,
       recusadas: db.propostas.filter((p) => p.status === 'recusada').length,
       valorAprovado: db.propostas.filter((p) => p.status === 'aprovada').reduce((a, p) => a + num(p.valor), 0),
+      valorPendente: db.propostas.filter((p) => p.status === 'pendente').reduce((a, p) => a + num(p.valor), 0),
+      valorRecusado: db.propostas.filter((p) => p.status === 'recusada').reduce((a, p) => a + num(p.valor), 0),
     },
     fluxoCaixa: { receitasPagas, despesasPagas, saldoRealizado: receitasPagas - despesasPagas, aReceber, aPagar, saldoPrevisto: receitasPagas - despesasPagas + aReceber - aPagar },
     comprasPendentes: filterByObra(user, db.compras).filter((c) => c.status === 'solicitada').length,
@@ -337,8 +392,11 @@ async function handleApi(req, res, url) {
   if (parts[1] === 'dashboard' && method === 'GET') {
     if (!can(user, 'dashboard')) return fail(res, 403, 'Sem permissão para o painel.');
     const data = dashboardData(user);
-    if (!can(user, 'financeiro')) data.fluxoCaixa = null;
+    if (!can(user, 'financeiro')) { data.fluxoCaixa = null; data.fluxo6Meses = null; data.despesasPorCategoria = null; data.despesasPorObra = null; }
     if (!can(user, 'propostas')) data.propostas = null;
+    if (!can(user, 'estoque')) data.estoqueBaixo = null;
+    if (!can(user, 'tarefas')) data.tarefasPendentes = null;
+    if (!can(user, 'medicoes')) data.medicoesPendentes = null;
     return sendJson(res, 200, data);
   }
   if (parts[1] === 'auditoria' && method === 'GET') {
@@ -396,7 +454,7 @@ async function handleApi(req, res, url) {
     if (!obra) return fail(res, 404, 'Obra não encontrada.');
     obra.etapas = obra.etapas || [];
     if (method === 'POST') {
-      const etapa = { id: uid(), nome: str(body.nome, 160), percentual: Math.min(100, Math.max(0, num(body.percentual))), responsavel: str(body.responsavel, 120) };
+      const etapa = { id: uid(), nome: str(body.nome, 160), percentual: Math.min(100, Math.max(0, num(body.percentual))), responsavel: str(body.responsavel, 120), dataInicio: str(body.dataInicio, 10), dataFim: str(body.dataFim, 10) };
       if (!etapa.nome) return fail(res, 400, 'Informe o nome da etapa/escopo.');
       obra.etapas.push(etapa);
       audit(user, 'obra.etapa.criar', `${obra.nome}: etapa "${etapa.nome}".`);
@@ -409,6 +467,8 @@ async function handleApi(req, res, url) {
       if (body.nome !== undefined) etapa.nome = str(body.nome, 160);
       if (body.percentual !== undefined) etapa.percentual = Math.min(100, Math.max(0, num(body.percentual)));
       if (body.responsavel !== undefined) etapa.responsavel = str(body.responsavel, 120);
+      if (body.dataInicio !== undefined) etapa.dataInicio = str(body.dataInicio, 10);
+      if (body.dataFim !== undefined) etapa.dataFim = str(body.dataFim, 10);
       audit(user, 'obra.etapa.alterar', `${obra.nome}: etapa "${etapa.nome}" em ${etapa.percentual}%.`);
       await save();
       return sendJson(res, 200, { item: etapa, obra });
@@ -487,9 +547,88 @@ async function handleApi(req, res, url) {
       const ls = db.lancamentos.filter((l) => l.obraId === o.id);
       const rec = ls.filter((l) => l.tipo === 'receita').reduce((a, l) => a + Math.abs(l.valor), 0);
       const des = ls.filter((l) => l.tipo === 'despesa').reduce((a, l) => a + Math.abs(l.valor), 0);
-      return { obraId: o.id, obraNome: o.nome, receitas: rec, despesas: des, resultado: rec - des };
+      const desPagas = ls.filter((l) => l.tipo === 'despesa' && l.status === 'pago').reduce((a, l) => a + Math.abs(l.valor), 0);
+      const recPagas = ls.filter((l) => l.tipo === 'receita' && l.status === 'pago').reduce((a, l) => a + Math.abs(l.valor), 0);
+      return { obraId: o.id, obraNome: o.nome, receitas: rec, despesas: des, resultado: rec - des,
+        orcamento: num(o.orcamento), despesasPagas: desPagas, receitasPagas: recPagas,
+        saldoOrcamento: num(o.orcamento) - des };
     });
-    return sendJson(res, 200, { fluxoCaixa: dashboardData(user).fluxoCaixa, porObra });
+    const dash = dashboardData(user);
+    return sendJson(res, 200, { fluxoCaixa: dash.fluxoCaixa, porObra,
+      despesasPorCategoria: dash.despesasPorCategoria, fluxo6Meses: dash.fluxo6Meses });
+  }
+
+  /* Orçamento: previsto × realizado por item/categoria da obra */
+  if (parts[1] === 'orcamento' && method === 'GET') {
+    if (!can(user, 'orcamento')) return fail(res, 403, 'Sem permissão para o orçamento.');
+    const itens = filterByObra(user, db.orcamento).map((i) => {
+      const realizado = db.lancamentos
+        .filter((l) => l.tipo === 'despesa' && l.obraId === i.obraId
+          && String(l.categoria || '').toLowerCase() === String(i.categoria || '').toLowerCase())
+        .reduce((a, l) => a + Math.abs(l.valor), 0);
+      const realizadoPago = db.lancamentos
+        .filter((l) => l.tipo === 'despesa' && l.status === 'pago' && l.obraId === i.obraId
+          && String(l.categoria || '').toLowerCase() === String(i.categoria || '').toLowerCase())
+        .reduce((a, l) => a + Math.abs(l.valor), 0);
+      return { ...i, realizado, realizadoPago, diferenca: num(i.valorPrevisto) - realizado,
+        percentualConsumido: num(i.valorPrevisto) > 0 ? Math.round((realizado / num(i.valorPrevisto)) * 100) : 0 };
+    });
+    return sendJson(res, 200, { itens });
+  }
+
+  /* Cotação escolhida: marca as demais do mesmo item/obra como recusadas */
+  if (parts[1] === 'cotacoes' && parts[3] === 'escolher' && method === 'POST') {
+    if (!can(user, 'cotacoes', 'edit')) return fail(res, 403, 'Sem permissão para escolher cotação.');
+    const alvo = db.cotacoes.find((c) => c.id === parts[2]);
+    if (!alvo) return fail(res, 404, 'Cotação não encontrada.');
+    if (alvo.obraId && !canAccessObra(user, alvo.obraId)) return fail(res, 403, 'Você só acessa as obras atribuídas a você.');
+    for (const c of db.cotacoes) {
+      if (c.obraId === alvo.obraId && String(c.item).toLowerCase() === String(alvo.item).toLowerCase()) {
+        c.status = c.id === alvo.id ? 'escolhida' : 'recusada';
+      }
+    }
+    audit(user, 'cotacoes.escolher', `Escolheu cotação de "${alvo.item}" (${alvo.fornecedorNome || 'fornecedor'}).`);
+    await save();
+    return sendJson(res, 200, { item: alvo });
+  }
+
+  /* Medição aprovada gera conta a receber (uma única vez) */
+  if (parts[1] === 'medicoes' && parts[3] === 'aprovar' && method === 'POST') {
+    if (!can(user, 'medicoes', 'edit')) return fail(res, 403, 'Sem permissão para aprovar medição.');
+    const med = db.medicoes.find((m) => m.id === parts[2]);
+    if (!med) return fail(res, 404, 'Medição não encontrada.');
+    if (med.obraId && !canAccessObra(user, med.obraId)) return fail(res, 403, 'Você só acessa as obras atribuídas a você.');
+    if (!med.lancamentoId && num(med.valor) > 0) {
+      const obra = db.obras.find((o) => o.id === med.obraId);
+      const lanc = { id: uid(), obraId: med.obraId || '', tipo: 'receita',
+        descricao: `Medição ${med.titulo || med.periodo || ''}${obra ? ' — ' + obra.nome : ''}`.trim(),
+        categoria: 'Medição', valor: Math.abs(num(med.valor)), vencimento: med.data || '',
+        pagoEm: '', status: 'pendente', fornecedorId: '', clienteId: obra ? (obra.clienteId || '') : '',
+        conciliadoCom: null, criadoEm: now(), criadoPor: user.nome };
+      db.lancamentos.push(lanc);
+      med.lancamentoId = lanc.id;
+    }
+    med.status = 'aprovada';
+    audit(user, 'medicoes.aprovar', `Aprovou medição "${med.titulo || med.periodo}" (${med.valor}).`);
+    await save();
+    return sendJson(res, 200, { item: med });
+  }
+
+  /* Documentos da obra com arquivo (PDF/foto) */
+  if (parts[1] === 'documentos' && method === 'POST') {
+    if (!can(user, 'documentos', 'edit')) return fail(res, 403, 'Sem permissão para enviar documentos.');
+    const obra = db.obras.find((o) => o.id === body.obraId);
+    if (!obra) return fail(res, 400, 'Selecione uma obra válida.');
+    if (!canAccessObra(user, obra.id)) return fail(res, 403, 'Você só acessa as obras atribuídas a você.');
+    if (!str(body.titulo, 200)) return fail(res, 400, 'Informe o título do documento.');
+    const arquivo = body.arquivoDataUrl ? saveDocument(body.arquivoDataUrl) : null;
+    const doc = { id: uid(), obraId: obra.id, titulo: str(body.titulo, 200), tipo: str(body.tipo, 80),
+      observacoes: str(body.observacoes, 2000), arquivo,
+      arquivoNome: str(body.arquivoNome, 200), criadoEm: now(), criadoPor: user.nome };
+    db.documentos.push(doc);
+    audit(user, 'documentos.criar', `${obra.nome}: documento "${doc.titulo}".`);
+    await save();
+    return sendJson(res, 201, { item: doc });
   }
 
   /* Coleções genéricas com permissão por módulo */
@@ -505,17 +644,21 @@ async function handleApi(req, res, url) {
     if (method === 'POST') {
       const item = { id: uid(), ...pickFields(cfg, body), criadoEm: now(), criadoPor: user.nome };
       if (parts[1] === 'obras') item.etapas = Array.isArray(body.etapas)
-        ? body.etapas.filter((e) => e && e.nome).map((e) => ({ id: uid(), nome: str(e.nome, 160), percentual: Math.min(100, Math.max(0, num(e.percentual))), responsavel: str(e.responsavel, 120) }))
+        ? body.etapas.filter((e) => e && e.nome).map((e) => ({ id: uid(), nome: str(e.nome, 160), percentual: Math.min(100, Math.max(0, num(e.percentual))), responsavel: str(e.responsavel, 120), dataInicio: str(e.dataInicio, 10), dataFim: str(e.dataFim, 10) }))
         : [];
       if (item.obraId && !canAccessObra(user, item.obraId)) return fail(res, 403, 'Você só acessa as obras atribuídas a você.');
       if (parts[1] === 'compras') { item.status = 'solicitada'; item.solicitadoPor = user.nome; }
+      if (parts[1] === 'cotacoes' && !item.status) item.status = 'aberta';
+      if (parts[1] === 'tarefas' && !item.status) item.status = 'pendente';
+      if (parts[1] === 'medicoes' && !item.status) item.status = 'pendente';
+      if (parts[1] === 'estoque') { item.quantidade = num(item.quantidade); item.estoqueMinimo = num(item.estoqueMinimo); }
       if (parts[1] === 'lancamentos') {
         item.tipo = item.tipo === 'receita' ? 'receita' : 'despesa';
         item.valor = Math.abs(num(item.valor));
         item.status = item.status === 'pago' ? 'pago' : 'pendente';
         item.conciliadoCom = null;
       }
-      const required = { propostas: 'titulo', clientes: 'nome', fornecedores: 'nome', obras: 'nome', compras: 'item', lancamentos: 'descricao', rh: 'nome' }[parts[1]];
+      const required = { propostas: 'titulo', clientes: 'nome', fornecedores: 'nome', obras: 'nome', compras: 'item', lancamentos: 'descricao', rh: 'nome', estoque: 'nome', cotacoes: 'item', tarefas: 'titulo', medicoes: 'titulo', documentos: 'titulo', orcamento: 'categoria' }[parts[1]];
       if (required && !item[required]) return fail(res, 400, `Informe: ${required}.`);
       collection.push(item);
       audit(user, `${parts[1]}.criar`, `Criou "${item.nome || item.titulo || item.item || item.descricao || item.id}".`);
@@ -549,7 +692,7 @@ async function handleApi(req, res, url) {
   return fail(res, 404, 'Rota não encontrada.');
 }
 
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.pdf': 'application/pdf' };
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
@@ -561,6 +704,8 @@ const server = http.createServer(async (req, res) => {
       const name = path.basename(url.pathname);
       const entrada = db.diario.find((d) => d.foto === name);
       if (entrada && !canAccessObra(user, entrada.obraId)) { res.writeHead(403); return res.end('Sem acesso a esta obra.'); }
+      const doc = db.documentos.find((d) => d.arquivo === name);
+      if (doc && !canAccessObra(user, doc.obraId)) { res.writeHead(403); return res.end('Sem acesso a esta obra.'); }
       const file = path.join(UPLOAD_DIR, name);
       if (!fs.existsSync(file)) { res.writeHead(404); return res.end('Foto não encontrada.'); }
       res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'private, max-age=3600' });

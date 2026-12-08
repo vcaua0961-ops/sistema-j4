@@ -18,6 +18,22 @@ permissões por módulo e obras de cada um.
 - **Compras:** encarregado sobe solicitação/lista de compra; dono/engenheiro/
   compras aprova (quem solicita não aprova a própria).
 - **Propostas, clientes, fornecedores.**
+- **Cotações:** comparar fornecedores/preços do mesmo item (menor preço
+  destacado) e escolher a vencedora; as demais viram recusadas.
+- **Estoque de insumos:** quantidade, unidade e estoque mínimo, com alerta de
+  estoque baixo no painel e no módulo.
+- **Tarefas da equipe:** responsável, obra, prazo, prioridade e status.
+- **Medições da obra:** valor e % executado; ao aprovar, gera a conta a
+  receber no financeiro (uma única vez).
+- **Documentos da obra:** envio de PDF/foto (até 5 MB) por obra, com acesso
+  restrito às obras atribuídas.
+- **Orçamento previsto × realizado:** itens por obra/categoria; o realizado
+  soma as despesas do financeiro da mesma obra e categoria.
+- **Painel visual:** gráfico de fluxo de caixa dos últimos 6 meses, propostas
+  por status, despesas por categoria e por obra, alertas de estoque/tarefas/
+  medições e detalhe da obra (etapas/cronograma, diário/fotos, documentos,
+  medições, tarefas e financeiro da obra). Logo oficial da J4 na tela de
+  entrada e no menu.
 - **RH:** ficha do funcionário, obra atual e avaliação da equipe (a presença do
   dia vem do diário do encarregado).
 - **Financeiro:** contas a pagar/receber por obra, fluxo de caixa calculado dos
@@ -63,7 +79,9 @@ BASE=http://localhost:34567 node tests/smoke.mjs
 
 O roteiro cobre: setup do dono, criação de encarregado, login dele, obra/etapa,
 diário com foto, solicitação e aprovação de compra, lançamento financeiro,
-importação OFX com conciliação, acesso negado sem permissão e desativação.
+importação OFX com conciliação, acesso negado sem permissão, desativação e os
+novos setores (estoque/alerta, cotações, tarefas, medições, documentos,
+orçamento previsto × realizado e gráficos do painel) — 46 testes.
 
 ## Publicar para os funcionários (link compartilhável)
 
@@ -93,7 +111,8 @@ Checklist de produção:
 
 ## Limitações honestas desta versão
 
-- Ainda **não está publicado**: falta escolher/contratar hospedagem e domínio.
+- Publicado para teste no Render free (dados efêmeros); uso real pede plano
+  pago com disco persistente e, se quiser, domínio próprio.
 - Dados em arquivo JSON: ótimo para começar (uma empresa, poucos usuários
   simultâneos); se crescer muito, migrar para PostgreSQL.
 - Sem recuperação de senha por e-mail (o dono redefine a senha do funcionário).

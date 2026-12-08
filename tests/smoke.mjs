@@ -107,6 +107,58 @@ r = await dono('/api/auditoria');
 check('auditoria tem registros do dono e do encarregado',
   r.data.itens.some((a) => a.usuarioNome === 'Encarregado Teste') && r.data.itens.some((a) => a.acao === 'financeiro.ofx'));
 
+
+// 9b) Novos setores: estoque, cotações, tarefas, medições, documentos, orçamento, gráficos
+r = await dono('/api/estoque', { method: 'POST', body: { nome: 'Cimento teste', quantidade: 5, unidade: 'sacos', estoqueMinimo: 20, obraId: obraA.id, categoria: 'Estrutura' } });
+check('insumo de estoque criado', r.status === 201);
+r = await dono('/api/dashboard');
+check('dashboard alerta estoque baixo', Array.isArray(r.data.estoqueBaixo) && r.data.estoqueBaixo.some((i) => i.nome === 'Cimento teste'));
+check('dashboard traz fluxo de 6 meses e despesas por categoria',
+  r.data.fluxo6Meses.length === 6 && r.data.despesasPorCategoria.some((c) => c.categoria === 'Material' && c.valor === 1500));
+r = await encarregado('/api/estoque');
+check('encarregado vê estoque da obra atribuída', r.status === 200 && r.data.itens.length === 1);
+r = await encarregado('/api/medicoes');
+check('encarregado sem acesso a medições (403)', r.status === 403);
+
+r = await dono('/api/cotacoes', { method: 'POST', body: { obraId: obraA.id, item: 'Cimento teste', fornecedorNome: 'Fornecedor Caro', valor: 4200, prazoDias: 5 } });
+check('cotação 1 criada', r.status === 201);
+r = await dono('/api/cotacoes', { method: 'POST', body: { obraId: obraA.id, item: 'Cimento teste', fornecedorNome: 'Fornecedor Barato', valor: 3900, prazoDias: 3 } });
+check('cotação 2 criada', r.status === 201);
+const cotBarata = r.data.item.id;
+r = await dono(`/api/cotacoes/${cotBarata}/escolher`, { method: 'POST', body: {} });
+check('cotação escolhida', r.status === 200 && r.data.item.status === 'escolhida');
+r = await dono('/api/cotacoes');
+check('outra cotação do item vira recusada', r.data.itens.find((c) => c.fornecedorNome === 'Fornecedor Caro').status === 'recusada');
+
+r = await encarregado('/api/tarefas', { method: 'POST', body: { titulo: 'Conferir ferragem teste', obraId: obraA.id, responsavel: 'Equipe teste' } });
+check('encarregado cria tarefa da obra dele', r.status === 201);
+const tarefaId = r.data.item.id;
+r = await encarregado(`/api/tarefas/${tarefaId}`, { method: 'PATCH', body: { status: 'concluida' } });
+check('tarefa concluída', r.status === 200 && r.data.item.status === 'concluida');
+
+r = await dono('/api/medicoes', { method: 'POST', body: { obraId: obraA.id, titulo: 'Medição teste 01', valor: 30000, percentual: 30, data: hoje } });
+check('medição criada', r.status === 201);
+const medId = r.data.item.id;
+r = await dono(`/api/medicoes/${medId}/aprovar`, { method: 'POST', body: {} });
+check('medição aprovada gera a receber', r.status === 200 && r.data.item.status === 'aprovada' && !!r.data.item.lancamentoId);
+r = await dono(`/api/medicoes/${medId}/aprovar`, { method: 'POST', body: {} });
+r = await dono('/api/lancamentos');
+check('reaprovar medição não duplica lançamento',
+  r.data.itens.filter((l) => l.categoria === 'Medição').length === 1);
+
+const pdfTeste = 'data:application/pdf;base64,' + Buffer.from('%PDF-1.4 teste').toString('base64');
+r = await dono('/api/documentos', { method: 'POST', body: { obraId: obraA.id, titulo: 'Contrato teste', tipo: 'Contrato', arquivoDataUrl: pdfTeste, arquivoNome: 'contrato.pdf' } });
+check('documento PDF da obra enviado', r.status === 201 && !!r.data.item.arquivo, JSON.stringify(r.data));
+r = await dono('/api/documentos', { method: 'POST', body: { obraId: obraA.id, titulo: 'Arquivo falso', arquivoDataUrl: 'data:application/pdf;base64,' + Buffer.from('nao e pdf').toString('base64') } });
+check('documento inválido é recusado', r.status === 400);
+
+r = await dono('/api/orcamento', { method: 'POST', body: { obraId: obraA.id, categoria: 'Material', valorPrevisto: 10000, descricao: 'Materiais da estrutura' } });
+check('item de orçamento criado', r.status === 201);
+r = await dono('/api/orcamento');
+const orcItem = r.data.itens[0];
+check('orçamento previsto × realizado (despesa Material de 1500)',
+  orcItem.realizado === 1500 && orcItem.diferenca === 8500 && orcItem.percentualConsumido === 15, JSON.stringify(orcItem));
+
 // 10) Desativar funcionário corta o acesso
 r = await dono('/api/usuarios');
 const encId = r.data.itens.find((u) => u.email === 'enc@teste.local').id;

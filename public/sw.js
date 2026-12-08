@@ -1,7 +1,7 @@
 // Service worker básico: guarda a casca do app para abrir rápido/instalado.
 // Dados da API nunca são guardados aqui (sempre rede), para não mostrar informação velha.
-const CACHE = 'j4-shell-v1';
-const SHELL = ['/', '/index.html', '/styles.css', '/app.js', '/manifest.webmanifest', '/icon.svg'];
+const CACHE = 'j4-shell-v2';
+const SHELL = ['/', '/index.html', '/styles.css', '/app.js', '/manifest.webmanifest', '/icon.svg', '/logo.js'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
