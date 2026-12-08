@@ -1,17 +1,43 @@
-# Blueprint ATIVO para teste no plano free do Render, sem cartão.
-# ATENÇÃO: no free o disco é efêmero — db.json e uploads somem em redeploy/reinício.
-# Serve para testar/compartilhar o link já; para dados reais da J4, usar
-# render.paid.yaml (Starter + disco persistente).
+# Blueprint de produção: Starter + disco persistente.
+# Segredos e integrações são configurados no painel do Render, nunca no Git.
 services:
   - type: web
     name: sistema-j4
     runtime: node
-    plan: free
+    plan: starter
     buildCommand: echo "Sem dependencias para instalar"
     startCommand: node server.js
-    healthCheckPath: /
+    healthCheckPath: /api/health
     envVars:
       - key: NODE_VERSION
         value: "20"
+      - key: DATA_DIR
+        value: /var/data
       - key: COOKIE_SECURE
         value: "1"
+      - key: PRODUCT_NAME
+        value: ObraClara
+      - key: PLAN_PRICE_BRL
+        value: "299"
+      - key: TRIAL_DAYS
+        value: "14"
+      - key: BACKUP_RETENTION
+        value: "14"
+      - key: ADMIN_TOKEN
+        generateValue: true
+      - key: SUPPORT_EMAIL
+        sync: false
+      - key: SUPPORT_URL
+        sync: false
+      - key: PUBLIC_URL
+        sync: false
+      - key: EMAIL_WEBHOOK_URL
+        sync: false
+      - key: EMAIL_WEBHOOK_TOKEN
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+    disk:
+      name: dados-j4
+      mountPath: /var/data
+      sizeGB: 5

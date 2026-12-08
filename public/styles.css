@@ -266,3 +266,8 @@ body.menu-aberto{overflow:hidden}
   .logo-auth{width:112px;height:112px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+.auth-larga{max-width:560px}.auth-link{display:block;margin:.35rem auto 0}.auth-detalhe{box-shadow:none;background:var(--fundo);padding:.85rem 1rem;margin:.7rem 0}
+.auth-detalhe summary{min-height:44px;display:flex;align-items:center}.legal pre{white-space:pre-wrap;font:inherit;line-height:1.55;color:#3a3a3c}
+.onboarding,.aviso-assinatura{margin-bottom:1rem}.aviso-assinatura{display:flex;align-items:center;justify-content:space-between;gap:1rem}
+.valor small{font-size:.95rem;color:var(--muted)}

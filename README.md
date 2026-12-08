@@ -1,12 +1,35 @@
-# Sistema J4 — Projetos & Construções LTDA
+# ObraClara / Sistema J4
 
-Web app próprio da J4, compartilhável com os funcionários por link (ninguém precisa
-baixar o Muse). Cada funcionário tem login próprio; o dono configura cargo,
+Produto web mobile-first para pequenas construtoras, nascido do sistema interno
+da J4 Projetos & Construções LTDA. A J4 continua como empresa interna com seus
+dados e seeds; novas construtoras se cadastram em empresas separadas, limpas e
+isoladas. Cada funcionário tem login próprio; o dono configura cargo,
 permissões por módulo e obras de cada um.
+
+Rotas públicas: `/` landing de venda, `/app` sistema, `/termos` e
+`/privacidade`.
 
 ## O que já funciona
 
-- **Primeiro acesso:** tela de configuração inicial cria a conta do dono.
+- **Multi-empresa:** cadastro público de nova construtora com dono, teste de
+  14 dias, primeira obra e funcionário opcionais. Dados, usuários, auditoria e
+  uploads são isolados por empresa no servidor; seeds/dados da J4 não vazam
+  para novas empresas.
+- **Onboarding e convites:** checklist inicial, convite de funcionário por link
+  de 7 dias e redefinição de senha por token de 1 hora. O envio automático do
+  e-mail depende de `EMAIL_WEBHOOK_URL`; sem provedor, o dono gera e compartilha
+  o link de nova senha pela tela de acessos.
+- **Conta/assinatura:** plano mensal configurável (padrão R$ 299), teste,
+  bloqueio suave após vencimento (leitura/exportação continuam), intenção de
+  assinatura e ativação manual pelo operador via `ADMIN_TOKEN`. Gateway
+  Pix/cartão ainda não está integrado e nenhum cartão é coletado no sistema.
+- **Dados da empresa:** exportação JSON/CSV, restauração da exportação JSON,
+  backup operacional diário/manual em `DATA_DIR/backups` com retenção e
+  exclusão da empresa pelo dono com nome exato + senha.
+- **Suporte/status:** canal configurável por `SUPPORT_EMAIL`/`SUPPORT_URL`,
+  tela Conta com versão e `GET /api/health`.
+- **Primeiro acesso da J4:** tela de configuração inicial cria a conta do dono
+  da empresa interna J4.
 - **Carga inicial:** os dados reais do Painel da Construtora interno (obra
   "Perdizes - Manutenção Predial", cliente formal Edifício Spotlight
   Perdizes com Irina como contato/responsável do condomínio Edifício Spotlight, etapa Depósito e a despesa
@@ -150,12 +173,21 @@ Variáveis de ambiente:
 | `PORT` | `3000` | Porta do servidor (a hospedagem define). |
 | `DATA_DIR` | `./data` | Pasta dos dados (`db.json`) e fotos (`uploads/`). Em produção, aponte para o disco persistente. |
 | `COOKIE_SECURE` | — | Defina `1` em produção com HTTPS. |
+| `PRODUCT_NAME` | `ObraClara` | Nome comercial provisório. |
+| `PLAN_PRICE_BRL` | `299` | Preço mensal exibido. |
+| `TRIAL_DAYS` | `14` | Dias de teste de novas empresas. |
+| `SUPPORT_EMAIL` / `SUPPORT_URL` | — | Canal oficial de suporte. |
+| `PUBLIC_URL` | origem da requisição | Base dos links de convite/senha. |
+| `ADMIN_TOKEN` | — | Token do operador para ativar assinatura manualmente. Nunca versionar. |
+| `EMAIL_WEBHOOK_URL` / `EMAIL_WEBHOOK_TOKEN` / `EMAIL_FROM` | — | Provedor/webhook de e-mail transacional. |
+| `BACKUP_RETENTION` | `14` | Quantidade de backups JSON mantidos em `DATA_DIR/backups`. |
+| `PASSWORD_RESET_DEV_RETURN` | — | Só para teste local; nunca ativar em produção. |
 
 ## Testes
 
 ```bash
-PORT=34567 DATA_DIR=/tmp/j4-test node server.js &
-BASE=http://localhost:34567 node tests/smoke.mjs
+PORT=34567 DATA_DIR=/tmp/j4-test ADMIN_TOKEN=admin-teste PASSWORD_RESET_DEV_RETURN=1 node server.js &
+BASE=http://localhost:34567 DATA_DIR=/tmp/j4-test ADMIN_TOKEN=admin-teste node tests/smoke.mjs
 ```
 
 O roteiro cobre: setup do dono, criação de encarregado, login dele, obra/etapa,
@@ -201,10 +233,16 @@ Checklist de produção:
 
 ## Limitações honestas desta versão
 
-- Publicado para teste no Render free (dados efêmeros); uso real pede plano
-  pago com disco persistente e, se quiser, domínio próprio.
-- Dados em arquivo JSON: ótimo para começar (uma empresa, poucos usuários
-  simultâneos); se crescer muito, migrar para PostgreSQL.
-- Sem recuperação de senha por e-mail (o dono redefine a senha do funcionário).
+- O blueprint principal (`render.yaml`) já está preparado para Render Starter
+  com disco persistente; enquanto o serviço estiver no free, dados continuam
+  efêmeros. Backup dentro do mesmo disco não substitui cópia externa.
+- Dados em arquivo JSON multi-empresa: adequado para beta/pequenas
+  construtoras; escala maior pede PostgreSQL e armazenamento de objetos.
+- Recuperação de senha por link está pronta, mas o envio automático depende de
+  provedor de e-mail transacional configurado.
+- Cobrança recorrente depende de gateway Pix/cartão; hoje há teste, bloqueio
+  suave, intenção de assinatura e ativação manual do operador.
+- Termos/Privacidade são minuta operacional e exigem revisão jurídica e
+  preenchimento dos dados da empresa vendedora antes da venda.
 - Sem notificações push; o painel atualiza ao abrir/atualizar a página.
 - Santander automático (Open Finance) é etapa futura, como explicado acima.

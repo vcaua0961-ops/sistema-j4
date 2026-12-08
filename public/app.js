@@ -1,14 +1,18 @@
 'use strict';
 const app = document.getElementById('app');
 let me = null;
+let minhaEmpresa = null;
+let produto = { nome: 'ObraClara', precoMensal: 299, testeDias: 14, suporteEmail: '', suporteUrl: '', versao: '' };
 let meta = { modules: [], roles: [], rolePerms: {} };
 let view = 'dashboard';
 let obrasCache = [];
 let obraDetalheId = null;
-const logoImg = (cls) => (window.LOGO_J4 ? `<img class="${cls}" src="${window.LOGO_J4}" alt="Logo J4 Projetos e Construções">` : '<div class="marca">J4</div>');
+const ehJ4 = () => !minhaEmpresa || minhaEmpresa.id === 'empresa-j4';
+const logoImg = (cls) => (ehJ4() && window.LOGO_J4 ? `<img class="${cls}" src="${window.LOGO_J4}" alt="Logo J4 Projetos e Construções">` : `<div class="marca">${esc((minhaEmpresa && minhaEmpresa.nome || produto.nome || 'O').trim().slice(0, 2).toUpperCase())}</div>`);
+const aplicarSessao = (data) => { me = data.user; minhaEmpresa = data.empresa || minhaEmpresa; produto = data.produto || produto; };
 
-const MODULE_ICONS = { dashboard: '▦', crm: '◎', propostas: '✎', obras: '⌂', cronograma: '▬', diario: '☰', qualidade: '✔', compras: '🛒', cotacoes: '⚖', estoque: '▤', tarefas: '✓', medicoes: '📐', documentos: '🗂', contratos: '✒', composicoes: 'Σ', orcamento: '◈', financeiro: 'R$', indicadores: '📊', clientes: '☺', fornecedores: '▣', posvenda: '★', rh: '⚑', usuarios: '⚿', auditoria: '◷' };
-const MODULE_LABELS = { dashboard: 'Painel', crm: 'Comercial', propostas: 'Propostas', obras: 'Obras', cronograma: 'Cronograma', diario: 'Diário', qualidade: 'Qualidade', compras: 'Compras', cotacoes: 'Cotações', estoque: 'Estoque', tarefas: 'Tarefas', medicoes: 'Medições', documentos: 'Documentos', contratos: 'Contratos', composicoes: 'Composições', orcamento: 'Orçamento', financeiro: 'Financeiro', indicadores: 'Indicadores', clientes: 'Clientes', fornecedores: 'Fornecedores', posvenda: 'Pós-venda', rh: 'Equipe', usuarios: 'Acessos', auditoria: 'Auditoria' };
+const MODULE_ICONS = { conta: '◉', dashboard: '▦', crm: '◎', propostas: '✎', obras: '⌂', cronograma: '▬', diario: '☰', qualidade: '✔', compras: '🛒', cotacoes: '⚖', estoque: '▤', tarefas: '✓', medicoes: '📐', documentos: '🗂', contratos: '✒', composicoes: 'Σ', orcamento: '◈', financeiro: 'R$', indicadores: '📊', clientes: '☺', fornecedores: '▣', posvenda: '★', rh: '⚑', usuarios: '⚿', auditoria: '◷' };
+const MODULE_LABELS = { conta: 'Conta', dashboard: 'Painel', crm: 'Comercial', propostas: 'Propostas', obras: 'Obras', cronograma: 'Cronograma', diario: 'Diário', qualidade: 'Qualidade', compras: 'Compras', cotacoes: 'Cotações', estoque: 'Estoque', tarefas: 'Tarefas', medicoes: 'Medições', documentos: 'Documentos', contratos: 'Contratos', composicoes: 'Composições', orcamento: 'Orçamento', financeiro: 'Financeiro', indicadores: 'Indicadores', clientes: 'Clientes', fornecedores: 'Fornecedores', posvenda: 'Pós-venda', rh: 'Equipe', usuarios: 'Acessos', auditoria: 'Auditoria' };
 const ROLE_LABELS = { dono: 'Dono', engenheiro: 'Engenheiro', encarregado: 'Encarregado', financeiro: 'Financeiro', compras: 'Compras', rh: 'RH', campo: 'Equipe de campo' };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -160,26 +164,95 @@ function renderSetup() {
     <form id="f"><label>Seu nome<input name="nome" required autocomplete="name"></label>
     <label>E-mail<input name="email" type="email" required autocomplete="email"></label>
     <label>Senha (mínimo 8 caracteres)<input name="senha" type="password" required minlength="8" autocomplete="new-password"></label>
-    <button type="submit">Criar minha conta e entrar</button></form></div></div>`;
+    <button type="submit">Criar minha conta e entrar</button></form>
+    <button class="botao-texto auth-link" id="criar-empresa">Outra construtora? Testar ${esc(produto.nome)}</button></div></div>`;
+  document.getElementById('criar-empresa').onclick = renderCadastro;
   document.getElementById('f').onsubmit = async (e) => {
     e.preventDefault();
-    try { me = (await api('/api/setup', { method: 'POST', body: formData(e.target) })).user; renderApp(); }
+    try { aplicarSessao(await api('/api/setup', { method: 'POST', body: formData(e.target) })); renderApp(); }
     catch (err) { showError(err); }
   };
 }
 function renderLogin() {
-  app.innerHTML = `<div class="auth-wrap"><div class="auth">${logoImg('logo-auth')}<h1>Projetos &amp; Construções</h1><p class="marca-sub">Sistema da J4</p>
+  app.innerHTML = `<div class="auth-wrap"><div class="auth">${logoImg('logo-auth')}<h1>${ehJ4() ? 'Projetos &amp; Construções' : esc(produto.nome)}</h1><p class="marca-sub">${ehJ4() ? 'Sistema da J4' : 'Gestão de obras no celular'}</p>
     <p class="auth-intro">Acesse com seu e-mail e senha.</p>
     <div id="msg"></div>
     <form id="f"><label>E-mail<input name="email" type="email" required autocomplete="email"></label>
     <label>Senha<input name="senha" type="password" required autocomplete="current-password"></label>
     <button type="submit">Entrar</button></form>
-    <p class="dica"></p></div></div>`;
+    <button class="botao-texto auth-link" id="esqueci">Esqueci minha senha</button>
+    <button class="botao-texto auth-link" id="criar-empresa">Criar empresa e testar ${produto.testeDias} dias</button></div></div>`;
+  document.getElementById('esqueci').onclick = renderEsqueci;
+  document.getElementById('criar-empresa').onclick = renderCadastro;
   document.getElementById('f').onsubmit = async (e) => {
     e.preventDefault();
-    try { me = (await api('/api/login', { method: 'POST', body: formData(e.target) })).user; renderApp(); }
+    try { aplicarSessao(await api('/api/login', { method: 'POST', body: formData(e.target) })); renderApp(); }
     catch (err) { showError(err); }
   };
+}
+function renderCadastro() {
+  app.innerHTML = `<div class="auth-wrap"><div class="auth auth-larga"><div class="marca">${esc(produto.nome.slice(0, 2).toUpperCase())}</div><h1>${esc(produto.nome)}</h1>
+    <p class="auth-intro">Teste grátis por ${produto.testeDias} dias. Sem cartão.</p><div id="msg"></div>
+    <form id="f">
+      <label>Nome da construtora<input name="empresaNome" required autocomplete="organization"></label>
+      <label>CNPJ (opcional)<input name="documento" autocomplete="off"></label>
+      <label>Seu nome<input name="nome" required autocomplete="name"></label>
+      <label>E-mail<input name="email" type="email" required autocomplete="email"></label>
+      <label>Senha<input name="senha" type="password" required minlength="8" autocomplete="new-password"></label>
+      <details class="auth-detalhe"><summary>Primeira obra (opcional)</summary>
+        <label>Nome da obra<input name="obraNome"></label>
+        <label>Endereço<input name="obraEndereco"></label>
+      </details>
+      <details class="auth-detalhe"><summary>Funcionário (opcional)</summary>
+        <label>Nome<input name="funcionarioNome"></label>
+        <label>E-mail<input name="funcionarioEmail" type="email"></label>
+        <label>Senha inicial<input name="funcionarioSenha" type="password" minlength="8"></label>
+        <label>Cargo<select name="funcionarioCargo"><option value="encarregado">Encarregado</option><option value="engenheiro">Engenheiro</option><option value="financeiro">Financeiro</option><option value="compras">Compras</option><option value="rh">RH</option><option value="campo">Equipe de campo</option></select></label>
+      </details>
+      <label class="check"><input type="checkbox" name="aceiteTermos" required> Aceito os <a href="/termos" target="_blank" rel="noopener">Termos</a> e a <a href="/privacidade" target="_blank" rel="noopener">Privacidade</a>.</label>
+      <button type="submit">Começar teste</button></form>
+    <button class="botao-texto auth-link" id="voltar-login">Já tenho conta</button></div></div>`;
+  document.getElementById('voltar-login').onclick = renderLogin;
+  document.getElementById('f').onsubmit = async (e) => {
+    e.preventDefault();
+    const dados = formData(e.target); dados.aceiteTermos = !!e.target.aceiteTermos.checked;
+    try { aplicarSessao(await api('/api/empresas/cadastro', { method: 'POST', body: dados })); renderApp(); }
+    catch (err) { showError(err); }
+  };
+}
+function renderEsqueci() {
+  app.innerHTML = `<div class="auth-wrap"><div class="auth"><h1>Redefinir senha</h1><p class="auth-intro">Enviaremos um link para seu e-mail.</p><div id="msg"></div>
+    <form id="f"><label>E-mail<input name="email" type="email" required autocomplete="email"></label><button>Enviar link</button></form>
+    <button class="botao-texto auth-link" id="voltar">Voltar</button></div></div>`;
+  document.getElementById('voltar').onclick = renderLogin;
+  document.getElementById('f').onsubmit = async (e) => {
+    e.preventDefault();
+    try { const r = await api('/api/senha/esqueci', { method: 'POST', body: formData(e.target) }); showOk(r.mensagem); }
+    catch (err) { showError(err); }
+  };
+}
+function renderRedefinir(token) {
+  app.innerHTML = `<div class="auth-wrap"><div class="auth"><h1>Nova senha</h1><div id="msg"></div>
+    <form id="f"><label>Nova senha<input name="senha" type="password" required minlength="8" autocomplete="new-password"></label><button>Salvar senha</button></form></div></div>`;
+  document.getElementById('f').onsubmit = async (e) => {
+    e.preventDefault();
+    try { await api('/api/senha/redefinir', { method: 'POST', body: { token, ...formData(e.target) } }); history.replaceState({}, '', '/app'); renderLogin(); showOk('Senha atualizada. Entre novamente.'); }
+    catch (err) { showError(err); }
+  };
+}
+function renderConvite(token) {
+  app.innerHTML = `<div class="auth-wrap"><div class="auth"><h1>Convite</h1><p class="auth-intro">Crie sua senha para entrar.</p><div id="msg"></div>
+    <form id="f"><label>Seu nome<input name="nome" autocomplete="name"></label>
+    <label>Senha<input name="senha" type="password" required minlength="8" autocomplete="new-password"></label><button>Entrar</button></form></div></div>`;
+  document.getElementById('f').onsubmit = async (e) => {
+    e.preventDefault();
+    try { aplicarSessao(await api('/api/convites/aceitar', { method: 'POST', body: { token, ...formData(e.target) } })); history.replaceState({}, '', '/app'); renderApp(); }
+    catch (err) { showError(err); }
+  };
+}
+async function renderLegal(tipo) {
+  const d = await api(`/api/legal/${tipo}`);
+  app.innerHTML = `<div class="auth-wrap legal-wrap"><div class="auth auth-larga legal"><h1>${esc(d.titulo)}</h1><pre>${esc(d.texto)}</pre><a class="btn" href="/app">Voltar</a></div></div>`;
 }
 
 /* ---------- Estrutura principal ---------- */
@@ -189,7 +262,7 @@ const MENU_GROUPS = [
   { titulo: 'Comercial', modulos: ['crm', 'propostas', 'clientes', 'contratos', 'posvenda'] },
   { titulo: 'Suprimentos', modulos: ['compras', 'cotacoes', 'estoque', 'fornecedores'] },
   { titulo: 'Financeiro', modulos: ['financeiro', 'orcamento', 'composicoes', 'indicadores'] },
-  { titulo: 'Gestão', modulos: ['rh', 'usuarios', 'auditoria'] },
+  { titulo: 'Gestão', modulos: ['rh', 'usuarios', 'auditoria', 'conta'] },
 ];
 // Atalhos da barra inferior do celular (máx. 4 + "Mais"), na ordem de importância.
 // Se o cargo não tiver algum deles, a barra é completada com os permitidos seguintes.
@@ -197,7 +270,7 @@ const SHORTCUT_PRIORITY = ['dashboard', 'obras', 'diario', 'compras', 'financeir
 const SHORT_LABELS = { dashboard: 'Painel', obras: 'Obras', diario: 'Diário', compras: 'Compras', financeiro: 'Financeiro', propostas: 'Propostas', tarefas: 'Tarefas', cronograma: 'Cronograma', crm: 'Comercial', estoque: 'Estoque' };
 
 function renderApp() {
-  const permitidos = meta.modules.filter((m) => can(m));
+  const permitidos = [...meta.modules.filter((m) => can(m)), ...(me.cargo === 'dono' ? ['conta'] : [])];
   if (!permitidos.includes(view) && view !== 'obra-detalhe') view = permitidos[0] || 'dashboard';
   const tituloAtual = view === 'obra-detalhe' ? 'Detalhe da obra' : (MODULE_LABELS[view] || 'Sistema J4');
   const botaoMenu = (m) => `<button data-view="${m}" class="${view === m ? 'ativo' : ''}" ${view === m ? 'aria-current="page"' : ''}><span class="icone" aria-hidden="true">${MODULE_ICONS[m] || '•'}</span><span>${MODULE_LABELS[m]}</span></button>`;
@@ -220,10 +293,10 @@ function renderApp() {
   app.innerHTML = `<div class="layout">
     <header class="topo-mobile">
       ${window.LOGO_J4 ? `<img class="logo-topo" src="${window.LOGO_J4}" alt="Logo J4">` : '<span class="logo-topo-texto">J4</span>'}
-      <div class="topo-titulos"><strong>${esc(tituloAtual)}</strong><span>J4 Projetos &amp; Construções</span></div>
+      <div class="topo-titulos"><strong>${esc(tituloAtual)}</strong><span>${esc(minhaEmpresa ? minhaEmpresa.nome : 'J4 Projetos & Construções')}</span></div>
       <button id="tres-pontinhos" class="tres-pontinhos" aria-label="Abrir todos os setores" aria-haspopup="dialog">⋯</button>
     </header>
-    <nav class="menu" aria-label="Setores do sistema">${logoImg('logo-menu')}<div class="logo-sub">Projetos &amp; Construções</div>
+    <nav class="menu" aria-label="Setores do sistema">${logoImg('logo-menu')}<div class="logo-sub">${esc(minhaEmpresa ? minhaEmpresa.nome : 'Projetos & Construções')}</div>
       <div class="quem">${quemHtml}</div>
       <div class="menu-scroll">${painelBtn}${gruposHtml}</div>
       <button id="sair"><span class="icone" aria-hidden="true">⎋</span><span>Sair</span></button></nav>
@@ -252,10 +325,10 @@ function renderApp() {
   document.querySelectorAll('button[data-view]').forEach((b) => {
     b.onclick = () => { view = b.dataset.view; fecharFolha(); renderApp(); window.scrollTo(0, 0); };
   });
-  const sair = async () => { fecharFolha(); await api('/api/logout', { method: 'POST', body: {} }); me = null; renderLogin(); };
+  const sair = async () => { fecharFolha(); await api('/api/logout', { method: 'POST', body: {} }); me = null; minhaEmpresa = null; renderLogin(); };
   document.getElementById('sair').onclick = sair;
   document.getElementById('sair-folha').onclick = sair;
-  const views = { dashboard: vDashboard, crm: vCrm, propostas: vPropostas, obras: vObras, cronograma: vCronograma, diario: vDiario, qualidade: vQualidade, compras: vCompras, cotacoes: vCotacoes, estoque: vEstoque, tarefas: vTarefas, medicoes: vMedicoes, documentos: vDocumentos, contratos: vContratos, composicoes: vComposicoes, orcamento: vOrcamento, financeiro: vFinanceiro, indicadores: vIndicadores, clientes: () => vCadastro('clientes'), fornecedores: () => vCadastro('fornecedores'), posvenda: vPosvenda, rh: vRh, usuarios: vUsuarios, auditoria: vAuditoria, 'obra-detalhe': vObraDetalhe };
+  const views = { dashboard: vDashboard, crm: vCrm, propostas: vPropostas, obras: vObras, cronograma: vCronograma, diario: vDiario, qualidade: vQualidade, compras: vCompras, cotacoes: vCotacoes, estoque: vEstoque, tarefas: vTarefas, medicoes: vMedicoes, documentos: vDocumentos, contratos: vContratos, composicoes: vComposicoes, orcamento: vOrcamento, financeiro: vFinanceiro, indicadores: vIndicadores, clientes: () => vCadastro('clientes'), fornecedores: () => vCadastro('fornecedores'), posvenda: vPosvenda, rh: vRh, usuarios: vUsuarios, auditoria: vAuditoria, 'obra-detalhe': vObraDetalhe, conta: vConta };
   (views[view] || vDashboard)().catch(showError);
 }
 const content = (html) => {
@@ -305,7 +378,15 @@ async function vDashboard() {
     if (d.alertas.documentosVencendo) alertas.push(`Documentos · ${d.alertas.documentosVencendo}`);
     if (d.alertas.assistenciasVencidas || d.alertas.assistenciasAbertas) alertas.push(`Pós-venda · ${d.alertas.assistenciasVencidas || d.alertas.assistenciasAbertas}`);
   }
-  content(`<header class="pagina-cabecalho"><p class="pagina-eyebrow">J4</p><h2>${primeiroNome ? `Olá, ${esc(primeiroNome)}` : 'Painel'}</h2></header>
+  const onboarding = minhaEmpresa && minhaEmpresa.onboarding && !minhaEmpresa.onboarding.concluido && me.cargo === 'dono'
+    ? `<section class="cartao onboarding"><h3>Comece aqui</h3>
+       <p class="muted">${minhaEmpresa.onboarding.primeiraObra ? '✓' : '1.'} Primeira obra<br>${minhaEmpresa.onboarding.funcionarioConvidado ? '✓' : '2.'} Funcionário com acesso</p>
+       <div class="linha">${!minhaEmpresa.onboarding.primeiraObra ? '<button data-ir="obras">Criar obra</button>' : ''}${!minhaEmpresa.onboarding.funcionarioConvidado ? '<button class="secundario" data-ir="usuarios">Convidar funcionário</button>' : ''}</div></section>` : '';
+  const assinatura = minhaEmpresa && minhaEmpresa.assinatura;
+  const avisoAssinatura = assinatura && assinatura.estado !== 'ativa' && me.cargo === 'dono'
+    ? `<section class="cartao aviso-assinatura"><strong>${assinatura.estado === 'teste' ? `Teste: ${assinatura.diasRestantesTeste} dias restantes` : 'Assinatura pendente'}</strong><button class="botao-texto" data-ir="conta">Ver conta ›</button></section>` : '';
+  content(`<header class="pagina-cabecalho"><p class="pagina-eyebrow">${esc(minhaEmpresa ? minhaEmpresa.nome : 'J4')}</p><h2>${primeiroNome ? `Olá, ${esc(primeiroNome)}` : 'Painel'}</h2></header>
+  ${onboarding}${avisoAssinatura}
   ${metricas.length ? `<section class="metricas" aria-label="Resumo">${metricas.map((m) => `
     <div class="metrica"><span>${esc(m.rotulo)}</span><strong>${esc(m.valor)}</strong>${m.sub ? `<small>${esc(m.sub)}</small>` : ''}</div>`).join('')}</section>` : ''}
   ${obraAtual ? `<section class="cartao obra-destaque">
@@ -652,10 +733,10 @@ function faturamentoHtml(f) {
     <div class="valor">${brl(f.totalFormal)}</div>
     <p class="muted"><strong>Saldo em conta: ${brl(f.dinheiroEmContaHoje ?? 0)}</strong> · recebido ${brl(f.recebidoHistorico ?? 0)} · a receber ${brl(f.aReceber ?? 0)}<br>
     ${esc(f.nota || '')}<br>
-    Spotlight/Perdizes: recebido <strong>${brl(f.perdizes ? f.perdizes.recebidoHistorico ?? f.perdizes.recebido : 0)}</strong> · a receber ao concluir <strong>${brl(f.perdizes ? f.perdizes.aReceber : 0)}</strong> <br>
+    ${f.perdizes ? `Spotlight/Perdizes: recebido <strong>${brl(f.perdizes.recebidoHistorico ?? f.perdizes.recebido)}</strong> · a receber ao concluir <strong>${brl(f.perdizes.aReceber)}</strong> <br>` : ''}
     ${(f.perdizes && f.perdizes.atividades ? f.perdizes.atividades : []).map((a) => `${esc(a.nome)}: ${esc(a.status)} · recebido ${brl(a.recebido)}${a.faltaReceber ? ` · falta receber ${brl(a.faltaReceber)}` : ''}`).join('<br>')}<br>
-    COOPERPAC (histórico): faturado ${brl(f.cooperpac ? f.cooperpac.faturado : 0)} · recebimento a confirmar<br>
-    Receita de obra sem nota confirmada: <strong>${brl(f.receitaObraSemNotaConfirmada)}</strong> (Calimerio ${brl(f.receitaSemNotaCalimerio)} · Parceria Co-Braind/MR ${brl(f.receitaSemNotaMr)})<br>
+    ${f.cooperpac ? `COOPERPAC (histórico): faturado ${brl(f.cooperpac.faturado)} · recebimento a confirmar<br>` : ''}
+    Receita de obra sem nota confirmada: <strong>${brl(f.receitaObraSemNotaConfirmada)}</strong>${f.receitaSemNotaCalimerio !== undefined ? ` (Calimerio ${brl(f.receitaSemNotaCalimerio)} · Parceria Co-Braind/MR ${brl(f.receitaSemNotaMr)})` : ''}<br>
     Obra indireta/a identificar (sem nota): ${brl(f.entradasIndiretas)} · aportes/transferências: ${brl(f.aportes)}</p></div>`;
 }
 async function vFinanceiro() {
@@ -1188,7 +1269,7 @@ async function vContratos() {
   const em30 = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
   content(`<h2>Contratos</h2>
     ${can('contratos', 'edit') ? `<form class="cartao" id="f"><h3>Novo contrato</h3>
-    <label>Título<input name="titulo" required placeholder="Ex.: contrato de empreitada — obra Perdizes"></label>
+    <label>Título<input name="titulo" required placeholder="Ex.: contrato de empreitada"></label>
     <div class="linha"><label>Parte (cliente/fornecedor)<input name="parteNome"></label>
     <label>Tipo<select name="tipo"><option>Cliente</option><option>Fornecedor</option><option>Empreiteiro</option><option>Locação</option><option>Outro</option></select></label></div>
     <label>Obra<select name="obraId"><option value="">Empresa (geral)</option>${obraOptions()}</select></label>
@@ -1480,6 +1561,12 @@ async function vUsuarios() {
   const { itens } = await api('/api/usuarios');
   content(`<h2>Funcionários e acessos</h2>
   <p class="muted">Cada um entra com seu e-mail e senha. Defina cargo, módulos e obras de cada funcionário.</p>
+  <form class="cartao" id="fconvite"><h3>Convidar funcionário</h3>
+    <label>Nome<input name="nome" required></label>
+    <label>E-mail<input name="email" type="email" required></label>
+    <label>Cargo<select name="cargo">${meta.roles.filter((r) => r !== 'dono').map((r) => `<option value="${r}" ${r === 'encarregado' ? 'selected' : ''}>${ROLE_LABELS[r]}</option>`).join('')}</select></label>
+    <details><summary>Obras atribuídas</summary>${obraCheckboxes('convite', [])}</details>
+    <button>Gerar link de convite</button><p class="muted" id="convite-link"></p></form>
   <form class="cartao" id="f"><h3>Criar login de funcionário</h3>
     <label>Nome<input name="nome" required></label>
     <div class="linha"><label>E-mail (login)<input name="email" type="email" required></label>
@@ -1497,7 +1584,26 @@ async function vUsuarios() {
       <label class="check"><input type="checkbox" name="ativo" ${u.ativo ? 'checked' : ''}> Acesso ativo</label>
       <label>Nova senha (opcional)<input name="senha" type="text" placeholder="deixe vazio para manter"></label>
       <button class="secundario">Salvar acessos</button>
-    </form></div>`).join('')}</div>`);
+    </form><button class="botao-texto reset-senha" data-id="${u.id}">Gerar link de nova senha</button><p class="muted reset-link"></p></div>`).join('')}</div>`);
+  document.getElementById('fconvite').onsubmit = async (e) => {
+    e.preventDefault(); const form = e.target; const d = formData(form);
+    try {
+      const r = await api('/api/convites', { method: 'POST', body: { ...d, obraIds: readObras(form, 'convite') } });
+      document.getElementById('convite-link').textContent = r.link;
+      if (navigator.clipboard) await navigator.clipboard.writeText(r.link).catch(() => {});
+      showOk('Link de convite gerado.');
+    } catch (err) { showError(err); }
+  };
+  document.querySelectorAll('.reset-senha').forEach((b) => {
+    b.onclick = async () => {
+      try {
+        const r = await api(`/api/usuarios/${b.dataset.id}/reset-senha`, { method: 'POST', body: {} });
+        b.parentElement.querySelector('.reset-link').textContent = r.link;
+        if (navigator.clipboard) await navigator.clipboard.writeText(r.link).catch(() => {});
+        showOk('Link de nova senha gerado.');
+      } catch (err) { showError(err); }
+    };
+  });
   const cargoSel = document.getElementById('cargoSel');
   cargoSel.onchange = () => { document.getElementById('permsNovo').innerHTML = permCheckboxes('novo', meta.rolePerms[cargoSel.value]); };
   document.getElementById('f').onsubmit = async (e) => {
@@ -1518,6 +1624,69 @@ async function vUsuarios() {
   });
 }
 
+
+async function vConta() {
+  const d = await api('/api/conta');
+  minhaEmpresa = d.empresa; produto = d.produto || produto;
+  const a = d.empresa.assinatura || {};
+  const estado = { teste: `Teste · ${a.diasRestantesTeste ?? ''} dias restantes`, ativa: 'Assinatura ativa', teste_expirado: 'Teste encerrado', inadimplente: 'Assinatura vencida', aguardando_pagamento: 'Aguardando pagamento' }[a.estado] || a.estado;
+  const suporte = d.suporte.url ? `<a class="btn secundario" href="${esc(d.suporte.url)}" target="_blank" rel="noopener">Suporte</a>`
+    : (d.suporte.email ? `<a class="btn secundario" href="mailto:${esc(d.suporte.email)}">Suporte</a>` : '<p class="muted">Suporte em configuração.</p>');
+  content(`<div class="pagina-cabecalho"><p class="pagina-eyebrow">${esc(produto.nome)}</p><h2>Conta</h2></div>
+    <div class="cartao"><h3>${esc(d.empresa.nome)}</h3><p class="muted">${esc(estado)}</p>
+      <div class="valor">${brl(a.precoMensal)}<small>/mês</small></div>
+      <div class="linha"><button id="assinar">Assinar</button>${suporte}</div>
+      <p class="muted">Pagamento por Pix/cartão via suporte. Nenhum cartão é pedido aqui.</p></div>
+    <form class="cartao" id="fempresa"><h3>Empresa</h3>
+      <label>Nome<input name="nome" value="${esc(d.empresa.nome)}" required></label>
+      <label>CNPJ<input name="documento" value="${esc(d.empresa.documento || '')}"></label>
+      <button>Salvar</button></form>
+    <div class="cartao"><h3>Dados</h3><div class="linha">
+      <a class="btn secundario" href="/api/conta/exportar.json">Exportar JSON</a>
+      <a class="btn secundario" href="/api/conta/exportar.csv">Exportar CSV</a>
+      <button class="secundario" id="backup">Criar backup</button></div>
+      <label>Restaurar exportação JSON<input type="file" id="restaurar-arquivo" accept="application/json"></label>
+      <button class="secundario" id="restaurar">Restaurar dados</button></div>
+    <div class="cartao"><h3>Legal</h3><p><a href="/termos">Termos</a> · <a href="/privacidade">Privacidade</a></p>
+      <p class="muted">Versão ${esc(d.versao)}</p></div>
+    <form class="cartao" id="fexcluir"><h3>Excluir empresa</h3>
+      <p class="muted">Apaga empresa, usuários e arquivos. Exporte antes.</p>
+      <label>Digite o nome exato<input name="confirmacao" required></label>
+      <label>Sua senha<input name="senha" type="password" required></label>
+      <button class="perigo">Excluir empresa</button></form>`);
+  document.getElementById('assinar').onclick = async () => {
+    try { const r = await api('/api/conta/assinatura', { method: 'POST', body: { plano: 'mensal' } }); showOk(r.mensagem); }
+    catch (e) { showError(e); }
+  };
+  document.getElementById('fempresa').onsubmit = async (e) => {
+    e.preventDefault();
+    try { const r = await api('/api/conta/empresa', { method: 'PATCH', body: formData(e.target) }); minhaEmpresa = r.empresa; showOk('Empresa salva.'); }
+    catch (err) { showError(err); }
+  };
+  document.getElementById('backup').onclick = async () => {
+    try { await api('/api/conta/backup', { method: 'POST', body: {} }); showOk('Backup criado.'); }
+    catch (e) { showError(e); }
+  };
+  document.getElementById('restaurar').onclick = async () => {
+    const arquivo = document.getElementById('restaurar-arquivo').files[0];
+    if (!arquivo) return showError(new Error('Escolha o arquivo JSON exportado.'));
+    if (!confirm('Restaurar substituirá os dados atuais desta empresa. Continuar?')) return;
+    try {
+      const exportacao = JSON.parse(await arquivo.text());
+      await api('/api/conta/restaurar', { method: 'POST', body: { confirmacao: 'RESTAURAR', exportacao } });
+      showOk('Dados restaurados.'); obrasCache = [];
+    } catch (e) { showError(e); }
+  };
+  document.getElementById('fexcluir').onsubmit = async (e) => {
+    e.preventDefault();
+    if (!confirm('Excluir a empresa e todos os dados?')) return;
+    try {
+      await api('/api/conta/empresa', { method: 'DELETE', body: formData(e.target) });
+      me = null; minhaEmpresa = null; renderCadastro();
+    } catch (err) { showError(err); }
+  };
+}
+
 async function vAuditoria() {
   const { itens } = await api('/api/auditoria');
   content(`<h2>Auditoria</h2><table><tr><th>Quando</th><th>Quem</th><th>O quê</th></tr>
@@ -1525,14 +1694,20 @@ async function vAuditoria() {
 }
 
 (async function init() {
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  const params = new URLSearchParams(location.search);
   try {
     const s = await api('/api/status');
-    meta = { modules: s.modules, roles: s.roles, rolePerms: s.rolePerms };
-    if (s.needsSetup) return renderSetup();
+    meta = s; produto = s.produto || produto; minhaEmpresa = s.empresa || null;
+    if (location.pathname === '/termos') return renderLegal('termos');
+    if (location.pathname === '/privacidade') return renderLegal('privacidade');
+    if (params.get('redefinir')) return renderRedefinir(params.get('redefinir'));
+    if (params.get('convite')) return renderConvite(params.get('convite'));
     if (s.user) { me = s.user; return renderApp(); }
+    if (params.get('cadastro')) return renderCadastro();
+    if (s.needsSetup && !params.get('login')) return renderSetup();
     renderLogin();
   } catch (e) {
-    app.innerHTML = `<div class="auth-wrap"><div class="auth">${logoImg('logo-auth')}<h1>Projetos &amp; Construções</h1><p class="marca-sub">Sistema da J4</p><div class="erro">${esc(e.message)}</div></div></div>`;
+    app.innerHTML = `<p class="carregando">Não consegui carregar. ${esc(e.message)}</p>`;
   }
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 })();

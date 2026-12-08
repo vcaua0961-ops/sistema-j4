@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ObraClara — Gestão simples para pequenas construtoras</title>
+<meta name="description" content="Obras, diário com fotos, compras, propostas e financeiro em um só lugar, feito para usar no celular. Teste por 14 dias.">
+<script>
+/* ===== CONFIGURAÇÃO COMERCIAL (edite aqui) =====
+   Nome provisório, preço e teste são aplicados em toda a página.
+   Troque antes de divulgar se a oferta mudar. */
+const CONFIG = {
+  nomeProduto: "ObraClara",
+  precoMensal: "R$ 299",
+  periodoPreco: "/mês",
+  diasTeste: 14,
+  // Ex.: "por empresa, usuários da equipe incluídos" — só preencha o que for verdade na oferta.
+  detalhePreco: "por empresa"
+};
+</script>
+<style>
+:root{--navy:#102a43;--navy2:#163a5c;--ink:#1c2b3a;--muted:#52667a;--line:#d9e2ec;--bg:#f4f7fa;--card:#fff;--accent:#b45309;--accent-bg:#c2410c;--ok:#166534;--radius:16px}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg);line-height:1.55;overflow-x:hidden}
+a{color:var(--navy2)}
+:focus-visible{outline:3px solid #f59e0b;outline-offset:2px;border-radius:4px}
+.wrap{width:100%;max-width:1080px;margin:0 auto;padding:0 20px}
+header{position:sticky;top:0;background:rgba(255,255,255,.96);border-bottom:1px solid var(--line);z-index:10}
+.nav{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;flex-wrap:wrap}
+.brand{font-weight:800;font-size:1.25rem;color:var(--navy);text-decoration:none;letter-spacing:-.02em}
+.brand span{color:var(--accent)}
+.nav-links{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.nav-links a{font-weight:600;text-decoration:none}
+.btn{display:inline-block;background:var(--accent-bg);color:#fff!important;font-weight:700;text-decoration:none;padding:14px 22px;border-radius:12px;text-align:center;border:0}
+.btn:hover{background:#9a3412}
+.btn-ghost{background:#fff;color:var(--navy)!important;border:1px solid var(--line)}
+.btn-small{padding:10px 16px}
+.hero{background:linear-gradient(160deg,var(--navy),var(--navy2));color:#fff;padding:56px 0 64px}
+.eyebrow{font-weight:700;text-transform:uppercase;letter-spacing:.08em;font-size:.8rem;color:#fcd9a8;margin:0 0 12px}
+h1{font-size:clamp(2rem,6vw,3.2rem);line-height:1.12;margin:0 0 16px;letter-spacing:-.02em;max-width:16em}
+.lead{font-size:1.15rem;color:#dbe7f3;max-width:38em;margin:0 0 28px}
+.hero-cta{display:flex;gap:12px;flex-wrap:wrap}
+.hero-note{color:#bcd0e4;font-size:.95rem;margin:14px 0 0}
+section{padding:56px 0}
+h2{font-size:clamp(1.5rem,4vw,2.1rem);color:var(--navy);margin:0 0 12px;letter-spacing:-.02em}
+.sub{color:var(--muted);max-width:42em;margin:0 0 32px}
+.grid{display:grid;gap:16px;grid-template-columns:1fr}
+@media(min-width:640px){.grid{grid-template-columns:1fr 1fr}}
+@media(min-width:960px){.grid-3{grid-template-columns:1fr 1fr 1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:24px;min-width:0}
+.card h3{margin:0 0 8px;color:var(--navy);font-size:1.1rem}
+.card p{margin:0;color:var(--muted)}
+.icon{width:40px;height:40px;border-radius:10px;background:#e8eff7;color:var(--navy);display:flex;align-items:center;justify-content:center;font-weight:800;margin-bottom:14px}
+.steps{counter-reset:passo}
+.step-num{font-weight:800;color:var(--accent);font-size:.9rem;text-transform:uppercase;letter-spacing:.06em}
+.price-box{background:var(--navy);color:#fff;border-radius:20px;padding:32px 24px;max-width:560px}
+.price{font-size:2.6rem;font-weight:800;line-height:1;margin:8px 0}
+.price small{font-size:1rem;font-weight:600;color:#bcd0e4}
+.price-box ul{margin:20px 0;padding-left:20px;color:#dbe7f3}
+.price-box li{margin:6px 0}
+.faq details{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px 20px;margin-bottom:12px}
+.faq summary{font-weight:700;color:var(--navy);cursor:pointer}
+.faq p{color:var(--muted);margin:10px 0 0}
+.cta-final{background:#fff;border-top:1px solid var(--line);text-align:left}
+footer{background:var(--navy);color:#bcd0e4;padding:36px 0;font-size:.95rem}
+footer a{color:#fff}
+.foot{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
+.skip{position:absolute;left:-9999px}
+.skip:focus{left:12px;top:12px;background:#fff;padding:10px 14px;z-index:20}
+@media(max-width:480px){.hero-cta .btn{width:100%}.nav-links{gap:10px}section{padding:44px 0}}
+</style>
+</head>
+<body>
+<a class="skip" href="#conteudo">Pular para o conteúdo</a>
+<header>
+  <div class="wrap nav">
+    <a class="brand" href="/" aria-label="Página inicial"><span data-config="nomeProduto">ObraClara</span></a>
+    <nav class="nav-links" aria-label="Navegação principal">
+      <a href="#beneficios">Benefícios</a>
+      <a href="#preco">Preço</a>
+      <a href="/app?login=1">Entrar</a>
+      <a class="btn btn-small" href="/app?cadastro=1">Testar grátis</a>
+    </nav>
+  </div>
+</header>
+
+<main id="conteudo">
+  <div class="hero">
+    <div class="wrap">
+      <p class="eyebrow">Para pequenas construtoras e empreiteiras</p>
+      <h1>Sua obra organizada, do orçamento ao caixa — direto do celular.</h1>
+      <p class="lead">Chega de proposta perdida no WhatsApp, foto de obra na galeria de alguém e gasto anotado em papel. O <span data-config="nomeProduto">ObraClara</span> junta obras, diário, compras, propostas e financeiro em um sistema só, simples para o dono e para a equipe de campo.</p>
+      <div class="hero-cta">
+        <a class="btn" href="/app?cadastro=1">Começar teste de <span data-config="diasTeste">14</span> dias</a>
+        <a class="btn btn-ghost" href="#beneficios">Ver como funciona</a>
+      </div>
+      <p class="hero-note">Sem instalar programa: funciona no navegador do celular e do computador. As condições do teste são confirmadas no cadastro.</p>
+    </div>
+  </div>
+
+  <section id="beneficios" aria-labelledby="tit-beneficios">
+    <div class="wrap">
+      <h2 id="tit-beneficios">O que você controla em um só lugar</h2>
+      <p class="sub">Feito para quem toca a empresa e a obra ao mesmo tempo: poucas telas, linguagem direta e acesso por função — cada pessoa vê só o que precisa.</p>
+      <div class="grid grid-3">
+        <article class="card">
+          <div class="icon" aria-hidden="true">Ob</div>
+          <h3>Obras e andamento</h3>
+          <p>Cadastre cada obra com cliente, endereço, etapas e responsável. Veja de relance o que está em andamento, o que travou e o que já foi entregue.</p>
+        </article>
+        <article class="card">
+          <div class="icon" aria-hidden="true">Di</div>
+          <h3>Diário e fotos do encarregado</h3>
+          <p>Quem está no canteiro registra o dia pelo celular: fotos, o que foi concluído e o andamento por etapa. Você acompanha sem precisar ir à obra ou cobrar no grupo.</p>
+        </article>
+        <article class="card">
+          <div class="icon" aria-hidden="true">Co</div>
+          <h3>Compras e mapa perto da obra</h3>
+          <p>A equipe solicita material pelo sistema e você aprova. Pelo endereço da obra, o mapa mostra depósitos e serviços próximos para resolver rápido — a disponibilidade e o preço você confirma com a loja.</p>
+        </article>
+        <article class="card">
+          <div class="icon" aria-hidden="true">Pr</div>
+          <h3>Propostas sob controle</h3>
+          <p>Registre propostas com valores e acompanhe o que foi aprovado, recusado ou ainda está em aberto. Nada de orçamento esquecido sem retorno.</p>
+        </article>
+        <article class="card">
+          <div class="icon" aria-hidden="true">R$</div>
+          <h3>Financeiro e caixa por obra</h3>
+          <p>Lançamentos de entradas e saídas ligados a cada obra, contas a pagar e a receber e visão do caixa. Você enxerga quanto cada obra realmente deixou — e onde o dinheiro está preso.</p>
+        </article>
+        <article class="card">
+          <div class="icon" aria-hidden="true">Eq</div>
+          <h3>Equipe com acesso certo</h3>
+          <p>Cada funcionário entra com o próprio login. O encarregado vê diário e compras das obras dele; o financeiro fica só com quem você autorizar.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="tit-como" style="padding-top:0">
+    <div class="wrap">
+      <h2 id="tit-como">Começar leva minutos</h2>
+      <p class="sub">Sem implantação longa e sem consultoria obrigatória.</p>
+      <div class="grid grid-3 steps">
+        <article class="card"><p class="step-num">Passo 1</p><h3>Crie a conta da empresa</h3><p>Cadastre-se e entre como dono. Você define quem da equipe terá acesso e a quais áreas.</p></article>
+        <article class="card"><p class="step-num">Passo 2</p><h3>Cadastre a primeira obra</h3><p>Cliente, endereço e etapas. Se já tem propostas em andamento, lance os valores para acompanhar.</p></article>
+        <article class="card"><p class="step-num">Passo 3</p><h3>A equipe registra pelo celular</h3><p>Diário com fotos, pedidos de material e gastos entram no sistema no dia em que acontecem.</p></article>
+      </div>
+    </div>
+  </section>
+
+  <section id="preco" aria-labelledby="tit-preco" style="padding-top:0">
+    <div class="wrap">
+      <h2 id="tit-preco">Preço simples, sem surpresa</h2>
+      <p class="sub">Um plano para a empresa inteira organizar a operação. Teste antes de decidir.</p>
+      <div class="price-box">
+        <p style="margin:0;font-weight:700">Plano <span data-config="nomeProduto">ObraClara</span></p>
+        <p class="price"><span data-config="precoMensal">R$ 299</span><small><span data-config="periodoPreco">/mês</span> · <span data-config="detalhePreco">por empresa</span></small></p>
+        <ul>
+          <li>Teste de <span data-config="diasTeste">14</span> dias para conhecer com a sua obra real</li>
+          <li>Obras, diário com fotos, compras, propostas e financeiro</li>
+          <li>Acesso pelo celular e pelo computador, com login por funcionário</li>
+          <li>Cancele quando quiser — sem fidelidade</li>
+        </ul>
+        <a class="btn" href="/app?cadastro=1">Começar o teste</a>
+        <p style="color:#bcd0e4;font-size:.9rem;margin:14px 0 0">Valor e condições vigentes são os exibidos no cadastro. Impostos, forma de pagamento e limites do plano, quando houver, são informados antes da contratação.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="faq" aria-labelledby="tit-faq" style="padding-top:0">
+    <div class="wrap">
+      <h2 id="tit-faq">Perguntas frequentes</h2>
+      <p class="sub">Respostas diretas, inclusive sobre o que o sistema ainda não faz.</p>
+      <details>
+        <summary>Preciso instalar algum aplicativo?</summary>
+        <p>Não. O sistema roda no navegador do celular e do computador. Você pode fixar o atalho na tela inicial para abrir como um app.</p>
+      </details>
+      <details>
+        <summary>Minha equipe de campo consegue usar?</summary>
+        <p>Sim. O encarregado tem telas enxutas no celular para o diário da obra, fotos e solicitação de material — só das obras atribuídas a ele.</p>
+      </details>
+      <details>
+        <summary>O financeiro se conecta sozinho ao meu banco?</summary>
+        <p>Não nesta versão. Entradas e saídas são lançadas e organizadas no sistema para você controlar o caixa por obra; não há integração bancária automática.</p>
+      </details>
+      <details>
+        <summary>Emite nota fiscal, assina contrato ou lê projeto BIM?</summary>
+        <p>Não. Emissão de NF-e, assinatura com validade jurídica e BIM não fazem parte desta versão. O foco é organizar obras, compras, propostas e caixa de pequenas construtoras.</p>
+      </details>
+      <details>
+        <summary>O mapa garante preço e estoque das lojas?</summary>
+        <p>Não. O mapa ajuda a encontrar depósitos e serviços perto da obra; preço, estoque e prazo precisam ser confirmados diretamente com cada loja.</p>
+      </details>
+      <details>
+        <summary>E se eu cancelar?</summary>
+        <p>Você pode solicitar a exportação dos seus dados e o encerramento da conta conforme os <a href="/termos">Termos de Uso</a> e a <a href="/privacidade">Política de Privacidade</a>.</p>
+      </details>
+    </div>
+  </section>
+
+  <section class="cta-final" aria-labelledby="tit-cta">
+    <div class="wrap">
+      <h2 id="tit-cta">Organize a próxima obra desde o primeiro dia</h2>
+      <p class="sub">Teste por <span data-config="diasTeste">14</span> dias com uma obra real e veja a diferença no controle.</p>
+      <a class="btn" href="/app?cadastro=1">Criar minha conta</a>
+      <p style="margin:16px 0 0">Já tem conta? <a href="/app?login=1">Entrar</a></p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <p style="margin:0">© <span id="ano">2026</span> <span data-config="nomeProduto">ObraClara</span>. Gestão para pequenas construtoras.</p>
+    <nav aria-label="Links legais" style="display:flex;gap:16px;flex-wrap:wrap">
+      <a href="/termos">Termos de Uso</a>
+      <a href="/privacidade">Privacidade</a>
+      <a href="/app?login=1">Entrar</a>
+    </nav>
+  </div>
+</footer>
+
+<script>
+(function () {
+  document.querySelectorAll("[data-config]").forEach(function (el) {
+    var chave = el.getAttribute("data-config");
+    if (Object.prototype.hasOwnProperty.call(CONFIG, chave)) el.textContent = CONFIG[chave];
+  });
+  document.title = CONFIG.nomeProduto + " — Gestão simples para pequenas construtoras";
+  document.getElementById("ano").textContent = new Date().getFullYear();
+})();
+</script>
+</body>
+</html>

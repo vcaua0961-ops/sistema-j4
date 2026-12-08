@@ -8,6 +8,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { AsyncLocalStorage } = require('node:async_hooks');
 
 const PORT = Number(process.env.PORT || 3000);
 const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, 'data'));
@@ -17,8 +18,20 @@ const PUBLIC_DIR = path.join(__dirname, 'public');
 const MAX_BODY = 8 * 1024 * 1024;
 const MAX_PHOTO = 5 * 1024 * 1024;
 const SESSION_DAYS = 7;
+const APP_VERSION = process.env.APP_VERSION || '1.1.0';
+const PRODUCT = {
+  nome: process.env.PRODUCT_NAME || 'ObraClara',
+  precoMensal: Number(process.env.PLAN_PRICE_BRL || 299),
+  testeDias: Number(process.env.TRIAL_DAYS || 14),
+  suporteEmail: process.env.SUPPORT_EMAIL || '',
+  suporteUrl: process.env.SUPPORT_URL || '',
+  versao: APP_VERSION,
+};
+const BACKUP_DIR = path.join(DATA_DIR, 'backups');
+const tenantContext = new AsyncLocalStorage();
 
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+fs.mkdirSync(BACKUP_DIR, { recursive: true });
 
 const MODULES = ['dashboard', 'crm', 'propostas', 'obras', 'cronograma', 'diario', 'qualidade', 'compras', 'cotacoes', 'estoque', 'tarefas', 'medicoes', 'documentos', 'contratos', 'composicoes', 'orcamento', 'financeiro', 'indicadores', 'clientes', 'fornecedores', 'posvenda', 'rh', 'usuarios', 'auditoria'];
 const ROLES = ['dono', 'engenheiro', 'encarregado', 'financeiro', 'compras', 'rh', 'campo'];
@@ -41,10 +54,11 @@ const ROLE_PERMS = {
   campo: perms({ dashboard: 'view', obras: 'view', cronograma: 'view', diario: 'edit', qualidade: 'view', estoque: 'view', tarefas: 'view' }),
 };
 
-function emptyDb() {
+const TENANT_COLLECTIONS = ['propostas', 'obras', 'clientes', 'fornecedores', 'compras', 'cotacoes', 'estoque', 'tarefas', 'medicoes', 'documentos', 'orcamento', 'composicoes', 'oportunidades', 'contratos', 'checklists', 'pendencias', 'contasBancarias', 'presencas', 'rhDocumentos', 'assistencias', 'metas', 'lancamentos', 'diario', 'rh', 'transacoesBanco', 'auditoria', 'convites'];
+function emptyTenantData() {
+  const dados = Object.fromEntries(TENANT_COLLECTIONS.map((c) => [c, []]));
   return {
-    users: [], sessions: [], propostas: [], obras: [], clientes: [], fornecedores: [],
-    compras: [], cotacoes: [], estoque: [], tarefas: [], medicoes: [], documentos: [], orcamento: [], composicoes: [], oportunidades: [], contratos: [], checklists: [], pendencias: [], contasBancarias: [], presencas: [], rhDocumentos: [], assistencias: [], metas: [], lancamentos: [], diario: [], rh: [], transacoesBanco: [], auditoria: [],
+    ...dados,
     seedPainelMuseV1: false,
     seedPropostasICloudV1: false,
     seedRegistrosReaisV2: false,
@@ -54,14 +68,84 @@ function emptyDb() {
     realidadeFinanceira: null,
   };
 }
-let db = emptyDb();
+function emptyDb() { return emptyTenantData(); }
+function novaEmpresa({ id, nome, documento = '', plano = 'teste', statusAssinatura = 'teste', testeAte = null, assinaturaAte = null, dados = emptyTenantData(), onboarding = {} }) {
+  return {
+    id: id || crypto.randomUUID(), nome, documento, plano, statusAssinatura,
+    testeAte, assinaturaAte, criadoEm: new Date().toISOString(),
+    onboarding: { empresaCriada: true, primeiraObra: false, funcionarioConvidado: false, concluido: false, ...onboarding },
+    dados,
+  };
+}
+function empresaJ4(dados = emptyTenantData()) {
+  return novaEmpresa({
+    id: 'empresa-j4', nome: 'J4 Projetos & Construções LTDA', plano: 'interno',
+    statusAssinatura: 'ativa', dados,
+    onboarding: { primeiraObra: true, funcionarioConvidado: true, concluido: true },
+  });
+}
+function normalizeStore(raw) {
+  if (raw && raw.versao === 2 && Array.isArray(raw.empresas)) {
+    raw.users = Array.isArray(raw.users) ? raw.users : [];
+    raw.sessions = Array.isArray(raw.sessions) ? raw.sessions : [];
+    raw.passwordResets = Array.isArray(raw.passwordResets) ? raw.passwordResets : [];
+    for (const empresa of raw.empresas) {
+      empresa.dados = { ...emptyTenantData(), ...(empresa.dados || {}) };
+      for (const c of TENANT_COLLECTIONS) if (!Array.isArray(empresa.dados[c])) empresa.dados[c] = [];
+      empresa.onboarding = { empresaCriada: true, primeiraObra: false, funcionarioConvidado: false, concluido: false, ...(empresa.onboarding || {}) };
+    }
+    if (!raw.empresas.some((e) => e.id === 'empresa-j4')) raw.empresas.unshift(empresaJ4());
+    for (const u of raw.users) if (!u.empresaId) u.empresaId = 'empresa-j4';
+    for (const sess of raw.sessions) {
+      if (!sess.empresaId) {
+        const u = raw.users.find((x) => x.id === sess.userId);
+        sess.empresaId = u ? u.empresaId : 'empresa-j4';
+      }
+    }
+    return raw;
+  }
+  // Migração do banco single-tenant: tudo que já existia pertence à J4.
+  const dados = { ...emptyTenantData(), ...(raw || {}) };
+  const users = Array.isArray(dados.users) ? dados.users : [];
+  const sessions = Array.isArray(dados.sessions) ? dados.sessions : [];
+  delete dados.users; delete dados.sessions;
+  for (const c of TENANT_COLLECTIONS) if (!Array.isArray(dados[c])) dados[c] = [];
+  for (const u of users) u.empresaId = u.empresaId || 'empresa-j4';
+  for (const sess of sessions) sess.empresaId = sess.empresaId || 'empresa-j4';
+  return { versao: 2, empresas: [empresaJ4(dados)], users, sessions, passwordResets: [] };
+}
+let store = normalizeStore(null);
 if (fs.existsSync(DB_FILE)) {
-  try { db = { ...emptyDb(), ...JSON.parse(fs.readFileSync(DB_FILE, 'utf8')) }; }
+  try { store = normalizeStore(JSON.parse(fs.readFileSync(DB_FILE, 'utf8'))); }
   catch (e) { console.error('db.json inválido, começando vazio:', e.message); }
 }
+function empresaPorId(id) { return store.empresas.find((e) => e.id === id) || null; }
+function empresaAtual() {
+  const ctx = tenantContext.getStore();
+  return (ctx && empresaPorId(ctx.empresaId)) || empresaPorId('empresa-j4') || store.empresas[0];
+}
+function comEmpresa(empresaId, fn) { return tenantContext.run({ empresaId }, fn); }
+// Compatibilidade interna: `db.<coleção>` sempre aponta para a empresa do
+// contexto da requisição. Usuários/sessões são globais, mas carregam empresaId
+// e todas as rotas filtram pelo dono da sessão.
+const db = new Proxy({}, {
+  get(_target, prop) {
+    if (prop === 'users' || prop === 'sessions' || prop === 'passwordResets' || prop === 'empresas') return store[prop];
+    const empresa = empresaAtual();
+    return empresa ? empresa.dados[prop] : undefined;
+  },
+  set(_target, prop, value) {
+    if (prop === 'users' || prop === 'sessions' || prop === 'passwordResets' || prop === 'empresas') {
+      store[prop] = value; return true;
+    }
+    const empresa = empresaAtual();
+    if (!empresa) return false;
+    empresa.dados[prop] = value; return true;
+  },
+});
 let writeChain = Promise.resolve();
 function save() {
-  const snapshot = JSON.stringify(db, null, 2);
+  const snapshot = JSON.stringify(store, null, 2);
   writeChain = writeChain.then(() => new Promise((resolve, reject) => {
     const tmp = DB_FILE + '.tmp';
     fs.writeFile(tmp, snapshot, (err) => {
@@ -70,6 +154,26 @@ function save() {
     });
   })).catch((e) => console.error('Erro ao salvar dados:', e.message));
   return writeChain;
+}
+function criarBackup(motivo = 'manual') {
+  fs.mkdirSync(BACKUP_DIR, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const nome = `backup-${stamp}-${String(motivo).replace(/[^a-z0-9-]/gi, '').slice(0, 30) || 'manual'}.json`;
+  const arquivo = path.join(BACKUP_DIR, nome);
+  fs.writeFileSync(arquivo, JSON.stringify(store, null, 2));
+  const backups = fs.readdirSync(BACKUP_DIR).filter((f) => f.startsWith('backup-') && f.endsWith('.json')).sort();
+  const retencao = Math.max(1, Number(process.env.BACKUP_RETENTION || 14));
+  for (const antigo of backups.slice(0, Math.max(0, backups.length - retencao))) {
+    try { fs.unlinkSync(path.join(BACKUP_DIR, antigo)); } catch { /* retenção é best-effort */ }
+  }
+  return { arquivo: nome, criadoEm: new Date().toISOString(), bytes: fs.statSync(arquivo).size };
+}
+function backupDiario() {
+  try {
+    const hoje = new Date().toISOString().slice(0, 10);
+    const existe = fs.existsSync(BACKUP_DIR) && fs.readdirSync(BACKUP_DIR).some((f) => f.startsWith(`backup-${hoje}`));
+    if (!existe) criarBackup('diario');
+  } catch (e) { console.error('Backup diário falhou:', e.message); }
 }
 
 const uid = () => crypto.randomUUID();
@@ -90,7 +194,8 @@ function verifyPassword(password, stored) {
 }
 
 function audit(user, acao, detalhe) {
-  db.auditoria.unshift({ id: uid(), em: now(), usuarioId: user ? user.id : null, usuarioNome: user ? user.nome : 'sistema', acao, detalhe });
+  const empresa = empresaAtual();
+  db.auditoria.unshift({ id: uid(), empresaId: empresa ? empresa.id : null, em: now(), usuarioId: user ? user.id : null, usuarioNome: user ? user.nome : 'sistema', acao, detalhe });
   db.auditoria = db.auditoria.slice(0, 2000);
 }
 
@@ -1089,6 +1194,30 @@ function publicUser(u) {
   const { senhaHash, ...rest } = u;
   return rest;
 }
+function publicEmpresa(empresa) {
+  if (!empresa) return null;
+  const { dados, ...rest } = empresa;
+  return { ...rest, assinatura: assinaturaInfo(empresa) };
+}
+function assinaturaInfo(empresa) {
+  const agora = Date.now();
+  const testeAte = empresa.testeAte ? new Date(empresa.testeAte).getTime() : null;
+  const assinaturaAte = empresa.assinaturaAte ? new Date(empresa.assinaturaAte).getTime() : null;
+  let estado = empresa.statusAssinatura || 'teste';
+  if (estado === 'teste' && testeAte && testeAte < agora) estado = 'teste_expirado';
+  if (estado === 'ativa' && assinaturaAte && assinaturaAte < agora) estado = 'inadimplente';
+  const liberado = ['ativa', 'teste'].includes(estado) || empresa.plano === 'interno';
+  return {
+    plano: empresa.plano || 'teste', estado, liberado,
+    testeAte: empresa.testeAte || null, assinaturaAte: empresa.assinaturaAte || null,
+    precoMensal: PRODUCT.precoMensal, testeDias: PRODUCT.testeDias,
+    diasRestantesTeste: testeAte ? Math.max(0, Math.ceil((testeAte - agora) / 864e5)) : null,
+  };
+}
+function empresaDoUsuario(user) { return user ? empresaPorId(user.empresaId) : null; }
+function logErroSeguro(contexto, erro) {
+  console.error(`[${contexto}]`, erro && erro.message ? erro.message : 'erro desconhecido');
+}
 function normalizePerms(input, role) {
   const base = JSON.parse(JSON.stringify(ROLE_PERMS[role] || ROLE_PERMS.campo));
   if (!input || typeof input !== 'object') return base;
@@ -1158,7 +1287,7 @@ function currentUser(req) {
 function startSession(req, res, user) {
   const token = crypto.randomBytes(32).toString('hex');
   db.sessions = db.sessions.filter((s) => s.expiraEm > now());
-  db.sessions.push({ tokenHash: sha256(token), userId: user.id, criadoEm: now(), expiraEm: new Date(Date.now() + SESSION_DAYS * 864e5).toISOString() });
+  db.sessions.push({ tokenHash: sha256(token), userId: user.id, empresaId: user.empresaId, criadoEm: now(), expiraEm: new Date(Date.now() + SESSION_DAYS * 864e5).toISOString() });
   const secure = process.env.COOKIE_SECURE === '1' || req.headers['x-forwarded-proto'] === 'https';
   res.setHeader('Set-Cookie', `j4_sessao=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}${secure ? '; Secure' : ''}`);
 }
@@ -1226,7 +1355,7 @@ function savePhoto(dataUrl) {
     (m[1] === 'webp' && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP');
   if (!magicOk) throw Object.assign(new Error('O arquivo não é uma imagem válida.'), { status: 400 });
   const ext = m[1] === 'jpeg' ? 'jpg' : m[1];
-  const name = `${Date.now()}-${crypto.randomBytes(6).toString('hex')}.${ext}`;
+  const empresa = empresaAtual(); const name = `${empresa ? empresa.id : 'empresa'}__${Date.now()}-${crypto.randomBytes(6).toString('hex')}.${ext}`;
   fs.writeFileSync(path.join(UPLOAD_DIR, name), buf);
   return name;
 }
@@ -1244,7 +1373,7 @@ function saveDocument(dataUrl) {
     (tipo === 'image/webp' && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP');
   if (!magicOk) throw Object.assign(new Error('O arquivo não é um documento válido.'), { status: 400 });
   const ext = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[tipo];
-  const name = `doc-${Date.now()}-${crypto.randomBytes(6).toString('hex')}.${ext}`;
+  const empresa = empresaAtual(); const name = `${empresa ? empresa.id : 'empresa'}__doc-${Date.now()}-${crypto.randomBytes(6).toString('hex')}.${ext}`;
   fs.writeFileSync(path.join(UPLOAD_DIR, name), buf);
   return name;
 }
@@ -1498,6 +1627,21 @@ function metasData() {
 }
 
 function faturamentoData() {
+  if (!empresaAtual() || empresaAtual().id !== 'empresa-j4') {
+    const notas = db.documentos.filter((d) => d.tipo === 'nota_fiscal' && d.faturamentoFormal);
+    const saldo = saldoBancarioData();
+    return {
+      totalFormal: round2(notas.reduce((a, d) => a + Math.abs(Number(d.valor) || 0), 0)),
+      notasQuantidade: notas.length,
+      entradasIndiretas: 0,
+      receitaObraSemNotaConfirmada: 0,
+      aportes: round2(db.lancamentos.filter((l) => l.tipo === 'aporte').reduce((a, l) => a + valorAbs(l), 0)),
+      dinheiroEmContaHoje: saldo.dinheiroEmContaHoje,
+      recebidoHistorico: saldo.recebidoHistorico,
+      aReceber: saldo.aReceber,
+      nota: 'Faturamento formal considera notas fiscais registradas. Saldo em conta, recebido histórico e a receber são valores separados.',
+    };
+  }
   const notas = db.documentos.filter((d) => d.tipo === 'nota_fiscal' && d.faturamentoFormal);
   const totalFormal = round2(notas.reduce((a, d) => a + Math.abs(Number(d.valor) || 0), 0));
   const notasPerdizes = notas.filter((d) => String(d.clienteNome || '').includes('Perdizes'));
@@ -2073,7 +2217,54 @@ function dashboardData(user) {
   };
 }
 
-async function handleApi(req, res, url) {
+
+/* ---------- Produto SaaS: empresas, assinatura, conta e suporte ---------- */
+function origemPublica(req) {
+  const proto = req.headers['x-forwarded-proto'] || 'http';
+  return process.env.PUBLIC_URL || `${proto}://${req.headers.host || 'localhost'}`;
+}
+async function enviarEmailTransacional({ para, assunto, texto }) {
+  const webhook = process.env.EMAIL_WEBHOOK_URL;
+  if (!webhook) return { enviado: false, motivo: 'sem_provedor' };
+  const resp = await fetch(webhook, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(process.env.EMAIL_WEBHOOK_TOKEN ? { Authorization: `Bearer ${process.env.EMAIL_WEBHOOK_TOKEN}` } : {}),
+    },
+    body: JSON.stringify({ para, assunto, texto, remetente: process.env.EMAIL_FROM || '' }),
+  });
+  if (!resp.ok) throw new Error(`Provedor de e-mail respondeu ${resp.status}`);
+  return { enviado: true };
+}
+function criarTokenSenha(user) {
+  const token = crypto.randomBytes(32).toString('hex');
+  store.passwordResets = store.passwordResets.filter((r) => r.userId !== user.id && r.expiraEm > now());
+  store.passwordResets.push({ tokenHash: sha256(token), userId: user.id, empresaId: user.empresaId, criadoEm: now(), expiraEm: new Date(Date.now() + 60 * 60 * 1000).toISOString() });
+  return token;
+}
+function exportacaoEmpresa(empresa, user) {
+  return {
+    formato: 'obraclara-export-v1', exportadoEm: now(), versao: APP_VERSION,
+    empresa: publicEmpresa(empresa),
+    usuarios: store.users.filter((u) => u.empresaId === empresa.id).map(publicUser),
+    dados: JSON.parse(JSON.stringify(empresa.dados)),
+    exportadoPor: user ? user.nome : null,
+  };
+}
+function validarReferenciasTenant(body) {
+  const refs = [
+    ['obraId', 'obras'], ['clienteId', 'clientes'], ['fornecedorId', 'fornecedores'],
+    ['compraId', 'compras'], ['checklistId', 'checklists'], ['rhId', 'rh'],
+    ['composicaoId', 'composicoes'], ['contaBancariaId', 'contasBancarias'],
+  ];
+  for (const [campo, colecao] of refs) {
+    if (body && body[campo] && !db[colecao].some((i) => i.id === body[campo])) return campo;
+  }
+  return null;
+}
+
+async function handleApiInterno(req, res, url) {
   const parts = url.pathname.split('/').filter(Boolean); // ['api', ...]
   const method = req.method;
   const user = currentUser(req);
@@ -2083,51 +2274,258 @@ async function handleApi(req, res, url) {
   }
   const body = method === 'GET' ? {} : await readBody(req);
 
+  if (parts[1] === 'health' && method === 'GET') {
+    return sendJson(res, 200, { ok: true, versao: APP_VERSION, produto: PRODUCT.nome, empresas: store.empresas.length, suporteConfigurado: !!(PRODUCT.suporteEmail || PRODUCT.suporteUrl) });
+  }
   if (parts[1] === 'status' && method === 'GET') {
-    return sendJson(res, 200, { needsSetup: db.users.length === 0, user: publicUser(user), modules: MODULES, roles: ROLES, rolePerms: ROLE_PERMS });
+    const empresa = user ? empresaDoUsuario(user) : null;
+    return sendJson(res, 200, {
+      needsSetup: !store.users.some((u) => u.empresaId === 'empresa-j4'),
+      user: publicUser(user), empresa: publicEmpresa(empresa), produto: PRODUCT,
+      modules: MODULES, roles: ROLES, rolePerms: ROLE_PERMS,
+    });
+  }
+  if (parts[1] === 'legal' && method === 'GET' && ['termos', 'privacidade'].includes(parts[2])) {
+    const arquivo = parts[2] === 'termos' ? 'TERMOS.md' : 'PRIVACIDADE.md';
+    const caminho = path.join(__dirname, arquivo);
+    const texto = fs.existsSync(caminho) ? fs.readFileSync(caminho, 'utf8') : 'Documento em preparação.';
+    return sendJson(res, 200, { titulo: parts[2] === 'termos' ? 'Termos de Uso' : 'Privacidade e LGPD', texto });
   }
   if (parts[1] === 'setup' && method === 'POST') {
-    if (db.users.length > 0) return fail(res, 409, 'O dono já foi criado. Faça login.');
+    if (store.users.some((u) => u.empresaId === 'empresa-j4')) return fail(res, 409, 'O dono da J4 já foi criado. Faça login.');
     const nome = str(body.nome, 120); const email = str(body.email, 160).toLowerCase(); const senha = String(body.senha || '');
     if (!nome || !validEmail(email)) return fail(res, 400, 'Informe nome e um e-mail válido.');
     if (senha.length < 8) return fail(res, 400, 'A senha precisa ter pelo menos 8 caracteres.');
-    seedInitialData();
-    seedPropostasICloud();
-    seedRegistrosReaisV2();
-    seedConfirmacaoPixV3();
-    seedConfirmacoesDonoV4();
-    seedRealidadeFinanceiraV5();
-    const dono = { id: uid(), nome, email, senhaHash: hashPassword(senha), cargo: 'dono', permissoes: normalizePerms(null, 'dono'), obraIds: [], ativo: true, criadoEm: now() };
-    db.users.push(dono);
+    if (store.users.some((u) => u.email === email)) return fail(res, 409, 'Já existe usuário com esse e-mail.');
+    const dono = { id: uid(), empresaId: 'empresa-j4', nome, email, senhaHash: hashPassword(senha), cargo: 'dono', permissoes: normalizePerms(null, 'dono'), obraIds: [], ativo: true, criadoEm: now() };
+    store.users.push(dono);
     audit(dono, 'setup', 'Conta do dono criada na configuração inicial.');
     startSession(req, res, dono);
     await save();
-    return sendJson(res, 201, { user: publicUser(dono) });
+    return sendJson(res, 201, { user: publicUser(dono), empresa: publicEmpresa(empresaPorId('empresa-j4')), produto: PRODUCT });
+  }
+  if (parts[1] === 'empresas' && parts[2] === 'cadastro' && method === 'POST') {
+    const empresaNome = str(body.empresaNome, 160);
+    const nome = str(body.nome, 120); const email = str(body.email, 160).toLowerCase(); const senha = String(body.senha || '');
+    if (!empresaNome || !nome || !validEmail(email)) return fail(res, 400, 'Informe empresa, seu nome e um e-mail válido.');
+    if (senha.length < 8) return fail(res, 400, 'A senha precisa ter pelo menos 8 caracteres.');
+    if (!body.aceiteTermos) return fail(res, 400, 'Aceite os Termos e a Privacidade para começar o teste.');
+    if (store.users.some((u) => u.email === email)) return fail(res, 409, 'Já existe usuário com esse e-mail.');
+    const funcionarioEmail = str(body.funcionarioEmail, 160).toLowerCase();
+    if (funcionarioEmail && (!validEmail(funcionarioEmail) || funcionarioEmail === email || store.users.some((u) => u.email === funcionarioEmail))) {
+      return fail(res, 409, 'Confira o e-mail do funcionário: ele já está em uso ou é inválido.');
+    }
+    if (funcionarioEmail && String(body.funcionarioSenha || '').length < 8) return fail(res, 400, 'Senha do funcionário com pelo menos 8 caracteres.');
+    const empresa = novaEmpresa({
+      nome: empresaNome, documento: str(body.documento, 40), plano: 'teste', statusAssinatura: 'teste',
+      testeAte: new Date(Date.now() + PRODUCT.testeDias * 864e5).toISOString(),
+    });
+    store.empresas.push(empresa);
+    const dono = { id: uid(), empresaId: empresa.id, nome, email, senhaHash: hashPassword(senha), cargo: 'dono', permissoes: normalizePerms(null, 'dono'), obraIds: [], ativo: true, criadoEm: now() };
+    store.users.push(dono);
+    let obra = null; let funcionario = null;
+    await comEmpresa(empresa.id, async () => {
+      if (str(body.obraNome, 160)) {
+        obra = { id: uid(), nome: str(body.obraNome, 160), clienteId: '', clienteNome: str(body.obraCliente, 160), endereco: str(body.obraEndereco, 300), responsavel: nome, status: 'em andamento', dataInicio: hojeIso(), dataPrevisao: '', orcamento: Math.abs(num(body.obraOrcamento)), progresso: 0, areaM2: 0, observacoes: '', etapas: [], criadoEm: now(), criadoPor: nome };
+        db.obras.push(obra);
+        empresa.onboarding.primeiraObra = true;
+      }
+      if (funcionarioEmail) {
+        const cargo = ROLES.includes(body.funcionarioCargo) && body.funcionarioCargo !== 'dono' ? body.funcionarioCargo : 'encarregado';
+        funcionario = { id: uid(), empresaId: empresa.id, nome: str(body.funcionarioNome, 120) || 'Funcionário', email: funcionarioEmail, senhaHash: hashPassword(String(body.funcionarioSenha)), cargo, permissoes: normalizePerms(null, cargo), obraIds: obra ? [obra.id] : [], ativo: true, criadoEm: now() };
+        store.users.push(funcionario);
+        empresa.onboarding.funcionarioConvidado = true;
+      }
+      empresa.onboarding.concluido = !!(empresa.onboarding.primeiraObra && empresa.onboarding.funcionarioConvidado);
+      audit(dono, 'empresa.cadastro', `Empresa "${empresaNome}" criada em teste de ${PRODUCT.testeDias} dias.`);
+    });
+    startSession(req, res, dono);
+    await save();
+    return sendJson(res, 201, { user: publicUser(dono), empresa: publicEmpresa(empresa), produto: PRODUCT, obra, funcionario: publicUser(funcionario) });
   }
   if (parts[1] === 'login' && method === 'POST') {
     const ip = req.socket.remoteAddress || 'local';
     if (loginBlocked(ip)) return fail(res, 429, 'Muitas tentativas. Aguarde 15 minutos.');
     const email = str(body.email, 160).toLowerCase();
-    const found = db.users.find((u) => u.email === email);
+    const found = store.users.find((u) => u.email === email);
     if (!found || !found.ativo || !verifyPassword(String(body.senha || ''), found.senhaHash)) {
       loginFailed(ip);
       return fail(res, 401, 'E-mail ou senha incorretos, ou usuário desativado.');
     }
     loginAttempts.delete(ip);
-    audit(found, 'login', 'Entrou no sistema.');
+    await comEmpresa(found.empresaId, async () => audit(found, 'login', 'Entrou no sistema.'));
     startSession(req, res, found);
     await save();
-    return sendJson(res, 200, { user: publicUser(found) });
+    return sendJson(res, 200, { user: publicUser(found), empresa: publicEmpresa(empresaDoUsuario(found)), produto: PRODUCT });
+  }
+  if (parts[1] === 'senha' && parts[2] === 'esqueci' && method === 'POST') {
+    const email = str(body.email, 160).toLowerCase();
+    const alvo = store.users.find((u) => u.email === email && u.ativo);
+    let tokenDev = null;
+    if (alvo) {
+      const token = criarTokenSenha(alvo);
+      const link = `${origemPublica(req)}/app?redefinir=${encodeURIComponent(token)}`;
+      try {
+        await enviarEmailTransacional({ para: email, assunto: `Redefinir senha — ${PRODUCT.nome}`, texto: `Use este link em até 1 hora: ${link}` });
+      } catch (e) { logErroSeguro('email-senha', e); }
+      if (process.env.PASSWORD_RESET_DEV_RETURN === '1') tokenDev = token;
+      await save();
+    }
+    return sendJson(res, 200, { ok: true, mensagem: 'Se o e-mail existir, enviaremos as instruções.', ...(tokenDev ? { tokenDev } : {}) });
+  }
+  if (parts[1] === 'senha' && parts[2] === 'redefinir' && method === 'POST') {
+    const tokenHash = sha256(String(body.token || ''));
+    const reset = store.passwordResets.find((r) => r.tokenHash === tokenHash && r.expiraEm > now());
+    if (!reset) return fail(res, 400, 'Link inválido ou expirado. Peça um novo.');
+    if (String(body.senha || '').length < 8) return fail(res, 400, 'A senha precisa ter pelo menos 8 caracteres.');
+    const alvo = store.users.find((u) => u.id === reset.userId);
+    if (!alvo) return fail(res, 404, 'Usuário não encontrado.');
+    alvo.senhaHash = hashPassword(String(body.senha));
+    store.passwordResets = store.passwordResets.filter((r) => r.userId !== alvo.id);
+    store.sessions = store.sessions.filter((s) => s.userId !== alvo.id);
+    await comEmpresa(alvo.empresaId, async () => audit(alvo, 'senha.redefinir', 'Senha redefinida por link seguro.'));
+    await save();
+    return sendJson(res, 200, { ok: true });
+  }
+  if (parts[1] === 'convites' && parts[2] === 'aceitar' && method === 'POST') {
+    const tokenHash = sha256(String(body.token || ''));
+    let empresaConvite = null; let convite = null;
+    for (const empresa of store.empresas) {
+      convite = (empresa.dados.convites || []).find((c) => c.tokenHash === tokenHash && !c.usadoEm && c.expiraEm > now());
+      if (convite) { empresaConvite = empresa; break; }
+    }
+    if (!convite) return fail(res, 400, 'Convite inválido ou expirado.');
+    if (String(body.senha || '').length < 8) return fail(res, 400, 'A senha precisa ter pelo menos 8 caracteres.');
+    if (store.users.some((u) => u.email === convite.email)) return fail(res, 409, 'Já existe usuário com esse e-mail.');
+    const novo = { id: uid(), empresaId: empresaConvite.id, nome: str(body.nome, 120) || convite.nome, email: convite.email, senhaHash: hashPassword(String(body.senha)), cargo: convite.cargo, permissoes: normalizePerms(convite.permissoes, convite.cargo), obraIds: convite.obraIds || [], ativo: true, criadoEm: now() };
+    store.users.push(novo);
+    convite.usadoEm = now();
+    empresaConvite.onboarding.funcionarioConvidado = true;
+    await comEmpresa(empresaConvite.id, async () => audit(novo, 'convite.aceitar', `${novo.nome} entrou por convite.`));
+    startSession(req, res, novo);
+    await save();
+    return sendJson(res, 201, { user: publicUser(novo), empresa: publicEmpresa(empresaConvite), produto: PRODUCT });
+  }
+  if (parts[1] === 'admin' && parts[2] === 'assinatura' && method === 'POST') {
+    if (!process.env.ADMIN_TOKEN) return fail(res, 503, 'ADMIN_TOKEN não configurado no servidor.');
+    if (req.headers['x-admin-token'] !== process.env.ADMIN_TOKEN) return fail(res, 403, 'Token administrativo inválido.');
+    const empresa = empresaPorId(str(body.empresaId, 80))
+      || store.empresas.find((e) => store.users.some((u) => u.empresaId === e.id && u.email === str(body.email, 160).toLowerCase()));
+    if (!empresa) return fail(res, 404, 'Empresa não encontrada.');
+    if (body.plano) empresa.plano = str(body.plano, 60);
+    if (body.statusAssinatura) empresa.statusAssinatura = str(body.statusAssinatura, 60);
+    if (body.assinaturaAte !== undefined) empresa.assinaturaAte = body.assinaturaAte || null;
+    if (body.testeAte !== undefined) empresa.testeAte = body.testeAte || null;
+    await save();
+    return sendJson(res, 200, { empresa: publicEmpresa(empresa) });
   }
   if (!user) return fail(res, 401, 'Faça login para continuar.');
+  const empresaUsuario = empresaDoUsuario(user);
+  if (!empresaUsuario) return fail(res, 401, 'Empresa da sessão não encontrada.');
+  const assinatura = assinaturaInfo(empresaUsuario);
+  const rotaLiberadaSemAssinatura = method === 'GET'
+    || parts[1] === 'logout'
+    || (parts[1] === 'conta' && ['exportar.json', 'exportar.csv', 'backup', 'assinatura', 'empresa'].includes(parts[2]));
+  if (!assinatura.liberado && !rotaLiberadaSemAssinatura) {
+    return sendJson(res, 402, { erro: 'Teste ou assinatura vencida. Você ainda pode ver e exportar seus dados; regularize para voltar a editar.', assinatura });
+  }
   if (parts[1] === 'logout' && method === 'POST') {
     const token = cookies(req).j4_sessao;
-    db.sessions = db.sessions.filter((s) => s.tokenHash !== sha256(token || ''));
+    store.sessions = store.sessions.filter((s) => s.tokenHash !== sha256(token || ''));
     res.setHeader('Set-Cookie', 'j4_sessao=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0');
     await save();
     return sendJson(res, 200, { ok: true });
   }
-  if (parts[1] === 'me' && method === 'GET') return sendJson(res, 200, { user: publicUser(user) });
+  if (parts[1] === 'me' && method === 'GET') return sendJson(res, 200, { user: publicUser(user), empresa: publicEmpresa(empresaUsuario), produto: PRODUCT });
+  if (parts[1] === 'conta') {
+    if (method === 'GET' && !parts[2]) {
+      return sendJson(res, 200, { empresa: publicEmpresa(empresaUsuario), produto: PRODUCT, suporte: { email: PRODUCT.suporteEmail, url: PRODUCT.suporteUrl }, versao: APP_VERSION });
+    }
+    if (user.cargo !== 'dono') return fail(res, 403, 'Só o dono gerencia conta, assinatura e dados da empresa.');
+    if (parts[2] === 'empresa' && method === 'PATCH') {
+      if (body.nome !== undefined) empresaUsuario.nome = str(body.nome, 160) || empresaUsuario.nome;
+      if (body.documento !== undefined) empresaUsuario.documento = str(body.documento, 40);
+      audit(user, 'conta.empresa', 'Dados da empresa atualizados.');
+      await save();
+      return sendJson(res, 200, { empresa: publicEmpresa(empresaUsuario) });
+    }
+    if (parts[2] === 'assinatura' && method === 'POST') {
+      empresaUsuario.plano = str(body.plano, 60) || 'mensal';
+      if (empresaUsuario.statusAssinatura !== 'ativa') empresaUsuario.statusAssinatura = 'aguardando_pagamento';
+      audit(user, 'conta.assinatura-intencao', `Interesse no plano ${empresaUsuario.plano}; pagamento ainda não integrado.`);
+      await save();
+      return sendJson(res, 200, {
+        empresa: publicEmpresa(empresaUsuario),
+        mensagem: 'Pedido registrado. O pagamento por Pix/cartão será concluído pelo canal de suporte até o gateway ser integrado; nenhum cartão é coletado aqui.',
+        suporte: { email: PRODUCT.suporteEmail, url: PRODUCT.suporteUrl },
+      });
+    }
+    if (parts[2] === 'exportar.json' && method === 'GET') {
+      const bodyJson = JSON.stringify(exportacaoEmpresa(empresaUsuario, user), null, 2);
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': 'attachment; filename="dados-da-empresa.json"', 'Cache-Control': 'no-store' });
+      return res.end(bodyJson);
+    }
+    if (parts[2] === 'exportar.csv' && method === 'GET') {
+      const linhas = [['colecao', 'id', 'nome_ou_titulo', 'status', 'valor', 'criado_em']];
+      for (const colecao of TENANT_COLLECTIONS) {
+        for (const item of empresaUsuario.dados[colecao] || []) {
+          linhas.push([colecao, item.id || '', item.nome || item.titulo || item.descricao || item.item || '', item.status || '', item.valor ?? '', item.criadoEm || item.em || '']);
+        }
+      }
+      return sendCsv(res, 'dados-da-empresa.csv', linhas);
+    }
+    if (parts[2] === 'backup' && method === 'POST') {
+      const backup = criarBackup('manual');
+      audit(user, 'conta.backup', `Backup operacional criado (${backup.arquivo}).`);
+      await save();
+      return sendJson(res, 201, { backup });
+    }
+    if (parts[2] === 'restaurar' && method === 'POST') {
+      if (body.confirmacao !== 'RESTAURAR') return fail(res, 400, 'Confirme digitando RESTAURAR.');
+      const dados = body.exportacao && body.exportacao.dados;
+      if (!dados || typeof dados !== 'object') return fail(res, 400, 'Arquivo de exportação inválido.');
+      criarBackup('antes-restaurar');
+      const restaurado = { ...emptyTenantData(), ...dados };
+      for (const c of TENANT_COLLECTIONS) if (!Array.isArray(restaurado[c])) restaurado[c] = [];
+      empresaUsuario.dados = restaurado;
+      audit(user, 'conta.restaurar', 'Dados da empresa restaurados de exportação JSON.');
+      await save();
+      return sendJson(res, 200, { ok: true, empresa: publicEmpresa(empresaUsuario) });
+    }
+    if (parts[2] === 'empresa' && method === 'DELETE') {
+      if (body.confirmacao !== empresaUsuario.nome) return fail(res, 400, 'Digite o nome exato da empresa para excluir.');
+      if (!verifyPassword(String(body.senha || ''), user.senhaHash)) return fail(res, 401, 'Senha incorreta.');
+      criarBackup('antes-excluir-empresa');
+      const arquivos = new Set();
+      for (const d of empresaUsuario.dados.diario || []) if (d.foto) arquivos.add(d.foto);
+      for (const d of empresaUsuario.dados.documentos || []) if (d.arquivo) arquivos.add(d.arquivo);
+      for (const nomeArquivo of arquivos) {
+        try { fs.unlinkSync(path.join(UPLOAD_DIR, path.basename(nomeArquivo))); } catch { /* arquivo já ausente */ }
+      }
+      store.empresas = store.empresas.filter((e) => e.id !== empresaUsuario.id);
+      store.users = store.users.filter((u) => u.empresaId !== empresaUsuario.id);
+      store.sessions = store.sessions.filter((s) => s.empresaId !== empresaUsuario.id);
+      store.passwordResets = store.passwordResets.filter((r) => r.empresaId !== empresaUsuario.id);
+      res.setHeader('Set-Cookie', 'j4_sessao=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0');
+      await save();
+      return sendJson(res, 200, { ok: true, excluida: true });
+    }
+    return fail(res, 404, 'Rota de conta não encontrada.');
+  }
+  if (parts[1] === 'convites' && method === 'POST') {
+    if (user.cargo !== 'dono') return fail(res, 403, 'Só o dono convida funcionários.');
+    const nome = str(body.nome, 120); const email = str(body.email, 160).toLowerCase();
+    const cargo = ROLES.includes(body.cargo) && body.cargo !== 'dono' ? body.cargo : 'encarregado';
+    if (!nome || !validEmail(email)) return fail(res, 400, 'Informe nome e e-mail do funcionário.');
+    if (store.users.some((u) => u.email === email)) return fail(res, 409, 'Já existe usuário com esse e-mail.');
+    const token = crypto.randomBytes(32).toString('hex');
+    const convite = { id: uid(), tokenHash: sha256(token), nome, email, cargo, permissoes: normalizePerms(body.permissoes, cargo), obraIds: Array.isArray(body.obraIds) ? body.obraIds.filter((id) => db.obras.some((o) => o.id === id)) : [], criadoEm: now(), expiraEm: new Date(Date.now() + 7 * 864e5).toISOString(), usadoEm: null };
+    db.convites.push(convite);
+    empresaUsuario.onboarding.funcionarioConvidado = true;
+    audit(user, 'convite.criar', `Convidou ${nome} (${cargo}).`);
+    await save();
+    return sendJson(res, 201, { convite: { id: convite.id, nome, email, cargo, expiraEm: convite.expiraEm }, link: `${origemPublica(req)}/app?convite=${encodeURIComponent(token)}` });
+  }
   if (parts[1] === 'dashboard' && method === 'GET') {
     if (!can(user, 'dashboard')) return fail(res, 403, 'Sem permissão para o painel.');
     const data = dashboardData(user);
@@ -2156,26 +2554,32 @@ async function handleApi(req, res, url) {
   /* Usuários / funcionários com login */
   if (parts[1] === 'usuarios') {
     if (!can(user, 'usuarios', method === 'GET' ? 'view' : 'edit')) return fail(res, 403, 'Sem permissão para gerenciar usuários.');
-    if (method === 'GET') return sendJson(res, 200, { itens: db.users.map(publicUser) });
-    if (method === 'POST') {
+    if (method === 'GET') return sendJson(res, 200, { itens: store.users.filter((u) => u.empresaId === user.empresaId).map(publicUser) });
+    if (method === 'POST' && !parts[2]) {
       const nome = str(body.nome, 120); const email = str(body.email, 160).toLowerCase();
       const cargo = ROLES.includes(body.cargo) ? body.cargo : 'campo';
       if (!nome || !validEmail(email)) return fail(res, 400, 'Informe nome e um e-mail válido.');
       if (String(body.senha || '').length < 8) return fail(res, 400, 'Senha inicial com pelo menos 8 caracteres.');
-      if (db.users.some((u) => u.email === email)) return fail(res, 409, 'Já existe usuário com esse e-mail.');
+      if (store.users.some((u) => u.email === email)) return fail(res, 409, 'Já existe usuário com esse e-mail.');
       const novo = {
-        id: uid(), nome, email, senhaHash: hashPassword(String(body.senha)), cargo,
+        id: uid(), empresaId: user.empresaId, nome, email, senhaHash: hashPassword(String(body.senha)), cargo,
         permissoes: normalizePerms(body.permissoes, cargo),
         obraIds: Array.isArray(body.obraIds) ? body.obraIds.filter((id) => db.obras.some((o) => o.id === id)) : [],
         ativo: true, criadoEm: now(),
       };
-      db.users.push(novo);
+      store.users.push(novo);
       audit(user, 'usuario.criar', `Criou ${nome} (${cargo}).`);
       await save();
       return sendJson(res, 201, { item: publicUser(novo) });
     }
-    const alvo = db.users.find((u) => u.id === parts[2]);
+    const alvo = store.users.find((u) => u.id === parts[2] && u.empresaId === user.empresaId);
     if (!alvo) return fail(res, 404, 'Usuário não encontrado.');
+    if (parts[3] === 'reset-senha' && method === 'POST') {
+      const token = criarTokenSenha(alvo);
+      audit(user, 'usuario.reset-senha', `Gerou link de redefinição para ${alvo.nome}.`);
+      await save();
+      return sendJson(res, 201, { link: `${origemPublica(req)}/app?redefinir=${encodeURIComponent(token)}`, expiraEm: new Date(Date.now() + 60 * 60 * 1000).toISOString() });
+    }
     if (method === 'PATCH') {
       if (body.nome !== undefined) alvo.nome = str(body.nome, 120);
       if (body.cargo !== undefined && ROLES.includes(body.cargo)) alvo.cargo = body.cargo;
@@ -2184,7 +2588,7 @@ async function handleApi(req, res, url) {
       if (body.ativo !== undefined) {
         if (alvo.id === user.id && !body.ativo) return fail(res, 400, 'Você não pode desativar a si mesmo.');
         alvo.ativo = !!body.ativo;
-        if (!alvo.ativo) db.sessions = db.sessions.filter((s) => s.userId !== alvo.id);
+        if (!alvo.ativo) store.sessions = store.sessions.filter((s) => s.userId !== alvo.id);
       }
       if (body.senha) {
         if (String(body.senha).length < 8) return fail(res, 400, 'Senha com pelo menos 8 caracteres.');
@@ -2635,6 +3039,8 @@ async function handleApi(req, res, url) {
     }
     if (!can(user, cfg.module, 'edit')) return fail(res, 403, 'Sem permissão de edição neste módulo.');
     if (method === 'POST') {
+      const refInvalida = validarReferenciasTenant(body);
+      if (refInvalida) return fail(res, 400, `Referência não encontrada nesta empresa: ${refInvalida}.`);
       const item = { id: uid(), ...pickFields(cfg, body), criadoEm: now(), criadoPor: user.nome };
       if (parts[1] === 'obras') item.etapas = Array.isArray(body.etapas)
         ? body.etapas.filter((e) => e && e.nome).map((e) => ({ id: uid(), nome: str(e.nome, 160), percentual: Math.min(100, Math.max(0, num(e.percentual))), responsavel: str(e.responsavel, 120), dataInicio: str(e.dataInicio, 10), dataFim: str(e.dataFim, 10), status: str(e.status, 60) || 'em andamento', dependeDeId: str(e.dependeDeId, 80), dependeDeNome: str(e.dependeDeNome, 160) }))
@@ -2668,6 +3074,10 @@ async function handleApi(req, res, url) {
       const required = { propostas: 'titulo', clientes: 'nome', fornecedores: 'nome', obras: 'nome', compras: 'item', lancamentos: 'descricao', rh: 'nome', estoque: 'nome', cotacoes: 'item', tarefas: 'titulo', medicoes: 'titulo', documentos: 'titulo', orcamento: 'categoria', composicoes: 'nome', oportunidades: 'nome', contratos: 'titulo', checklists: 'titulo', pendencias: 'titulo', contasBancarias: 'banco', presencas: 'nome', rhDocumentos: 'tipo', assistencias: 'titulo', metas: 'mes' }[parts[1]];
       if (required && !item[required]) return fail(res, 400, `Informe: ${required}.`);
       collection.push(item);
+      if (parts[1] === 'obras') {
+        const empresa = empresaAtual();
+        if (empresa) empresa.onboarding.primeiraObra = true;
+      }
       audit(user, `${parts[1]}.criar`, `Criou "${item.nome || item.titulo || item.item || item.descricao || item.id}".`);
       await save();
       return sendJson(res, 201, { item });
@@ -2676,6 +3086,8 @@ async function handleApi(req, res, url) {
     if (!item) return fail(res, 404, 'Registro não encontrado.');
     if (item.obraId && !canAccessObra(user, item.obraId)) return fail(res, 403, 'Você só acessa as obras atribuídas a você.');
     if (method === 'PATCH') {
+      const refInvalida = validarReferenciasTenant(body);
+      if (refInvalida) return fail(res, 400, `Referência não encontrada nesta empresa: ${refInvalida}.`);
       const changes = pickFields(cfg, body);
       if (parts[1] === 'compras' && changes.status && ['aprovada', 'recusada', 'comprada'].includes(changes.status)
           && ['encarregado', 'campo'].includes(user.cargo)) {
@@ -2739,6 +3151,12 @@ async function handleApi(req, res, url) {
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.pdf': 'application/pdf' };
 
+async function handleApi(req, res, url) {
+  const user = currentUser(req);
+  const empresaId = user ? user.empresaId : 'empresa-j4';
+  return comEmpresa(empresaId, () => handleApiInterno(req, res, url));
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   try {
@@ -2747,27 +3165,41 @@ const server = http.createServer(async (req, res) => {
       const user = currentUser(req);
       if (!user) { res.writeHead(401); return res.end('Faça login.'); }
       const name = path.basename(url.pathname);
-      const entrada = db.diario.find((d) => d.foto === name);
-      if (entrada && !canAccessObra(user, entrada.obraId)) { res.writeHead(403); return res.end('Sem acesso a esta obra.'); }
-      const doc = db.documentos.find((d) => d.arquivo === name);
-      if (doc && !canAccessObra(user, doc.obraId)) { res.writeHead(403); return res.end('Sem acesso a esta obra.'); }
-      const file = path.join(UPLOAD_DIR, name);
-      if (!fs.existsSync(file)) { res.writeHead(404); return res.end('Foto não encontrada.'); }
-      res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'private, max-age=3600' });
-      return fs.createReadStream(file).pipe(res);
+      return comEmpresa(user.empresaId, async () => {
+        const entrada = db.diario.find((d) => d.foto === name);
+        const doc = db.documentos.find((d) => d.arquivo === name);
+        if (!entrada && !doc) { res.writeHead(404); return res.end('Arquivo não encontrado nesta empresa.'); }
+        const obraId = entrada ? entrada.obraId : doc.obraId;
+        if (!canAccessObra(user, obraId)) { res.writeHead(403); return res.end('Sem acesso a esta obra.'); }
+        if (doc && doc.restrito && !podeVerDocumentoRestrito(user)) { res.writeHead(403); return res.end('Documento restrito.'); }
+        const file = path.join(UPLOAD_DIR, name);
+        if (!fs.existsSync(file)) { res.writeHead(404); return res.end('Foto não encontrada.'); }
+        res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'private, max-age=3600' });
+        return fs.createReadStream(file).pipe(res);
+      });
     }
-    let filePath = path.join(PUBLIC_DIR, url.pathname === '/' ? 'index.html' : url.pathname);
+    let filePath;
+    if (url.pathname === '/' || url.pathname === '/landing') {
+      const landing = path.join(PUBLIC_DIR, 'landing.html');
+      filePath = fs.existsSync(landing) ? landing : path.join(PUBLIC_DIR, 'index.html');
+    } else if (url.pathname === '/app' || url.pathname === '/termos' || url.pathname === '/privacidade') {
+      filePath = path.join(PUBLIC_DIR, 'index.html');
+    } else {
+      filePath = path.join(PUBLIC_DIR, url.pathname);
+    }
     if (!filePath.startsWith(PUBLIC_DIR) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
       filePath = path.join(PUBLIC_DIR, 'index.html');
     }
     res.writeHead(200, { 'Content-Type': MIME[path.extname(filePath)] || 'text/plain; charset=utf-8', 'Cache-Control': 'no-cache' });
     fs.createReadStream(filePath).pipe(res);
   } catch (e) {
-    console.error(e);
-    if (!res.headersSent) fail(res, e.status || 500, e.status ? e.message : 'Erro interno do servidor.');
+    logErroSeguro('http', e);
+    if (!res.headersSent) {
+      res.writeHead(e.status || 500, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ erro: e.status ? e.message : 'Erro interno. Tente de novo.' }));
+    }
   }
 });
-
-server.listen(PORT, () => {
-  console.log(`Sistema J4 rodando em http://localhost:${PORT} (dados em ${DATA_DIR})`);
-});
+backupDiario();
+setInterval(backupDiario, 24 * 60 * 60 * 1000).unref();
+server.listen(PORT, () => console.log(`${PRODUCT.nome} / Sistema J4 em http://localhost:${PORT} (dados em ${DATA_DIR})`));

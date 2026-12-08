@@ -1,0 +1,18 @@
+# Blueprint ALTERNATIVO (plano free, sem cartão) — NÃO substitui render.yaml ainda.
+# Uso: trocar plan: starter -> free e remover o bloco disk: no render.yaml,
+# ou criar o serviço manualmente no Render escolhendo o plano "Free".
+# ATENÇÃO: no free o disco é efêmero — db.json e uploads somem em redeploy/reinício.
+# Serve para testar/compartilhar o link já; para dados reais da J4, usar o plano pago com disco.
+services:
+  - type: web
+    name: sistema-j4
+    runtime: node
+    plan: free
+    buildCommand: echo "Sem dependencias para instalar"
+    startCommand: node server.js
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: COOKIE_SECURE
+        value: "1"

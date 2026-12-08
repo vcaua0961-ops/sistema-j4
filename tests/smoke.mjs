@@ -14,16 +14,18 @@ function check(name, cond, extra = '') {
 }
 function client(base = BASE) {
   let cookie = '';
-  return async (path, { method = 'GET', body } = {}) => {
+  return async (path, { method = 'GET', body, headers = {} } = {}) => {
     const resp = await fetch(base + path, {
       method,
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch', ...(cookie ? { Cookie: cookie } : {}) },
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch', ...headers, ...(cookie ? { Cookie: cookie } : {}) },
       body: body ? JSON.stringify(body) : undefined,
     });
     const setCookie = resp.headers.get('set-cookie');
     if (setCookie) cookie = setCookie.split(';')[0];
-    const data = await resp.json().catch(() => ({}));
-    return { status: resp.status, data };
+    const text = await resp.text();
+    let data = {};
+    try { data = JSON.parse(text); } catch { /* CSV/texto */ }
+    return { status: resp.status, data, text, headers: resp.headers };
   };
 }
 const dono = client();
@@ -692,6 +694,114 @@ r = await encarregado('/api/dashboard');
 check('encarregado não vê metas nem saldo no painel', r.data.metas === null && r.data.fluxoCaixa === null && r.data.cicloCaixa === null);
 
 
+// 9e) Produto SaaS: multi-empresa, onboarding, convite, senha, plano, backup/exportação
+const empresaB = client();
+r = await empresaB('/api/empresas/cadastro', { method: 'POST', body: {
+  empresaNome: 'Construtora B Teste', documento: '00.000.000/0001-00', nome: 'Dona B',
+  email: 'dona-b@teste.local', senha: 'senha-empresa-b', aceiteTermos: true,
+  obraNome: 'Obra B', obraEndereco: 'Rua B, 100',
+  funcionarioNome: 'Encarregado B', funcionarioEmail: 'enc-b@teste.local',
+  funcionarioSenha: 'senha-enc-b-123', funcionarioCargo: 'encarregado',
+} });
+check('cadastro cria empresa limpa em teste com dono, obra e funcionário',
+  r.status === 201 && r.data.empresa.nome === 'Construtora B Teste'
+  && r.data.empresa.assinatura.estado === 'teste' && r.data.empresa.onboarding.concluido === true
+  && r.data.obra.nome === 'Obra B' && r.data.funcionario.email === 'enc-b@teste.local', JSON.stringify(r.data));
+const empresaBId = r.data.empresa.id;
+const obraEmpresaB = r.data.obra;
+r = await empresaB('/api/obras');
+check('empresa nova não recebe seed/dados da J4', r.data.itens.length === 1 && r.data.itens[0].nome === 'Obra B');
+r = await empresaB('/api/propostas');
+check('empresa nova começa sem propostas da J4', r.data.itens.length === 0);
+r = await empresaB('/api/usuarios');
+check('empresa B só lista usuários dela', r.data.itens.length === 2 && r.data.itens.every((u) => u.empresaId === empresaBId));
+r = await empresaB(`/api/obras/${obraSeed.id}`, { method: 'PATCH', body: { nome: 'Invadida' } });
+check('empresa B não altera obra da J4 por ID', r.status === 404);
+r = await dono(`/api/obras/${obraEmpresaB.id}`, { method: 'PATCH', body: { nome: 'Invadida' } });
+check('J4 não altera obra da empresa B por ID', r.status === 404);
+r = await empresaB('/api/lancamentos', { method: 'POST', body: { obraId: obraSeed.id, descricao: 'Referência cruzada', valor: 10, tipo: 'despesa' } });
+check('referência a obra de outra empresa é recusada', r.status === 400);
+r = await empresaB('/api/dashboard');
+check('dashboard B isolado da J4', r.data.obras.length === 1 && r.data.obras[0].id === obraEmpresaB.id && r.data.propostas.aprovadas === 0);
+r = await empresaB('/api/auditoria');
+check('auditoria B isolada', r.data.itens.length > 0 && r.data.itens.every((a) => a.empresaId === empresaBId));
+const pngEmpresaB = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=';
+r = await empresaB('/api/diario', { method: 'POST', body: { obraId: obraEmpresaB.id, concluidoHoje: 'Foto B', fotoDataUrl: pngEmpresaB } });
+check('diário com foto na empresa B', r.status === 201 && !!r.data.item.foto, JSON.stringify(r.data));
+const fotoB = r.data.item.foto;
+r = await dono(`/uploads/${fotoB}`);
+check('J4 não baixa upload da empresa B', r.status === 404);
+r = await empresaB(`/uploads/${fotoB}`);
+check('empresa B baixa o próprio upload', r.status === 200);
+r = await empresaB('/api/convites', { method: 'POST', body: { nome: 'Convidada B', email: 'convidada-b@teste.local', cargo: 'compras', obraIds: [obraEmpresaB.id] } });
+check('dono gera convite de funcionário', r.status === 201 && r.data.link.includes('convite='));
+const tokenConvite = new URL(r.data.link).searchParams.get('convite');
+const convidadaB = client();
+r = await convidadaB('/api/convites/aceitar', { method: 'POST', body: { token: tokenConvite, nome: 'Convidada B', senha: 'senha-convidada-b' } });
+check('convite aceito cria usuário na empresa certa', r.status === 201 && r.data.user.empresaId === empresaBId);
+r = await convidadaB('/api/obras');
+check('convidada só vê obras da empresa B', r.data.itens.length === 1 && r.data.itens[0].id === obraEmpresaB.id);
+r = await empresaB('/api/usuarios');
+const encB = r.data.itens.find((u) => u.email === 'enc-b@teste.local');
+r = await empresaB(`/api/usuarios/${encB.id}/reset-senha`, { method: 'POST', body: {} });
+check('dono gera link seguro de nova senha', r.status === 201 && r.data.link.includes('redefinir='));
+const tokenReset = new URL(r.data.link).searchParams.get('redefinir');
+const anonimo = client();
+r = await anonimo('/api/senha/redefinir', { method: 'POST', body: { token: tokenReset, senha: 'nova-senha-enc-b' } });
+check('redefinição por token funciona uma vez', r.status === 200);
+r = await anonimo('/api/senha/redefinir', { method: 'POST', body: { token: tokenReset, senha: 'outra-senha-enc-b' } });
+check('token de senha não pode ser reutilizado', r.status === 400);
+r = await empresaB('/api/conta/exportar.json');
+check('exportação JSON contém só a empresa B', r.status === 200 && r.data.empresa.id === empresaBId
+  && r.data.dados.obras.length === 1 && !JSON.stringify(r.data).includes('Perdizes - Manutenção Predial'));
+const exportacaoB = r.data;
+r = await empresaB('/api/conta/exportar.csv');
+check('exportação CSV da empresa responde', r.status === 200 && r.text.includes('Obra B') && !r.text.includes('Perdizes'));
+r = await empresaB('/api/obras', { method: 'POST', body: { nome: 'Obra temporária B' } });
+check('obra temporária para testar restauração', r.status === 201);
+r = await empresaB('/api/conta/restaurar', { method: 'POST', body: { confirmacao: 'RESTAURAR', exportacao: exportacaoB } });
+check('restauração da exportação funciona', r.status === 200);
+r = await empresaB('/api/obras');
+check('restauração remove obra criada depois da exportação', r.data.itens.length === 1 && r.data.itens[0].nome === 'Obra B');
+r = await empresaB('/api/conta/backup', { method: 'POST', body: {} });
+check('backup operacional criado', r.status === 201 && !!r.data.backup.arquivo);
+r = await empresaB('/api/conta/assinatura', { method: 'POST', body: { plano: 'mensal' } });
+check('intenção de assinatura não coleta cartão nem finge gateway', r.status === 200 && r.data.mensagem.includes('nenhum cartão'));
+const adminToken = process.env.ADMIN_TOKEN || 'admin-teste';
+r = await anonimo('/api/admin/assinatura', { method: 'POST', headers: { 'X-Admin-Token': adminToken }, body: { empresaId: empresaBId, statusAssinatura: 'teste', testeAte: new Date(Date.now() - 864e5).toISOString() } });
+if (r.status === 200) {
+  check('admin expira teste da empresa B', r.data.empresa.assinatura.estado === 'teste_expirado');
+  r = await empresaB('/api/obras', { method: 'POST', body: { nome: 'Não deve criar' } });
+  check('teste expirado bloqueia edição com 402', r.status === 402);
+  r = await empresaB('/api/obras');
+  check('teste expirado mantém leitura/exportação (bloqueio suave)', r.status === 200 && r.data.itens.length === 1);
+  r = await anonimo('/api/admin/assinatura', { method: 'POST', headers: { 'X-Admin-Token': adminToken }, body: { empresaId: empresaBId, plano: 'mensal', statusAssinatura: 'ativa', assinaturaAte: new Date(Date.now() + 30 * 864e5).toISOString() } });
+  check('admin ativa assinatura manualmente', r.status === 200 && r.data.empresa.assinatura.liberado === true);
+} else {
+  check('endpoint admin protegido sem token configurado', [403, 503].includes(r.status));
+}
+r = await anonimo('/api/senha/esqueci', { method: 'POST', body: { email: 'dona-b@teste.local' } });
+check('esqueci senha responde sem revelar existência', r.status === 200 && !!r.data.mensagem);
+if (r.data.tokenDev) {
+  const tokenEsqueci = r.data.tokenDev;
+  r = await anonimo('/api/senha/redefinir', { method: 'POST', body: { token: tokenEsqueci, senha: 'senha-empresa-b-2' } });
+  check('recuperação por e-mail/token redefine senha', r.status === 200);
+}
+const empresaC = client();
+r = await empresaC('/api/empresas/cadastro', { method: 'POST', body: { empresaNome: 'Construtora C Excluir', nome: 'Dono C', email: 'dono-c@teste.local', senha: 'senha-empresa-c', aceiteTermos: true } });
+check('empresa C criada para testar exclusão', r.status === 201);
+r = await empresaC('/api/conta/empresa', { method: 'DELETE', body: { confirmacao: 'Construtora C Excluir', senha: 'senha-empresa-c' } });
+check('dono exclui empresa com confirmação forte', r.status === 200 && r.data.excluida === true);
+r = await empresaC('/api/me');
+check('sessão da empresa excluída cai', r.status === 401);
+r = await anonimo('/api/health');
+check('health público sem dados sensíveis', r.status === 200 && r.data.ok === true && !!r.data.versao);
+const landing = await (await fetch(`${BASE}/`)).text();
+check('landing pública de venda servida na raiz', landing.includes('ObraClara') && landing.includes('/app?cadastro=1'));
+const termos = await anonimo('/api/legal/termos');
+check('termos disponíveis', termos.status === 200 && termos.data.texto.includes('Termos'));
+
+
 // 10) Desativar funcionário corta o acesso
 r = await dono('/api/usuarios');
 const encId = r.data.itens.find((u) => u.email === 'enc@teste.local').id;
@@ -707,14 +817,15 @@ if (fs.existsSync(path.join(dataDir, 'db.json'))) {
   // (Calimerio/MR ainda como indiretas, proposta ainda "Rua Helena" recusada).
   await new Promise((resolve) => setTimeout(resolve, 300));
   const dbAntigo = JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8'));
-  dbAntigo.seedRegistrosReaisV2 = false;
-  dbAntigo.seedConfirmacaoPixV3 = false;
-  dbAntigo.seedConfirmacoesDonoV4 = false;
-  dbAntigo.seedRealidadeFinanceiraV5 = false;
-  dbAntigo.realidadeFinanceira = null;
-  dbAntigo.lancamentos = dbAntigo.lancamentos.filter((l) => l.seedId !== 'lancamento-ajuste-realidade-saldo-v5'
+  const dadosAntigos = dbAntigo.empresas.find((e) => e.id === 'empresa-j4').dados;
+  dadosAntigos.seedRegistrosReaisV2 = false;
+  dadosAntigos.seedConfirmacaoPixV3 = false;
+  dadosAntigos.seedConfirmacoesDonoV4 = false;
+  dadosAntigos.seedRealidadeFinanceiraV5 = false;
+  dadosAntigos.realidadeFinanceira = null;
+  dadosAntigos.lancamentos = dadosAntigos.lancamentos.filter((l) => l.seedId !== 'lancamento-ajuste-realidade-saldo-v5'
     && !String(l.seedId || '').startsWith('lancamento-a-receber-spotlight-'));
-  for (const o of dbAntigo.obras) {
+  for (const o of dadosAntigos.obras) {
     if (o.seedId === 'obra-calimerio-reforma-dois-apartamentos') o.status = 'em andamento';
     if (o.seedId === 'obra-mr-construcoes-subcontratacao') o.status = 'parceria confirmada — várias obras a detalhar';
     if (o.seedId === 'obra-cooperpac') o.status = 'faturada — recebimento a confirmar';
@@ -723,27 +834,27 @@ if (fs.existsSync(path.join(dataDir, 'db.json'))) {
       delete o.atividadesSpotlight; delete o.aReceberSpotlight;
     }
   }
-  dbAntigo.obras = dbAntigo.obras.filter((o) => !['obra-calimerio-reforma-dois-apartamentos', 'obra-mr-construcoes-subcontratacao'].includes(o.seedId));
-  for (const p of dbAntigo.propostas) {
+  dadosAntigos.obras = dadosAntigos.obras.filter((o) => !['obra-calimerio-reforma-dois-apartamentos', 'obra-mr-construcoes-subcontratacao'].includes(o.seedId));
+  for (const p of dadosAntigos.propostas) {
     if (p.seedId === 'proposta-icloud-rua-helena') { p.titulo = 'Rua Helena'; p.status = 'recusada'; p.clienteNome = 'Calimerio'; }
   }
-  for (const l of dbAntigo.lancamentos) {
+  for (const l of dadosAntigos.lancamentos) {
     if (['lancamento-entrada-indireta-calimerio', 'lancamento-entrada-indireta-mr-construcoes', 'lancamento-entrada-indireta-marielle'].includes(l.seedId)) {
       l.obraId = ''; l.categoria = 'Obra indireta / a identificar';
       l.descricao = 'Obra indireta / a identificar — pagador';
     }
   }
-  dbAntigo.clientes = dbAntigo.clientes.filter((c) => c.seedId !== 'cliente-marielle-goncalves-paiva');
-  for (const c of dbAntigo.clientes) {
+  dadosAntigos.clientes = dadosAntigos.clientes.filter((c) => c.seedId !== 'cliente-marielle-goncalves-paiva');
+  for (const c of dadosAntigos.clientes) {
     if (c.seedId === 'cliente-irina') c.observacoes = 'Contato registrado: Irina (papel a confirmar pelo dono).';
   }
-  for (const o of dbAntigo.obras) {
+  for (const o of dadosAntigos.obras) {
     if (o.seedId === 'obra-perdizes-manutencao-predial') {
       delete o.contatoNome; delete o.contatoDescricao;
       o.observacoes = `${o.observacoes || ''} Contato: Irina (papel a confirmar).`;
     }
   }
-  for (const p of dbAntigo.propostas) {
+  for (const p of dadosAntigos.propostas) {
     if (['proposta-icloud-fusp', 'proposta-icloud-rua-helena'].includes(p.seedId)) {
       p.valor = 0;
       p.descricao = `${p.descricao || ''} Valor não extraído do PDF no iCloud; conferir no arquivo.`;
