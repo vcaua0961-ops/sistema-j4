@@ -297,3 +297,4 @@ a.btn{display:inline-block;text-decoration:none;text-align:center}
   .ciclo-obras-cards{display:grid}
   .ciclo-obras-tabela{display:none}
 }
+.grafico-mes{min-width:0}.grafico-mes small{max-width:100%;overflow-wrap:anywhere;text-align:center}
