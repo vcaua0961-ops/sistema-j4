@@ -195,6 +195,95 @@ const orcItem = r.data.itens[0];
 check('orçamento previsto × realizado (despesa Material de 1500)',
   orcItem.realizado === 1500 && orcItem.diferenca === 8500 && orcItem.percentualConsumido === 15, JSON.stringify(orcItem));
 
+
+// 9c) Expansão master: composições, orçamento detalhado, cronograma, RDO, qualidade,
+// financeiro avançado, CRM, indicadores, contratos e RH
+r = await dono('/api/composicoes', { method: 'POST', body: { codigo: 'ALV01', nome: 'Alvenaria teste', unidade: 'm2', fonte: 'Própria',
+  itens: [
+    { tipo: 'insumo', descricao: 'Bloco teste', unidade: 'un', coeficiente: 10, precoUnitario: 2 },
+    { tipo: 'mao_obra', descricao: 'Pedreiro teste', unidade: 'h', coeficiente: 0.5, precoUnitario: 40 },
+    { tipo: 'equipamento', descricao: 'Andaime teste', unidade: 'dia', coeficiente: 0.1, precoUnitario: 100 },
+  ] } });
+check('composição criada', r.status === 201);
+const compId = r.data.item.id;
+r = await dono('/api/composicoes');
+check('custo unitário da composição = 20+20+10=50', r.data.itens.find((c) => c.id === compId).custoUnitario === 50, JSON.stringify(r.data.itens));
+r = await dono('/api/composicoes/importar-csv', { method: 'POST', body: { conteudo: 'codigo;nome;unidade;fonte;tipoItem;descricaoItem;unidadeItem;coeficiente;precoUnitario\nSIN1;Serviço importado teste;m2;CSV do usuário;insumo;Material importado;kg;2;15,50' } });
+check('importação CSV de composições', r.status === 201 && r.data.importadas === 1 && r.data.itens[0].custoUnitario === 31, JSON.stringify(r.data));
+
+r = await dono('/api/orcamento', { method: 'POST', body: { obraId: obraA.id, categoria: 'Alvenaria', descricao: 'Parede teste', composicaoId: compId, quantidade: 100, unidade: 'm2', bdiPercentual: 20 } });
+check('orçamento detalhado com composição e BDI (100×50×1,2=6000)', r.status === 201 && r.data.item.valorPrevisto === 6000, JSON.stringify(r.data));
+r = await dono('/api/orcamento/curva-abc?obraId=' + obraA.id);
+check('curva ABC ordena e classifica', r.data.itens.length >= 2 && r.data.itens[0].valor >= r.data.itens[1].valor && ['A', 'B', 'C'].includes(r.data.itens[0].classe), JSON.stringify(r.data.itens));
+r = await dono('/api/orcamento/importar-csv', { method: 'POST', body: { obraId: obraA.id, conteudo: 'categoria;descricao;unidade;quantidade;precoUnitario;bdi\nPintura;Tinta teste;m2;50;20;10' } });
+check('importação CSV de orçamento com BDI (50×20×1,1=1100)', r.status === 201 && r.data.itens[0].valorPrevisto === 1100, JSON.stringify(r.data));
+
+const ontem = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+const dezDiasAtras = new Date(Date.now() - 10 * 864e5).toISOString().slice(0, 10);
+r = await dono(`/api/obras/${obraA.id}/etapas`, { method: 'POST', body: { nome: 'Etapa atrasada teste', percentual: 30, dataInicio: dezDiasAtras, dataFim: ontem, dependeDeNome: 'Fundação' } });
+check('etapa com dependência criada', r.status === 201 && r.data.item.dependeDeNome === 'Fundação');
+r = await dono('/api/cronograma');
+const etapaAtrasada = r.data.itens.find((i) => i.nome === 'Etapa atrasada teste');
+check('cronograma marca atraso e % previsto', !!etapaAtrasada && etapaAtrasada.atrasada === true && etapaAtrasada.percentualPrevisto === 100 && r.data.atrasadas >= 1, JSON.stringify(etapaAtrasada));
+r = await encarregado('/api/cronograma');
+check('encarregado vê cronograma só da obra dele', r.status === 200 && r.data.itens.every((i) => i.obraId === obraA.id));
+
+r = await encarregado('/api/diario', { method: 'POST', body: { obraId: obraA.id, concluidoHoje: 'RDO teste', clima: 'Sol', equipePorFuncao: '2 pedreiros, 1 ajudante', equipamentos: 'Betoneira', atividades: 'Alvenaria do térreo' } });
+check('RDO com clima, equipe por função e equipamentos', r.status === 201 && r.data.item.clima === 'Sol' && r.data.item.equipamentos === 'Betoneira');
+
+r = await encarregado('/api/checklists', { method: 'POST', body: { obraId: obraA.id, titulo: 'Inspeção teste', tipo: 'seguranca', responsavel: 'Encarregado Teste',
+  itens: [{ descricao: 'Uso de EPI teste', resultado: 'nao_conforme', observacao: 'Faltou capacete' }, { descricao: 'Prumo teste', resultado: 'conforme' }] } });
+check('checklist gera pendência do não conforme', r.status === 201 && r.data.pendenciasCriadas === 1, JSON.stringify(r.data));
+r = await dono('/api/pendencias');
+check('pendência (punch list) aberta existe', r.data.itens.some((x) => x.titulo === 'Uso de EPI teste' && x.status === 'aberta'));
+
+r = await dono('/api/contasBancarias', { method: 'POST', body: { banco: 'Santander Empresas', agencia: '0001', conta: '12345-6', saldoInicial: 5000 } });
+check('conta bancária cadastrada', r.status === 201);
+r = await dono('/api/lancamentos', { method: 'POST', body: { obraId: obraA.id, tipo: 'receita', descricao: 'Receita DRE teste', categoria: 'Medição', centroCusto: 'Obra Teste A', valor: 10000, vencimento: hoje, status: 'pago', pagoEm: hoje } });
+check('lançamento com centro de custo', r.status === 201 && r.data.item.centroCusto === 'Obra Teste A');
+r = await dono('/api/financeiro/dre?obraId=' + obraA.id);
+check('DRE por obra com receitas e resultado', r.data.totalReceitas >= 10000 && r.data.centrosCusto.length >= 1, JSON.stringify(r.data));
+r = await dono('/api/financeiro/resumo');
+check('resumo traz fluxo projetado e contas', Array.isArray(r.data.fluxoProjetado) && r.data.fluxoProjetado.length === 6 && r.data.contasBancarias.length === 1);
+r = await dono('/api/financeiro/exportar.csv');
+check('exportação CSV de lançamentos responde 200', r.status === 200);
+
+r = await dono('/api/oportunidades', { method: 'POST', body: { nome: 'Reforma teste CRM', contato: 'Lead Teste', origem: 'Instagram', valor: 80000, etapaFunil: 'visita', proximoFollowUp: ontem } });
+check('oportunidade CRM criada', r.status === 201);
+const opId = r.data.item.id;
+r = await dono(`/api/oportunidades/${opId}/converter`, { method: 'POST', body: {} });
+check('oportunidade converte em cliente + proposta', r.status === 200 && !!r.data.cliente && !!r.data.proposta && r.data.item.etapaFunil === 'proposta', JSON.stringify(r.data));
+r = await dono(`/api/oportunidades/${opId}/converter`, { method: 'POST', body: {} });
+r = await dono('/api/propostas');
+check('reconverter não duplica proposta', r.data.itens.filter((x) => x.titulo === 'Reforma teste CRM').length === 1);
+
+const em10dias = new Date(Date.now() + 10 * 864e5).toISOString().slice(0, 10);
+r = await dono('/api/contratos', { method: 'POST', body: { obraId: obraA.id, titulo: 'Contrato teste CRM', parteNome: 'Lead Teste', valor: 80000, dataInicio: hoje, dataFim: em10dias, statusAssinatura: 'enviado' } });
+check('contrato com status de assinatura', r.status === 201 && r.data.item.statusAssinatura === 'enviado');
+
+r = await dono('/api/presencas', { method: 'POST', body: { nome: 'Funcionário Teste', obraId: obraA.id, data: hoje, status: 'falta' } });
+check('presença/falta registrada', r.status === 201 && r.data.item.status === 'falta');
+r = await dono('/api/rhDocumentos', { method: 'POST', body: { nome: 'Funcionário Teste', tipo: 'ASO', validade: em10dias } });
+check('documento RH com vencimento', r.status === 201);
+
+r = await dono(`/api/obras/${obraA.id}`, { method: 'PATCH', body: { areaM2: 200 } });
+check('área da obra para custo/m²', r.status === 200 && r.data.item.areaM2 === 200);
+r = await dono('/api/indicadores');
+const indObra = r.data.porObra.find((o) => o.obraId === obraA.id);
+check('indicadores: margem, custo/m², conversão e alertas',
+  !!indObra && indObra.custoM2 !== null && r.data.propostas.ganhas >= 1
+  && r.data.cronograma.etapasAtrasadas >= 1 && r.data.crm.followUpsVencidos >= 0
+  && r.data.contratosVencendo >= 1, JSON.stringify(r.data));
+r = await dono('/api/indicadores/exportar.csv');
+check('exportação CSV de indicadores responde 200', r.status === 200);
+
+for (const rota of ['/api/oportunidades', '/api/indicadores', '/api/contratos', '/api/composicoes']) {
+  r = await encarregado(rota);
+  check(`encarregado sem acesso a ${rota} (403)`, r.status === 403);
+}
+r = await dono('/api/dashboard');
+check('dashboard traz alertas da expansão', !!r.data.alertas && r.data.alertas.cronogramaAtrasadas >= 1 && r.data.alertas.pendenciasAbertas >= 1);
+
 // 10) Desativar funcionário corta o acesso
 r = await dono('/api/usuarios');
 const encId = r.data.itens.find((u) => u.email === 'enc@teste.local').id;

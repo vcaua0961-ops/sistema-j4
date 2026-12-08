@@ -18,8 +18,9 @@ permissões por módulo e obras de cada um.
   na hora (a sessão cai). Permissões são aplicadas **no servidor**, não só na tela.
   Encarregado/campo só acessam as obras atribuídas a eles.
 - **Obras e escopo:** obra com etapas/percentual; o progresso alimenta o painel.
-- **Diário da obra:** encarregado envia foto, andamento por etapa, concluído do
-  dia, equipe presente e ocorrências pelo celular. Isso atualiza o dashboard.
+- **Diário da obra (RDO):** encarregado envia foto, andamento por etapa,
+  concluído do dia, clima, equipe presente e por função, equipamentos,
+  atividades e ocorrências pelo celular. Isso atualiza o dashboard.
 - **Compras:** encarregado sobe solicitação/lista de compra; dono/engenheiro/
   compras aprova (quem solicita não aprova a própria).
 - **Propostas, clientes, fornecedores.**
@@ -46,6 +47,28 @@ permissões por módulo e obras de cada um.
   Empresas via importação de arquivo OFX** (baixado do internet banking).
   Movimentações casam automaticamente por valor e data próxima; o resto pode ser
   conciliado manualmente. Reimportar o mesmo OFX não duplica.
+- **Comercial / CRM:** funil de leads/oportunidades por etapa, origem,
+  responsável, follow-up com alerta e conversão em cliente + proposta.
+- **Cronograma (Gantt):** etapas/tarefas com datas, dependências, % físico ×
+  previsto e alertas de atraso.
+- **Qualidade e segurança:** checklists conforme/não conforme; não conformes
+  viram pendências (punch list) com responsável e prazo.
+- **Composições de custo:** insumos/mão de obra/equipamentos com coeficiente
+  × preço; orçamento detalhado com quantidade, BDI e curva ABC; importação
+  CSV de composições e itens (preparado para tabelas tipo SINAPI/TCPO que a
+  J4 importar — a base licenciada não vem embutida).
+- **Financeiro avançado:** DRE por período/obra, centros de custo, contas
+  bancárias cadastradas, fluxo projetado de 6 meses e exportação CSV.
+- **Indicadores (BI):** margem por obra, custo por m², conversão de
+  propostas, atraso médio, estoque crítico, contas vencidas e exportação CSV.
+- **Contratos:** valor, vigência com alerta de vencimento e status de
+  assinatura (a assinatura jurídica é na plataforma externa; aqui fica o
+  status).
+- **RH ampliado:** presença/faltas, documentos do funcionário com validade
+  (ASO, NR) e alerta de vencimento.
+- **Matriz de cobertura:** ver `COBERTURA.md` — o que o J4 cobre das
+  plataformas de referência e o que depende de integração externa/base
+  licenciada (SINAPI/TCPO, BIM, assinatura digital, fiscal, Open Finance).
 - **Auditoria:** quem criou/alterou o quê, com data e hora.
 - **PWA:** instalável na tela inicial do celular (manifest + service worker).
 - **Segurança:** senhas com scrypt+salt, sessão em cookie HttpOnly, limite de
@@ -86,7 +109,10 @@ O roteiro cobre: setup do dono, criação de encarregado, login dele, obra/etapa
 diário com foto, solicitação e aprovação de compra, lançamento financeiro,
 importação OFX com conciliação, acesso negado sem permissão, desativação e os
 novos setores (estoque/alerta, cotações, tarefas, medições, documentos,
-orçamento previsto × realizado e gráficos do painel) — 46 testes.
+orçamento previsto × realizado, gráficos do painel e a expansão master:
+composições/BDI/curva ABC/CSV, cronograma Gantt, RDO, checklists/pendências,
+DRE/centros de custo/contas/exportações, CRM, indicadores, contratos e RH
+ampliado, com 403 nos novos módulos) — 88 testes.
 
 ## Publicar para os funcionários (link compartilhável)
 

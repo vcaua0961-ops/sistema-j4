@@ -1,0 +1,143 @@
+# Matriz de cobertura — Sistema J4 × plataformas de referência
+
+Referências pedidas pelo dono (ideia master): Sienge, Obra Prima, Mais Controle
+ERP, Gestor Obras, Globaltec, TOTVS, Mega, Autodesk Construction, Procore,
+Buildertrend, Construcode, Vobi, SysObra, ObraFlow, MFObra, OrçaFascio, PINI,
+Compor 90, SINAPI/Caixa, TCPO, Prevision, MS Project, Oracle Primavera,
+ProjectLibre, ClickUp, Monday, Trello, Asana, Notion, Smartsheet, Mobuss,
+ConstructIN, App Diário de Obra, Fieldwire, PlanRadar, Dalux, SafetyCulture,
+MarketUP, Omie, Conta Azul, Bling, Nibo, Granatum, Odoo, ERPNext, Bitrix24,
+Pipedrive, RD Station, HubSpot, Agendor, Moskit, Exact Sales, LinkedIn Sales,
+Power BI, Looker Studio, Tableau, Metabase, Clicksign, ZapSign, Docusign,
+Google Workspace e Microsoft 365.
+
+Legenda: ✅ coberto no J4 · 🟡 preparado (cadastro/importação/status dentro do
+J4, sem integração externa) · 🔌 depende de integração/base licenciada.
+
+## 1. Gestão completa de construtoras e obras
+(Sienge, Obra Prima, Mais Controle, Gestor Obras, Globaltec, TOTVS, Mega,
+Autodesk Construction, Procore, Buildertrend, Construcode, Vobi, SysObra,
+ObraFlow, MFObra)
+
+- ✅ Obras com etapas/escopo, progresso, detalhe completo da obra
+- ✅ Propostas comerciais (aprovada/recusada/pendente, valores)
+- ✅ Clientes, fornecedores, equipe/RH
+- ✅ Compras (solicitação do campo + aprovação) e cotações comparadas
+- ✅ Estoque de insumos com alerta de estoque mínimo
+- ✅ Medições que geram conta a receber
+- ✅ Financeiro por obra e da empresa, fluxo de caixa
+- ✅ Documentos e fotos por obra, diário de obra
+- ✅ Usuários com login próprio, cargos, permissões por módulo e obras atribuídas
+- ✅ Auditoria (quem fez o quê)
+- 🔌 BIM/modelos 3D (Autodesk Construction/Procore): exige visualizador e
+  arquivos de projeto; hoje o J4 guarda os arquivos em Documentos.
+- 🔌 Portal do cliente/investidor com login externo: etapa futura.
+- 🔌 Aplicativo nativo nas lojas: hoje é PWA instalável na tela inicial.
+
+## 2. Orçamentos, custos e composições
+(OrçaFascio, PINI, Compor 90, SINAPI/Caixa, TCPO)
+
+- ✅ Composições de custo unitário: insumos, mão de obra e equipamentos com
+  coeficiente × preço unitário e custo calculado
+- ✅ Orçamento detalhado por obra a partir de composições/itens
+  (quantidade × preço × (1 + BDI))
+- ✅ BDI por item
+- ✅ Curva ABC dos itens do orçamento
+- ✅ Orçamento previsto × realizado por categoria/obra
+- 🟡 Importação CSV de composições e de itens de orçamento — preparada para
+  tabelas que o usuário exportar (ex.: SINAPI/TCPO)
+- 🔌 Base SINAPI/TCPO/PINI oficial embutida e atualizada: é base licenciada;
+  o J4 importa o arquivo que a J4 tiver direito de usar, sem fingir que a
+  base vem dentro do sistema.
+
+## 3. Cronograma e planejamento
+(Prevision, MS Project, Oracle Primavera, ProjectLibre, ClickUp, Monday,
+Trello, Asana, Notion, Smartsheet)
+
+- ✅ Etapas com datas de início/fim, responsável e % executado
+- ✅ Visão Gantt das etapas e tarefas com linha de "hoje"
+- ✅ Dependências entre etapas (campo "depende de")
+- ✅ % físico × % previsto no tempo e desvio
+- ✅ Alertas de atraso no cronograma e no painel
+- ✅ Tarefas da equipe com responsável, prazo e prioridade
+- 🟡 Linha de base/reprogramação automática por dependência (estilo
+  MS Project/Primavera): dependência é registrada e exibida; o recálculo
+  automático de datas em cadeia é etapa futura.
+
+## 4. Diário de obras e fiscalização
+(Mobuss, ConstructIN, App Diário de Obra, Fieldwire, PlanRadar, Dalux,
+SafetyCulture)
+
+- ✅ RDO completo: clima, equipe presente e por função, equipamentos,
+  atividades, concluído do dia, ocorrências e fotos
+- ✅ Andamento por etapa lançado pelo encarregado, alimentando o painel
+- ✅ Checklists de qualidade/segurança (conforme / não conforme / N.A.)
+- ✅ Pendências (punch list) geradas dos não conformes, com responsável e prazo
+- 🔌 Marcação de pendência sobre planta/foto (Fieldwire/PlanRadar/Dalux):
+  exige visualizador de planta; hoje a pendência é textual com foto no diário.
+
+## 5. Gestão financeira e empresarial
+(MarketUP, Omie, Conta Azul, Bling, Nibo, Granatum, Odoo, ERPNext, Bitrix24)
+
+- ✅ Contas a pagar/receber por obra, fluxo de caixa realizado e previsto
+- ✅ Fluxo de caixa projetado (6 meses) a partir dos vencimentos
+- ✅ DRE simples por período e por obra, com margem
+- ✅ Centros de custo nos lançamentos e no DRE
+- ✅ Contas bancárias cadastradas (ex.: Santander Empresas)
+- ✅ Conciliação com extrato Santander via arquivo OFX (automática por
+  valor/data + manual, sem duplicar reimportação)
+- ✅ Exportação CSV de lançamentos
+- 🔌 Conexão bancária automática (Open Finance): etapa futura via agregador
+  autorizado, com consentimento do dono no banco. O J4 nunca pede senha.
+- 🔌 Emissão de nota fiscal/boleto e obrigações fiscais (Omie/Bling/TOTVS):
+  exige certificado digital e integração com prefeitura/SEFAZ/banco.
+- 🔌 Folha de pagamento completa: o J4 controla ficha, presença e documentos;
+  cálculo de folha/eSocial é de sistema contábil.
+
+## 6. Gestão comercial e captação / CRM
+(Pipedrive, RD Station, HubSpot, Agendor, Moskit, Exact Sales, LinkedIn Sales)
+
+- ✅ Funil de leads/oportunidades por etapa (novo lead → ganha/perdida)
+- ✅ Valor estimado, origem, responsável e próximo follow-up com alerta
+- ✅ Conversão de oportunidade em cliente + proposta (sem duplicar)
+- ✅ Propostas com status e valores, taxa de conversão nos indicadores
+- 🔌 Captação automática de leads (site, Instagram, LinkedIn, RD Station):
+  exige integração com cada canal; hoje o lead é cadastrado no funil.
+- 🔌 Automação de e-mail/WhatsApp marketing: exige provedor externo.
+
+## 7. Indicadores e inteligência empresarial
+(Power BI, Looker Studio, Tableau, Metabase)
+
+- ✅ Tela de indicadores: margem por obra, custo por m² (com área da obra),
+  propostas ganhas/perdidas e taxa de conversão, atraso médio, estoque
+  crítico, contas vencidas, funil comercial, contratos vencendo, pendências
+- ✅ Gráficos no painel: fluxo de 6 meses, propostas por status, despesas
+  por categoria e por obra
+- ✅ Exportação CSV de indicadores e de lançamentos (abre em Excel/Sheets e
+  pode alimentar Power BI/Looker Studio)
+- 🔌 BI arrastar-e-soltar com fontes externas: fora do escopo; o CSV é a ponte.
+
+## 8. Gestão de documentos e contratos
+(Clicksign, ZapSign, Docusign, Google Workspace, Microsoft 365)
+
+- ✅ Documentos por obra (PDF/foto) com acesso restrito às obras atribuídas
+- ✅ Contratos por obra/cliente/fornecedor: valor, vigência, alerta de
+  vencimento e status de assinatura (pendente/enviado/assinado)
+- 🟡 Status de assinatura registrado no J4
+- 🔌 Assinatura digital com validade jurídica (Clicksign/ZapSign/Docusign):
+  é feita na plataforma externa; o J4 registra o status, sem fingir que
+  assina. Integração via API é etapa futura com conta da J4 na plataforma.
+- 🔌 Edição colaborativa de documentos (Google Workspace/Microsoft 365):
+  os arquivos ficam guardados no J4; edição é nas ferramentas externas.
+
+## Resumo honesto
+
+O J4 cobre internamente o núcleo de gestão que essas plataformas oferecem
+para uma construtora do porte da J4: obras, orçamento com composições e BDI,
+cronograma Gantt, RDO, qualidade, compras/cotações, estoque, medições,
+financeiro com DRE e conciliação OFX, CRM, indicadores, contratos, RH e
+permissões por funcionário. O que continua dependendo de fora está marcado
+acima: bases de custo licenciadas (SINAPI/TCPO/PINI), BIM, assinatura digital
+jurídica, emissão fiscal, folha/eSocial, Open Finance e captação automática
+de leads. Para esses, o J4 já tem o cadastro/importação/status prontos para
+receber a integração quando a J4 contratar o serviço.

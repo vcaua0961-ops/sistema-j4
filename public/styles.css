@@ -178,3 +178,16 @@ a.btn{display:inline-block;text-decoration:none;text-align:center}
   .logo-auth{width:140px;height:140px}
   .grafico-barra{width:12px}
 }
+
+/* ---------- Gantt / cronograma ---------- */
+.gantt{overflow-x:auto}
+.gantt-linha{display:grid;grid-template-columns:minmax(140px,220px) 1fr minmax(110px,160px);gap:.8rem;align-items:center;padding:.55rem 0;border-bottom:1px solid var(--borda)}
+.gantt-linha:last-child{border-bottom:0}
+.gantt-trilho{position:relative;height:22px;background:#e3eaf3;border-radius:8px;min-width:220px}
+.gantt-barra{position:absolute;top:3px;height:16px;border-radius:6px;background:rgba(20,64,127,.25);overflow:hidden}
+.gantt-barra.atrasada{background:rgba(179,38,30,.25)}
+.gantt-feito{height:100%;background:linear-gradient(90deg,var(--marinho-claro),var(--marinho))}
+.gantt-barra.atrasada .gantt-feito{background:linear-gradient(90deg,#c93a32,var(--erro))}
+.gantt-hoje{position:absolute;top:-3px;bottom:-3px;width:2px;background:#e0a800}
+.gantt-info{font-size:.85rem}
+@media(max-width:760px){.gantt-linha{grid-template-columns:1fr;gap:.35rem}}
