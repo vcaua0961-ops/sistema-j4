@@ -497,6 +497,7 @@ function faturamentoHtml(f) {
     <p class="muted">${esc(f.nota || '')}<br>
     Perdizes: faturado/recebido <strong>${brl(f.perdizes ? f.perdizes.recebido : 0)}</strong> de ${brl(f.perdizes ? f.perdizes.orcamento : 0)} · saldo a confirmar ${brl(f.perdizes ? f.perdizes.saldoAConfirmar : 0)}<br>
     COOPERPAC: faturado ${brl(f.cooperpac ? f.cooperpac.faturado : 0)} · recebimento a confirmar<br>
+    Receita de obra sem nota confirmada: <strong>${brl(f.receitaObraSemNotaConfirmada)}</strong> (Calimerio ${brl(f.receitaSemNotaCalimerio)} · Parceria Co-Braind/MR ${brl(f.receitaSemNotaMr)})<br>
     Obra indireta/a identificar (sem nota): ${brl(f.entradasIndiretas)} · aportes/transferências: ${brl(f.aportes)}</p></div>`;
 }
 async function vFinanceiro() {

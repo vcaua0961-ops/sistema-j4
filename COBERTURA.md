@@ -151,9 +151,13 @@ SafetyCulture)
 ## Dados importados do iCloud Drive, notas e extratos
 
 - ✅ Propostas do iCloud Drive cadastradas de forma idempotente com os
-  valores reais extraídos dos PDFs. Somente Perdizes consta como
-  fechada/aprovada; todas as outras propostas comerciais constam como não
-  aprovadas, conforme o dono. A proposta do Piso Piratininga foi
+  valores reais extraídos dos PDFs. Perdizes e Calimerio constam como
+  fechadas/aprovadas; as demais propostas comerciais constam como não
+  aprovadas, conforme o dono. A proposta arquivada como “Rua Helena” foi
+  corrigida: reforma geral de dois apartamentos do Calimerio Botos de
+  Carvalho, Rua Doutor Rodrigues Alceu, 291 e Rua Inhambu, 666, valor
+  proposto de R$ 102.112,50 e R$ 28.515,50 recebidos por Pix (diferença
+  proposta × recebido a confirmar). A proposta do Piso Piratininga foi
   reclassificada como cotação de fornecedor de concreto/bomba, fora dos
   indicadores de propostas comerciais.
 - ✅ Notas fiscais cadastradas como documentos e lançamentos: Perdizes
@@ -162,10 +166,14 @@ SafetyCulture)
   R$ 14.556,00 faturados e recebimento a confirmar. Faturamento formal
   total das notas enviadas: **R$ 29.157,50**, sem retenções destacadas,
   exibido no Financeiro e nos Indicadores.
-- ✅ Entradas PJ sem nota conciliada classificadas como “obra indireta /
-  a identificar” e transferências do sócio como aporte a classificar,
-  separados do faturamento formal. Pendências de identificação ficam nas
-  observações para o dono confirmar cliente/obra.
+- ✅ Receita de obra sem nota confirmada pelo dono, separada do
+  faturamento formal: Calimerio R$ 28.515,50 vinculado à obra dos dois
+  apartamentos e parceria empresarial Co-Braind com a MR Construções
+  R$ 37.723,77, várias obras diferentes a detalhar depois (registro
+  guarda-chuva da parceria, não obra única). Demais entradas
+  PJ sem identificação seguem como “obra indireta / a identificar”
+  (inclui Marielle, R$ 8.000,00) e transferências do sócio como aporte a
+  classificar.
 - ✅ Documentação da empresa e registros reutilizáveis inventariados em
   Documentos/Contratos: societário/fiscal (acesso restrito a
   dono/financeiro), contratos COOPERPAC e CBH, contratos registrados,

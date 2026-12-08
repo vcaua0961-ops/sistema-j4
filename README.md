@@ -90,11 +90,16 @@ permissões por módulo e obras de cada um.
   plataformas de referência e o que depende de integração externa/base
   licenciada (SINAPI/TCPO, BIM, assinatura digital, fiscal, Open Finance).
 - **Registros reais (iCloud/notas/extratos):** propostas do iCloud com
-  valores extraídos dos PDFs (só Perdizes aprovada; demais não aprovadas;
-  Piso Piratininga como cotação de fornecedor), notas fiscais de Perdizes
+  valores extraídos dos PDFs (Perdizes e Calimerio aprovadas; demais não
+  aprovadas; Piso Piratininga como cotação de fornecedor), notas fiscais de Perdizes
   (R$ 14.601,50 recebidos/conciliados) e COOPERPAC (R$ 14.556,00 faturados,
   recebimento a confirmar), faturamento formal de **R$ 29.157,50** no
-  Financeiro/Indicadores, entradas PJ sem nota como “obra indireta / a
+  Financeiro/Indicadores, receita de obra sem nota confirmada pelo dono
+  (Calimerio — reforma geral de dois apartamentos na Rua Doutor Rodrigues
+  Alceu, 291 e Rua Inhambu, 666, R$ 28.515,50 recebidos; parceria
+  empresarial Co-Braind com a MR Construções, várias obras diferentes,
+  R$ 37.723,77 recebidos) separada do faturamento
+  formal, demais entradas sem identificação como “obra indireta / a
   identificar”, aportes do sócio separados de receita e documentação da
   empresa/planilhas/acervo técnico inventariados em Documentos/Contratos
   (arquivos originais no iCloud; documentos societários/fiscais restritos
@@ -144,8 +149,9 @@ composições/BDI/curva ABC/CSV, cronograma Gantt, RDO, checklists/pendências,
 DRE simplificado/classificação/saldo/forecast, CRM, indicadores empresariais,
 contratos/aditivos, pós-venda, RH/turnover, metas e registros reais
 (valores do iCloud, notas/faturamento formal, COOPERPAC, documentos da
-empresa e migração de banco anterior zerado), com 403 nos módulos sem
-permissão) — 154 testes.
+empresa, migração de banco anterior zerado e correção dos Pix
+Calimerio/MR), com 403 nos módulos sem permissão) — ver total ao final da
+suíte.
 
 ## Publicar para os funcionários (link compartilhável)
 

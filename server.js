@@ -48,6 +48,7 @@ function emptyDb() {
     seedPainelMuseV1: false,
     seedPropostasICloudV1: false,
     seedRegistrosReaisV2: false,
+    seedConfirmacaoPixV3: false,
   };
 }
 let db = emptyDb();
@@ -514,10 +515,155 @@ function seedRegistrosReaisV2() {
     'Valores reais das propostas do iCloud, notas fiscais/faturamento formal, entradas indiretas dos extratos e documentação da empresa cadastrados.');
   return true;
 }
+
+/*
+ * Correção confirmada pelo dono em 2026-12-08 sobre os Pix dos extratos:
+ * Calimerio = reforma geral de dois apartamentos (Rua Doutor Rodrigues
+ * Alceu, 291 e Rua Inhambu, 666), não Rua Helena; MR Construções =
+ * parceria empresarial "Co-Braind" (grafia do dono), várias obras
+ * diferentes. Migração versionada (flag seedConfirmacaoPixV3), idempotente e
+ * sem duplicar lançamentos agregados já criados pela V2.
+ */
+function seedConfirmacaoPixV3() {
+  if (db.seedConfirmacaoPixV3) return false;
+  const appendObs = (obj, texto) => {
+    if (!obj || !texto) return;
+    const atual = String(obj.observacoes || '');
+    if (!atual.includes(texto)) obj.observacoes = atual ? `${atual} ${texto}` : texto;
+  };
+  const garantirCliente = (nome, seedId, observacoes) => {
+    let cliente = db.clientes.find((c) => c.seedId === seedId)
+      || db.clientes.find((c) => String(c.nome || '').trim().toLowerCase() === nome.toLowerCase());
+    if (!cliente) {
+      cliente = { id: uid(), seedId, nome, documento: '', telefone: '', email: '', endereco: '',
+        observacoes: observacoes || '', criadoEm: now(), criadoPor: 'sistema' };
+      db.clientes.push(cliente);
+    }
+    return cliente;
+  };
+  const garantirObra = (seedId, dados) => {
+    let obra = db.obras.find((o) => o.seedId === seedId)
+      || db.obras.find((o) => String(o.nome || '').trim().toLowerCase() === dados.nome.toLowerCase());
+    if (!obra) {
+      obra = { id: uid(), seedId, responsavel: '', dataInicio: '', dataPrevisao: '',
+        progresso: 0, etapas: [], criadoEm: now(), criadoPor: 'sistema', ...dados };
+      db.obras.push(obra);
+    }
+    return obra;
+  };
+  const atualizarLancamento = (seedId, dados) => {
+    let lanc = db.lancamentos.find((l) => l.seedId === seedId);
+    if (!lanc) {
+      lanc = { id: uid(), seedId, centroCusto: '', contaBancariaId: '', competencia: '',
+        vencimento: '', pagoEm: '', fornecedorId: '', natureza: '', comportamento: 'variavel',
+        recorrente: 'nao', conciliadoCom: null, criadoEm: now(), criadoPor: 'sistema' };
+      db.lancamentos.push(lanc);
+    }
+    Object.assign(lanc, dados);
+    return lanc;
+  };
+
+  /* Calimerio: cliente, obra dos dois apartamentos e proposta corrigida. */
+  const clienteCalimerio = garantirCliente('Calimerio Botos de Carvalho', 'cliente-icloud-rua-helena',
+    'Cliente confirmado pelo dono: reforma geral de dois apartamentos.');
+  if (String(clienteCalimerio.nome || '').trim().toLowerCase() === 'calimerio') {
+    clienteCalimerio.nome = 'Calimerio Botos de Carvalho';
+  }
+  clienteCalimerio.endereco = 'Rua Doutor Rodrigues Alceu, 291 e Rua Inhambu, 666';
+  appendObs(clienteCalimerio, 'Obra confirmada pelo dono em 2026-12-08: reforma geral de dois apartamentos, '
+    + 'Rua Doutor Rodrigues Alceu, 291 e Rua Inhambu, 666. Não é Rua Helena.');
+  const obraCalimerio = garantirObra('obra-calimerio-reforma-dois-apartamentos', {
+    nome: 'Calimerio - Reforma geral de dois apartamentos',
+    clienteId: clienteCalimerio.id, clienteNome: 'Calimerio Botos de Carvalho',
+    endereco: 'Rua Doutor Rodrigues Alceu, 291 e Rua Inhambu, 666',
+    enderecos: ['Rua Doutor Rodrigues Alceu, 291', 'Rua Inhambu, 666'],
+    status: 'em andamento', orcamento: 102112.50,
+    observacoes: 'Reforma geral de dois apartamentos, confirmada pelo dono em 2026-12-08. '
+      + 'Endereços: Rua Doutor Rodrigues Alceu, 291 e Rua Inhambu, 666. Não é Rua Helena. '
+      + 'Valor proposto: R$ 102.112,50. Recebido por Pix identificados no extrato PJ: R$ 28.515,50. '
+      + 'Diferença proposta × recebido de R$ 73.597,00 a confirmar (não é saldo a receber certo).',
+  });
+  // Se a obra já existia (criada manualmente), completa os vínculos sem apagar edições.
+  obraCalimerio.clienteId = obraCalimerio.clienteId || clienteCalimerio.id;
+  obraCalimerio.clienteNome = 'Calimerio Botos de Carvalho';
+  if (!obraCalimerio.endereco) obraCalimerio.endereco = 'Rua Doutor Rodrigues Alceu, 291 e Rua Inhambu, 666';
+  if (!Array.isArray(obraCalimerio.enderecos) || !obraCalimerio.enderecos.length) {
+    obraCalimerio.enderecos = ['Rua Doutor Rodrigues Alceu, 291', 'Rua Inhambu, 666'];
+  }
+  if (!Number(obraCalimerio.orcamento)) obraCalimerio.orcamento = 102112.50;
+  appendObs(obraCalimerio, 'Reforma geral de dois apartamentos: Rua Doutor Rodrigues Alceu, 291 e Rua Inhambu, 666. '
+    + 'Recebido confirmado por Pix: R$ 28.515,50. Diferença proposta × recebido a confirmar.');
+
+  const propostaCalimerio = db.propostas.find((p) => p.seedId === 'proposta-icloud-rua-helena');
+  if (propostaCalimerio) {
+    propostaCalimerio.titulo = 'Calimerio - Reforma geral de dois apartamentos';
+    propostaCalimerio.clienteId = clienteCalimerio.id;
+    propostaCalimerio.clienteNome = 'Calimerio Botos de Carvalho';
+    propostaCalimerio.obraId = obraCalimerio.id;
+    if (!Number(propostaCalimerio.valor)) propostaCalimerio.valor = 102112.50;
+    propostaCalimerio.status = 'aprovada';
+    const obs = 'Fonte: arquivo de proposta no iCloud Drive (nome original do arquivo: Rua Helena), data do arquivo 05/01/2026. '
+      + 'Correção confirmada pelo dono em 2026-12-08: não é Rua Helena; são dois apartamentos, reforma geral, '
+      + 'Rua Doutor Rodrigues Alceu, 291 e Rua Inhambu, 666. Proposta aprovada/fechada em execução. '
+      + 'Valor proposto: R$ 102.112,50. Recebido por Pix identificados no extrato PJ: R$ 28.515,50. '
+      + 'Diferença proposta × recebido de R$ 73.597,00 a confirmar (não é saldo a receber certo).';
+    propostaCalimerio.descricao = obs;
+    propostaCalimerio.observacoes = obs;
+  }
+  atualizarLancamento('lancamento-entrada-indireta-calimerio', {
+    obraId: obraCalimerio.id, clienteId: clienteCalimerio.id, tipo: 'receita',
+    descricao: 'Receita de obra sem nota (confirmada) — Calimerio Botos de Carvalho',
+    categoria: 'Receita de obra sem nota — confirmada pelo dono',
+    centroCusto: 'Calimerio - Reforma geral de dois apartamentos',
+    valor: 28515.50, status: 'pago',
+    observacoes: 'Pix recebidos identificados no extrato PJ, confirmados pelo dono em 2026-12-08 como pagamento '
+      + 'da reforma geral de dois apartamentos (Rua Doutor Rodrigues Alceu, 291 e Rua Inhambu, 666). '
+      + 'Receita de obra sem nota fiscal conciliada: não entra no faturamento formal.',
+  });
+
+  /* MR Construções: parceria empresarial Co-Braind, várias obras. */
+  const clienteMr = garantirCliente('MR Construções Ltda', 'cliente-mr-construcoes',
+    'Parceiro confirmado pelo dono: parceria empresarial Co-Braind, várias obras diferentes.');
+  appendObs(clienteMr, 'Parceria empresarial Co-Braind com a MR Construções, várias obras diferentes a detalhar depois.');
+  const obraMr = garantirObra('obra-mr-construcoes-subcontratacao', {
+    nome: 'Parceria Co-Braind - MR Construções (várias obras)',
+    clienteId: clienteMr.id, clienteNome: 'MR Construções Ltda',
+    endereco: '', enderecos: [],
+    status: 'parceria confirmada — várias obras a detalhar', orcamento: 0,
+    observacoes: 'Parceria empresarial Co-Braind com a MR Construções, confirmada pelo dono em 2026-12-08. '
+      + 'São várias obras diferentes, a detalhar depois; este é o registro guarda-chuva da parceria, não uma obra única. '
+      + 'Recebido por Pix identificados no extrato PJ: R$ 37.723,77.',
+  });
+  obraMr.nome = 'Parceria Co-Braind - MR Construções (várias obras)';
+  obraMr.status = 'parceria confirmada — várias obras a detalhar';
+  obraMr.clienteId = obraMr.clienteId || clienteMr.id;
+  obraMr.clienteNome = 'MR Construções Ltda';
+  obraMr.observacoes = 'Parceria empresarial Co-Braind com a MR Construções, confirmada pelo dono em 2026-12-08. '
+    + 'São várias obras diferentes, a detalhar depois; este é o registro guarda-chuva da parceria, não uma obra única. '
+    + 'Recebido por Pix identificados no extrato PJ: R$ 37.723,77.';
+  atualizarLancamento('lancamento-entrada-indireta-mr-construcoes', {
+    obraId: obraMr.id, clienteId: clienteMr.id, tipo: 'receita',
+    descricao: 'Receita sem nota (confirmada) — Parceria Co-Braind / MR Construções Ltda',
+    categoria: 'Receita de obra sem nota — confirmada pelo dono',
+    centroCusto: 'Parceria Co-Braind - MR Construções (várias obras)',
+    valor: 37723.77, status: 'pago',
+    observacoes: 'Pix recebidos identificados no extrato PJ, confirmados pelo dono em 2026-12-08 como receita '
+      + 'da parceria empresarial Co-Braind com a MR Construções Ltda, referente a várias obras diferentes a detalhar depois. '
+      + 'Sem nota fiscal conciliada: não entra no faturamento formal.',
+  });
+
+  db.seedConfirmacaoPixV3 = true;
+  audit(null, 'seed.confirmacao-pix-v3',
+    'Calimerio corrigido para reforma geral de dois apartamentos (Rodrigues Alceu, 291 e Inhambu, 666) '
+    + 'com R$ 28.515,50 recebidos; MR Construções com R$ 37.723,77 como parceria empresarial Co-Braind, várias obras.');
+  return true;
+}
+
 const seedPainelAplicado = seedInitialData();
 const seedPropostasAplicado = seedPropostasICloud();
 const seedRegistrosAplicado = seedRegistrosReaisV2();
-if (seedPainelAplicado || seedPropostasAplicado || seedRegistrosAplicado) save();
+const seedPixAplicado = seedConfirmacaoPixV3();
+if (seedPainelAplicado || seedPropostasAplicado || seedRegistrosAplicado || seedPixAplicado) save();
 
 function publicUser(u) {
   if (!u) return null;
@@ -926,6 +1072,10 @@ function faturamentoData() {
     .reduce((a, l) => a + valorAbs(l), 0));
   const cooperpac = notas.filter((d) => String(d.clienteNome || '').toUpperCase().includes('COOPERPAC'));
   const indiretas = db.lancamentos.filter((l) => l.categoria === 'Obra indireta / a identificar');
+  const semNotaConfirmadas = db.lancamentos.filter((l) => l.categoria === 'Receita de obra sem nota — confirmada pelo dono');
+  const somaSemNota = (trecho) => round2(semNotaConfirmadas
+    .filter((l) => String(l.descricao || '').toLowerCase().includes(trecho))
+    .reduce((a, l) => a + valorAbs(l), 0));
   const aportes = db.lancamentos.filter((l) => l.tipo === 'aporte');
   return {
     totalFormal,
@@ -936,8 +1086,11 @@ function faturamentoData() {
     cooperpac: { faturado: round2(cooperpac.reduce((a, d) => a + Math.abs(Number(d.valor) || 0), 0)),
       recebimento: 'a confirmar' },
     entradasIndiretas: round2(indiretas.reduce((a, l) => a + valorAbs(l), 0)),
+    receitaObraSemNotaConfirmada: round2(semNotaConfirmadas.reduce((a, l) => a + valorAbs(l), 0)),
+    receitaSemNotaCalimerio: somaSemNota('calimerio'),
+    receitaSemNotaMr: somaSemNota('mr constru'),
     aportes: round2(aportes.reduce((a, l) => a + valorAbs(l), 0)),
-    nota: 'Faturamento formal = notas fiscais emitidas. Entradas PJ sem nota conciliada são obra indireta/a identificar e não entram no faturamento formal.',
+    nota: 'Faturamento formal = notas fiscais emitidas. Receita de obra sem nota confirmada pelo dono (Calimerio e parceria Co-Braind/MR Construções) é separada e não entra no faturamento formal; o restante sem identificação segue como obra indireta/a identificar.',
   };
 }
 function podeVerDocumentoRestrito(user) {
@@ -1475,6 +1628,7 @@ async function handleApi(req, res, url) {
     seedInitialData();
     seedPropostasICloud();
     seedRegistrosReaisV2();
+    seedConfirmacaoPixV3();
     const dono = { id: uid(), nome, email, senhaHash: hashPassword(senha), cargo: 'dono', permissoes: normalizePerms(null, 'dono'), obraIds: [], ativo: true, criadoEm: now() };
     db.users.push(dono);
     audit(dono, 'setup', 'Conta do dono criada na configuração inicial.');

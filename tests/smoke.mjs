@@ -74,12 +74,20 @@ const aprovadasSeed = propostasSeed.filter((p) => p.status === 'aprovada');
 const naoAprovadasSeed = propostasSeed.filter((p) => p.status === 'recusada');
 check('seed iCloud: 22 propostas comerciais uma vez (Piso fora, Nicolas técnica separada)', propostasSeed.length === 22 && new Set(propostasSeed.map((p) => p.seedId)).size === 22,
   JSON.stringify(propostasSeed.map((p) => [p.titulo, p.status, p.valor])));
-check('seed iCloud: somente Perdizes aprovada, com valor da obra migrada',
-  aprovadasSeed.length === 1 && aprovadasSeed[0].titulo === 'Perdizes - Manutenção Predial'
-  && aprovadasSeed[0].clienteNome === 'Edifício Spotlight Perdizes' && aprovadasSeed[0].valor === 20000,
+check('seed iCloud: Perdizes e Calimerio aprovadas, com valores preservados',
+  aprovadasSeed.length === 2
+  && aprovadasSeed.some((p) => p.titulo === 'Perdizes - Manutenção Predial'
+    && p.clienteNome === 'Edifício Spotlight Perdizes' && p.valor === 20000)
+  && aprovadasSeed.some((p) => p.seedId === 'proposta-icloud-rua-helena'
+    && p.titulo === 'Calimerio - Reforma geral de dois apartamentos'
+    && p.clienteNome === 'Calimerio Botos de Carvalho' && p.valor === 102112.50
+    && p.observacoes.includes('Rua Doutor Rodrigues Alceu, 291')
+    && p.observacoes.includes('Rua Inhambu, 666')
+    && p.observacoes.includes('não é Rua Helena')
+    && p.observacoes.includes('Diferença proposta × recebido')),
   JSON.stringify(aprovadasSeed));
-check('seed iCloud: todas as outras 21 propostas não aprovadas/recusadas',
-  naoAprovadasSeed.length === 21 && propostasSeed.every((p) => p.titulo === 'Perdizes - Manutenção Predial' || p.status === 'recusada'),
+check('seed iCloud: as outras 20 propostas não aprovadas/recusadas',
+  naoAprovadasSeed.length === 20,
   JSON.stringify(propostasSeed.map((p) => [p.titulo, p.status])));
 const vivazSeed = propostasSeed.find((p) => p.titulo === 'VIVAZ João de Lucca Prime Executivo');
 const celebrationSeed = propostasSeed.find((p) => p.titulo === 'Celebration Condomínios');
@@ -91,7 +99,7 @@ const valorSeed = (titulo) => (propostasSeed.find((p) => p.titulo === titulo) ||
 check('seed iCloud: valores reais extraídos dos PDFs, sem proposta comercial zerada',
   propostasSeed.every((p) => p.valor > 0)
   && valorSeed('Fundação de Apoio à Universidade de São Paulo - FUSP') === 87500
-  && valorSeed('Rua Helena') === 102112.50
+  && valorSeed('Calimerio - Reforma geral de dois apartamentos') === 102112.50
   && valorSeed('Sergio Halmarin') === 1500
   && valorSeed('Anderson Oficina') === 469000
   && valorSeed('CasaCBH Manutenção') === 38577.33
@@ -125,18 +133,61 @@ check('contratos COOPERPAC/CBH e inventariados cadastrados',
 r = await dono('/api/obras');
 check('COOPERPAC criada como faturada, recebimento a confirmar, sem proposta aprovada',
   r.data.itens.some((o) => o.seedId === 'obra-cooperpac' && o.status.includes('recebimento a confirmar')));
+const obraCalimerio = r.data.itens.find((o) => o.seedId === 'obra-calimerio-reforma-dois-apartamentos');
+check('obra Calimerio com dois endereços e reforma geral',
+  !!obraCalimerio && obraCalimerio.nome === 'Calimerio - Reforma geral de dois apartamentos'
+  && obraCalimerio.clienteNome === 'Calimerio Botos de Carvalho'
+  && obraCalimerio.endereco.includes('Rua Doutor Rodrigues Alceu, 291')
+  && obraCalimerio.endereco.includes('Rua Inhambu, 666')
+  && JSON.stringify(obraCalimerio.enderecos) === JSON.stringify(['Rua Doutor Rodrigues Alceu, 291', 'Rua Inhambu, 666'])
+  && obraCalimerio.orcamento === 102112.50,
+  JSON.stringify(obraCalimerio));
+check('MR como parceria Co-Braind guarda-chuva de várias obras',
+  r.data.itens.some((o) => o.seedId === 'obra-mr-construcoes-subcontratacao'
+    && o.nome === 'Parceria Co-Braind - MR Construções (várias obras)'
+    && o.clienteNome === 'MR Construções Ltda'
+    && o.status.includes('várias obras a detalhar')
+    && o.observacoes.includes('não uma obra única')));
+r = await dono('/api/clientes');
+check('clientes Calimerio e MR cadastrados uma vez',
+  r.data.itens.filter((c) => c.nome === 'Calimerio Botos de Carvalho').length === 1
+  && r.data.itens.filter((c) => c.nome === 'MR Construções Ltda').length === 1);
+r = await dono('/api/lancamentos');
+const lancCalimerio = r.data.itens.filter((l) => l.seedId === 'lancamento-entrada-indireta-calimerio');
+const lancMr = r.data.itens.filter((l) => l.seedId === 'lancamento-entrada-indireta-mr-construcoes');
+const lancMarielle = r.data.itens.filter((l) => l.seedId === 'lancamento-entrada-indireta-marielle');
+check('Pix Calimerio vinculados à obra como receita sem nota confirmada',
+  lancCalimerio.length === 1 && lancCalimerio[0].valor === 28515.50
+  && lancCalimerio[0].obraId === obraCalimerio.id
+  && lancCalimerio[0].categoria === 'Receita de obra sem nota — confirmada pelo dono'
+  && !lancCalimerio[0].descricao.includes('a identificar'),
+  JSON.stringify(lancCalimerio));
+check('Pix MR vinculados à parceria Co-Braind como receita confirmada',
+  lancMr.length === 1 && lancMr[0].valor === 37723.77
+  && !!lancMr[0].obraId
+  && lancMr[0].categoria === 'Receita de obra sem nota — confirmada pelo dono'
+  && lancMr[0].descricao.includes('Co-Braind')
+  && lancMr[0].observacoes.includes('várias obras diferentes'),
+  JSON.stringify(lancMr));
+check('Marielle permanece a identificar',
+  lancMarielle.length === 1 && lancMarielle[0].valor === 8000
+  && lancMarielle[0].categoria === 'Obra indireta / a identificar');
 r = await dono('/api/financeiro/resumo');
-check('faturamento formal R$ 29.157,50 separado de indiretas e aportes',
+check('faturamento formal separado de receita sem nota confirmada, indiretas e aportes',
   r.data.faturamento.totalFormal === 29157.50
   && r.data.faturamento.perdizes.recebido === 14601.50
   && r.data.faturamento.perdizes.saldoAConfirmar === 5398.50
   && r.data.faturamento.cooperpac.faturado === 14556
-  && r.data.faturamento.entradasIndiretas === 84626.89
+  && r.data.faturamento.receitaObraSemNotaConfirmada === 66239.27
+  && r.data.faturamento.receitaSemNotaCalimerio === 28515.50
+  && r.data.faturamento.receitaSemNotaMr === 37723.77
+  && r.data.faturamento.entradasIndiretas === 18387.62
   && r.data.faturamento.aportes === 9294.32,
   JSON.stringify(r.data.faturamento));
 r = await dono('/api/indicadores');
-check('indicadores mostram faturamento formal e Perdizes conciliado',
-  r.data.faturamento.totalFormal === 29157.50 && r.data.faturamento.perdizes.recebido === 14601.50);
+check('indicadores mostram faturamento formal e receita sem nota confirmada separados',
+  r.data.faturamento.totalFormal === 29157.50 && r.data.faturamento.perdizes.recebido === 14601.50
+  && r.data.faturamento.receitaObraSemNotaConfirmada === 66239.27);
 
 // 2) Obra + etapa pelo dono; segunda obra sem atribuição
 r = await dono('/api/obras', { method: 'POST', body: { nome: 'Obra Teste A', clienteNome: 'Cliente Teste', orcamento: 100000, etapas: [{ nome: 'Fundação', percentual: 0 }, { nome: 'Estrutura', percentual: 0 }] } });
@@ -546,10 +597,22 @@ check('sessão do desativado cai na hora', r.status === 401);
 // 11) Reiniciar o servidor com o mesmo banco não duplica a carga inicial
 const dataDir = process.env.DATA_DIR || '/tmp/j4-test';
 if (fs.existsSync(path.join(dataDir, 'db.json'))) {
-  // Simula banco anterior: seed V1 aplicado com valores zerados e V2 ainda não rodado.
+  // Simula banco anterior: V2 com valores zerados e V3 ainda não rodado
+  // (Calimerio/MR ainda como indiretas, proposta ainda "Rua Helena" recusada).
   await new Promise((resolve) => setTimeout(resolve, 300));
   const dbAntigo = JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8'));
   dbAntigo.seedRegistrosReaisV2 = false;
+  dbAntigo.seedConfirmacaoPixV3 = false;
+  dbAntigo.obras = dbAntigo.obras.filter((o) => !['obra-calimerio-reforma-dois-apartamentos', 'obra-mr-construcoes-subcontratacao'].includes(o.seedId));
+  for (const p of dbAntigo.propostas) {
+    if (p.seedId === 'proposta-icloud-rua-helena') { p.titulo = 'Rua Helena'; p.status = 'recusada'; p.clienteNome = 'Calimerio'; }
+  }
+  for (const l of dbAntigo.lancamentos) {
+    if (['lancamento-entrada-indireta-calimerio', 'lancamento-entrada-indireta-mr-construcoes'].includes(l.seedId)) {
+      l.obraId = ''; l.categoria = 'Obra indireta / a identificar';
+      l.descricao = 'Obra indireta / a identificar — pagador';
+    }
+  }
   for (const p of dbAntigo.propostas) {
     if (['proposta-icloud-fusp', 'proposta-icloud-rua-helena'].includes(p.seedId)) {
       p.valor = 0;
@@ -585,18 +648,31 @@ if (fs.existsSync(path.join(dataDir, 'db.json'))) {
       r.data.itens.filter((l) => l.descricao === 'Weverton-Pintor').length === 1);
     r = await dono2('/api/propostas');
     const propostasReinicio = r.data.itens.filter((p) => p.seedId && (p.seedId.startsWith('proposta-icloud-') || p.seedId === 'proposta-perdizes-manutencao-predial'));
-    check('migração V2 atualiza valores zerados do banco anterior sem duplicar e mantém só Perdizes aprovada',
+    check('migrações V2+V3 atualizam banco anterior sem duplicar; Perdizes e Calimerio aprovadas',
       propostasReinicio.length === 22
-      && propostasReinicio.filter((p) => p.status === 'aprovada').length === 1
-      && propostasReinicio.find((p) => p.status === 'aprovada').titulo === 'Perdizes - Manutenção Predial'
-      && propostasReinicio.filter((p) => p.status === 'recusada').length === 21
+      && propostasReinicio.filter((p) => p.status === 'aprovada').length === 2
+      && propostasReinicio.some((p) => p.titulo === 'Perdizes - Manutenção Predial' && p.status === 'aprovada')
+      && propostasReinicio.some((p) => p.seedId === 'proposta-icloud-rua-helena'
+        && p.titulo === 'Calimerio - Reforma geral de dois apartamentos' && p.status === 'aprovada')
+      && propostasReinicio.filter((p) => p.status === 'recusada').length === 20
       && propostasReinicio.find((p) => p.seedId === 'proposta-icloud-fusp').valor === 87500
       && propostasReinicio.find((p) => p.seedId === 'proposta-icloud-rua-helena').valor === 102112.50
       && propostasReinicio.every((p) => p.valor > 0),
       JSON.stringify(propostasReinicio.map((p) => [p.titulo, p.status, p.valor])));
+    r = await dono2('/api/obras');
+    check('migração V3 cria obras Calimerio/MR uma vez no banco anterior',
+      r.data.itens.filter((o) => o.seedId === 'obra-calimerio-reforma-dois-apartamentos').length === 1
+      && r.data.itens.filter((o) => o.seedId === 'obra-mr-construcoes-subcontratacao').length === 1);
+    r = await dono2('/api/lancamentos');
+    check('migração V3 vincula Pix sem duplicar lançamentos',
+      r.data.itens.filter((l) => l.seedId === 'lancamento-entrada-indireta-calimerio').length === 1
+      && r.data.itens.filter((l) => l.seedId === 'lancamento-entrada-indireta-mr-construcoes').length === 1
+      && r.data.itens.filter((l) => l.categoria === 'Receita de obra sem nota — confirmada pelo dono').length === 2);
     r = await dono2('/api/financeiro/resumo');
-    check('reiniciar não duplica notas/faturamento formal',
-      r.data.faturamento.totalFormal === 29157.50 && r.data.faturamento.perdizes.recebido === 14601.50);
+    check('reiniciar não duplica notas/faturamento formal nem receita sem nota',
+      r.data.faturamento.totalFormal === 29157.50 && r.data.faturamento.perdizes.recebido === 14601.50
+      && r.data.faturamento.receitaObraSemNotaConfirmada === 66239.27
+      && r.data.faturamento.entradasIndiretas === 18387.62);
     r = await dono2('/api/documentos');
     check('reiniciar não duplica documentos da empresa',
       r.data.itens.filter((d) => d.seedId === 'documento-empresa-quadro-societario').length === 1
