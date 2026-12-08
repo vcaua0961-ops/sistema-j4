@@ -44,7 +44,7 @@ const obraOptions = (selected) => obrasCache.map((o) => `<option value="${o.id}"
 
 /* ---------- Telas de acesso ---------- */
 function renderSetup() {
-  app.innerHTML = `<div class="auth"><h1>Sistema J4</h1>
+  app.innerHTML = `<div class="auth"><div class="marca">J4</div><h1>Projetos &amp; Construções</h1><p class="marca-sub">Sistema da J4</p>
     <p>Configuração inicial: crie a conta do <strong>dono</strong> da J4 Projetos &amp; Construções. Depois você cadastra os funcionários e define o acesso de cada um.</p>
     <div id="msg"></div>
     <form id="f"><label>Seu nome<input name="nome" required autocomplete="name"></label>
@@ -58,7 +58,7 @@ function renderSetup() {
   };
 }
 function renderLogin() {
-  app.innerHTML = `<div class="auth"><h1>Sistema J4</h1>
+  app.innerHTML = `<div class="auth"><div class="marca">J4</div><h1>Projetos &amp; Construções</h1><p class="marca-sub">Sistema da J4</p>
     <p class="muted">J4 Projetos &amp; Construções — entre com o login que o dono criou para você.</p>
     <div id="msg"></div>
     <form id="f"><label>E-mail<input name="email" type="email" required autocomplete="email"></label>
@@ -77,7 +77,7 @@ function renderApp() {
   const menu = meta.modules.filter((m) => can(m)).map((m) =>
     `<button data-view="${m}" class="${view === m ? 'ativo' : ''}">${MODULE_LABELS[m]}</button>`).join('');
   app.innerHTML = `<div class="layout">
-    <nav class="menu"><div class="logo">J4 Obras</div>
+    <nav class="menu"><div class="logo">J4</div><div class="logo-sub">Projetos &amp; Construções</div>
       <div class="quem">${esc(me.nome)}<br>${esc(ROLE_LABELS[me.cargo] || me.cargo)}</div>
       ${menu}<button id="sair">Sair</button></nav>
     <main><div id="msg"></div><div id="conteudo"><p class="carregando">Carregando…</p></div></main></div>`;
@@ -442,6 +442,6 @@ async function vAuditoria() {
     if (s.user) { me = s.user; return renderApp(); }
     renderLogin();
   } catch (e) {
-    app.innerHTML = `<div class="auth"><h1>Sistema J4</h1><div class="erro">${esc(e.message)}</div></div>`;
+    app.innerHTML = `<div class="auth"><div class="marca">J4</div><h1>Projetos &amp; Construções</h1><p class="marca-sub">Sistema da J4</p><div class="erro">${esc(e.message)}</div></div>`;
   }
 })();
