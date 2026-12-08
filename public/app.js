@@ -100,22 +100,90 @@ function renderLogin() {
 }
 
 /* ---------- Estrutura principal ---------- */
+// Setores agrupados: no notebook viram a sidebar; no celular, a folha dos três pontinhos.
+const MENU_GROUPS = [
+  { titulo: 'Obra', modulos: ['obras', 'cronograma', 'diario', 'qualidade', 'tarefas', 'medicoes', 'documentos'] },
+  { titulo: 'Comercial', modulos: ['crm', 'propostas', 'clientes', 'contratos'] },
+  { titulo: 'Suprimentos', modulos: ['compras', 'cotacoes', 'estoque', 'fornecedores'] },
+  { titulo: 'Financeiro', modulos: ['financeiro', 'orcamento', 'composicoes', 'indicadores'] },
+  { titulo: 'Gestão', modulos: ['rh', 'usuarios', 'auditoria'] },
+];
+// Atalhos da barra inferior do celular (máx. 4 + "Mais"), na ordem de importância.
+// Se o cargo não tiver algum deles, a barra é completada com os permitidos seguintes.
+const SHORTCUT_PRIORITY = ['dashboard', 'obras', 'diario', 'compras', 'financeiro', 'propostas', 'tarefas', 'cronograma', 'crm', 'estoque'];
+const SHORT_LABELS = { dashboard: 'Painel', obras: 'Obras', diario: 'Diário', compras: 'Compras', financeiro: 'Financeiro', propostas: 'Propostas', tarefas: 'Tarefas', cronograma: 'Cronograma', crm: 'Comercial', estoque: 'Estoque' };
+
 function renderApp() {
-  const menu = meta.modules.filter((m) => can(m)).map((m) =>
-    `<button data-view="${m}" class="${view === m ? 'ativo' : ''}"><span class="icone">${MODULE_ICONS[m] || '•'}</span>${MODULE_LABELS[m]}</button>`).join('');
+  const permitidos = meta.modules.filter((m) => can(m));
+  if (!permitidos.includes(view) && view !== 'obra-detalhe') view = permitidos[0] || 'dashboard';
+  const tituloAtual = view === 'obra-detalhe' ? 'Detalhe da obra' : (MODULE_LABELS[view] || 'Sistema J4');
+  const botaoMenu = (m) => `<button data-view="${m}" class="${view === m ? 'ativo' : ''}" ${view === m ? 'aria-current="page"' : ''}><span class="icone" aria-hidden="true">${MODULE_ICONS[m] || '•'}</span><span>${MODULE_LABELS[m]}</span></button>`;
+  const gruposHtml = MENU_GROUPS.map((g) => {
+    const itens = g.modulos.filter((m) => permitidos.includes(m));
+    if (!itens.length) return '';
+    return `<div class="menu-grupo"><p class="menu-grupo-titulo">${g.titulo}</p>${itens.map(botaoMenu).join('')}</div>`;
+  }).join('');
+  const painelBtn = permitidos.includes('dashboard') ? `<div class="menu-grupo">${botaoMenu('dashboard')}</div>` : '';
+  // Barra inferior: até 5 destinos, sem rolagem horizontal.
+  let atalhos = SHORTCUT_PRIORITY.filter((m) => permitidos.includes(m));
+  if (permitidos.length > 5) atalhos = atalhos.slice(0, 4);
+  else atalhos = permitidos.slice(0, 5);
+  const temMais = permitidos.length > atalhos.length;
+  const maisAtivo = temMais && !atalhos.includes(view);
+  const barraInferior = atalhos.map((m) =>
+    `<button data-view="${m}" class="${view === m ? 'ativo' : ''}" ${view === m ? 'aria-current="page"' : ''}><span class="icone" aria-hidden="true">${MODULE_ICONS[m] || '•'}</span><span class="rotulo">${SHORT_LABELS[m] || MODULE_LABELS[m]}</span></button>`).join('')
+    + (temMais ? `<button id="abrir-mais" class="${maisAtivo ? 'ativo' : ''}" aria-haspopup="dialog"><span class="icone" aria-hidden="true">⋯</span><span class="rotulo">Mais</span></button>` : '');
+  const quemHtml = `<strong>${esc(me.nome)}</strong><span>${esc(ROLE_LABELS[me.cargo] || me.cargo)}</span>`;
   app.innerHTML = `<div class="layout">
-    <nav class="menu">${logoImg('logo-menu')}<div class="logo-sub">Projetos &amp; Construções</div>
-      <div class="quem"><strong>${esc(me.nome)}</strong><br>${esc(ROLE_LABELS[me.cargo] || me.cargo)}</div>
-      ${menu}<button id="sair"><span class="icone">⎋</span>Sair</button></nav>
-    <main><div id="msg"></div><div id="conteudo"><p class="carregando">Carregando…</p></div></main></div>`;
-  document.querySelectorAll('nav.menu button[data-view]').forEach((b) => {
-    b.onclick = () => { view = b.dataset.view; renderApp(); };
+    <header class="topo-mobile">
+      ${window.LOGO_J4 ? `<img class="logo-topo" src="${window.LOGO_J4}" alt="Logo J4">` : '<span class="logo-topo-texto">J4</span>'}
+      <div class="topo-titulos"><strong>${esc(tituloAtual)}</strong><span>J4 Projetos &amp; Construções</span></div>
+      <button id="tres-pontinhos" class="tres-pontinhos" aria-label="Abrir todos os setores" aria-haspopup="dialog">⋯</button>
+    </header>
+    <nav class="menu" aria-label="Setores do sistema">${logoImg('logo-menu')}<div class="logo-sub">Projetos &amp; Construções</div>
+      <div class="quem">${quemHtml}</div>
+      <div class="menu-scroll">${painelBtn}${gruposHtml}</div>
+      <button id="sair"><span class="icone" aria-hidden="true">⎋</span><span>Sair</span></button></nav>
+    <main><div id="msg"></div><div id="conteudo"><p class="carregando">Carregando…</p></div></main>
+    <nav class="barra-inferior" aria-label="Atalhos principais">${barraInferior}</nav>
+    <div class="folha-fundo" id="folha-fundo" hidden>
+      <div class="folha" role="dialog" aria-modal="true" aria-label="Todos os setores">
+        <div class="folha-cabecalho">
+          ${window.LOGO_J4 ? `<img class="logo-folha" src="${window.LOGO_J4}" alt="Logo J4">` : ''}
+          <div class="folha-quem">${quemHtml}</div>
+          <button id="fechar-folha" class="fechar-folha" aria-label="Fechar menu">✕</button>
+        </div>
+        <div class="folha-scroll">${painelBtn}${gruposHtml}</div>
+        <button id="sair-folha" class="sair-folha"><span aria-hidden="true">⎋</span> Sair</button>
+      </div>
+    </div></div>`;
+  const fundo = document.getElementById('folha-fundo');
+  const fecharFolha = () => { fundo.hidden = true; document.body.classList.remove('menu-aberto'); };
+  const abrirFolha = () => { fundo.hidden = false; document.body.classList.add('menu-aberto'); };
+  document.getElementById('tres-pontinhos').onclick = abrirFolha;
+  const btnMais = document.getElementById('abrir-mais');
+  if (btnMais) btnMais.onclick = abrirFolha;
+  document.getElementById('fechar-folha').onclick = fecharFolha;
+  fundo.addEventListener('click', (e) => { if (e.target === fundo) fecharFolha(); });
+  document.onkeydown = (e) => { if (e.key === 'Escape' && !fundo.hidden) fecharFolha(); };
+  document.querySelectorAll('button[data-view]').forEach((b) => {
+    b.onclick = () => { view = b.dataset.view; fecharFolha(); renderApp(); window.scrollTo(0, 0); };
   });
-  document.getElementById('sair').onclick = async () => { await api('/api/logout', { method: 'POST', body: {} }); me = null; renderLogin(); };
+  const sair = async () => { fecharFolha(); await api('/api/logout', { method: 'POST', body: {} }); me = null; renderLogin(); };
+  document.getElementById('sair').onclick = sair;
+  document.getElementById('sair-folha').onclick = sair;
   const views = { dashboard: vDashboard, crm: vCrm, propostas: vPropostas, obras: vObras, cronograma: vCronograma, diario: vDiario, qualidade: vQualidade, compras: vCompras, cotacoes: vCotacoes, estoque: vEstoque, tarefas: vTarefas, medicoes: vMedicoes, documentos: vDocumentos, contratos: vContratos, composicoes: vComposicoes, orcamento: vOrcamento, financeiro: vFinanceiro, indicadores: vIndicadores, clientes: () => vCadastro('clientes'), fornecedores: () => vCadastro('fornecedores'), rh: vRh, usuarios: vUsuarios, auditoria: vAuditoria, 'obra-detalhe': vObraDetalhe };
   (views[view] || vDashboard)().catch(showError);
 }
-const content = (html) => { document.getElementById('conteudo').innerHTML = html; };
+const content = (html) => {
+  const el = document.getElementById('conteudo');
+  el.innerHTML = html;
+  // Tabelas ganham rolagem própria para nunca espremer nem estourar a tela do celular.
+  el.querySelectorAll('table').forEach((t) => {
+    const wrap = document.createElement('div'); wrap.className = 'tabela-wrap';
+    t.parentNode.insertBefore(wrap, t); wrap.appendChild(t);
+  });
+};
 
 async function vDashboard() {
   await loadObras();
