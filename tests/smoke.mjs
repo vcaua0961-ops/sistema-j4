@@ -310,14 +310,21 @@ const categoriasMapa = ['Depósito de construção', 'Loja de material de constr
 check('mapa perto da obra: bloco, seletor de obra/endereço e busca livre no front-end',
   appJsMapa.includes('Perto da obra') && appJsMapa.includes('id="mapa-obra"')
   && appJsMapa.includes('id="mapa-endereco"') && appJsMapa.includes('O que você procura perto da obra?')
-  && appJsMapa.includes('não será salvo automaticamente')
-  && appJsMapa.includes('estoque e preço precisam ser confirmados com a loja'));
+  && appJsMapa.includes('Sem endereço cadastrado.'));
 check('mapa perto da obra: categorias rápidas completas',
   categoriasMapa.every((categoria) => appJsMapa.includes(`'${categoria}'`)));
 check('mapa perto da obra: embed e abertura externa do Google Maps com busca codificada',
   appJsMapa.includes('https://www.google.com/maps?q=${encodeURIComponent(mapaBusca(termo, endereco))}&output=embed')
   && appJsMapa.includes('https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapaBusca(termo, endereco))}')
   && appJsMapa.includes('perto de ${String(endereco'));
+const stylesCss = await (await fetch(`${BASE}/styles.css`)).text();
+check('visual mobile-first: painel enxuto, detalhe progressivo e saldo neutro',
+  appJsMapa.includes("rotulo: 'Saldo em conta'") && appJsMapa.includes('Obra em andamento')
+  && appJsMapa.includes('class="ver-mais"') && appJsMapa.includes('novo-details')
+  && !appJsMapa.includes('Dinheiro em conta hoje') && !appJsMapa.includes('não é dinheiro em conta')
+  && stylesCss.includes('@media(max-width:860px)') && stylesCss.includes('.barra-inferior')
+  && stylesCss.includes('.folha') && !stylesCss.includes('linear-gradient'));
+
 r = await encarregado('/api/obras');
 check('mapa perto da obra: encarregado só recebe obra atribuída para o seletor',
   r.status === 200 && r.data.itens.length === 1 && r.data.itens[0].id === obraA.id

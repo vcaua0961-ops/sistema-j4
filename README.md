@@ -47,11 +47,11 @@ permissões por módulo e obras de cada um.
 - **Orçamento previsto × realizado:** itens por obra/categoria; o realizado
   da categoria é **rateado** entre itens da mesma categoria, sem duplicar
   despesa, e a tela reconcilia orçamento geral da obra × soma dos itens.
-- **Painel visual:** gráfico de fluxo de caixa dos últimos 6 meses, propostas
-  por status, despesas por categoria e por obra, alertas de estoque/tarefas/
-  medições e detalhe da obra (etapas/cronograma, diário/fotos, documentos,
-  medições, tarefas e financeiro da obra). Logo oficial da J4 na tela de
-  entrada e no menu.
+- **Interface mobile-first:** painel enxuto com poucos números, obra em
+  andamento, atalhos grandes e detalhes recolhidos atrás de toque; barra
+  inferior com cinco destinos, folha de setores, formulários recolhidos e
+  listas agrupadas. No notebook, a mesma interface se adapta com menu lateral
+  claro. Saldo e demais valores são apresentados de forma neutra.
 - **RH:** ficha do funcionário, obra atual e avaliação da equipe (a presença do
   dia vem do diário do encarregado).
 - **Financeiro:** contas a pagar/receber por obra, fluxo de caixa calculado dos

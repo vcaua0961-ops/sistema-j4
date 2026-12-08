@@ -8,8 +8,8 @@ let obraDetalheId = null;
 const logoImg = (cls) => (window.LOGO_J4 ? `<img class="${cls}" src="${window.LOGO_J4}" alt="Logo J4 Projetos e Construções">` : '<div class="marca">J4</div>');
 
 const MODULE_ICONS = { dashboard: '▦', crm: '◎', propostas: '✎', obras: '⌂', cronograma: '▬', diario: '☰', qualidade: '✔', compras: '🛒', cotacoes: '⚖', estoque: '▤', tarefas: '✓', medicoes: '📐', documentos: '🗂', contratos: '✒', composicoes: 'Σ', orcamento: '◈', financeiro: 'R$', indicadores: '📊', clientes: '☺', fornecedores: '▣', posvenda: '★', rh: '⚑', usuarios: '⚿', auditoria: '◷' };
-const MODULE_LABELS = { dashboard: 'Painel', crm: 'Comercial / CRM', propostas: 'Propostas', obras: 'Obras', cronograma: 'Cronograma', diario: 'Diário da obra (RDO)', qualidade: 'Qualidade e segurança', compras: 'Compras', cotacoes: 'Cotações', estoque: 'Estoque', tarefas: 'Tarefas', medicoes: 'Medições', documentos: 'Documentos', contratos: 'Contratos', composicoes: 'Composições de custo', orcamento: 'Orçamento', financeiro: 'Financeiro', indicadores: 'Indicadores (BI)', clientes: 'Clientes', fornecedores: 'Fornecedores', posvenda: 'Pós-venda / Garantia', rh: 'RH / Equipe', usuarios: 'Funcionários e acessos', auditoria: 'Auditoria' };
-const ROLE_LABELS = { dono: 'Dono', engenheiro: 'Engenheiro', encarregado: 'Empreiteiro / Encarregado geral', financeiro: 'Financeiro', compras: 'Compras', rh: 'RH', campo: 'Equipe de campo' };
+const MODULE_LABELS = { dashboard: 'Painel', crm: 'Comercial', propostas: 'Propostas', obras: 'Obras', cronograma: 'Cronograma', diario: 'Diário', qualidade: 'Qualidade', compras: 'Compras', cotacoes: 'Cotações', estoque: 'Estoque', tarefas: 'Tarefas', medicoes: 'Medições', documentos: 'Documentos', contratos: 'Contratos', composicoes: 'Composições', orcamento: 'Orçamento', financeiro: 'Financeiro', indicadores: 'Indicadores', clientes: 'Clientes', fornecedores: 'Fornecedores', posvenda: 'Pós-venda', rh: 'Equipe', usuarios: 'Acessos', auditoria: 'Auditoria' };
+const ROLE_LABELS = { dono: 'Dono', engenheiro: 'Engenheiro', encarregado: 'Encarregado', financeiro: 'Financeiro', compras: 'Compras', rh: 'RH', campo: 'Equipe de campo' };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const can = (m, level = 'view') => me && (me.cargo === 'dono' || ((me.permissoes[m] || (meta.rolePerms[me.cargo] || {})[m] || {})[level]));
@@ -49,7 +49,7 @@ const mesLabel = (chave) => { const [a, m] = String(chave).split('-'); const nom
 function graficoFluxo(meses) {
   if (!meses || !meses.length) return '';
   const max = Math.max(1, ...meses.flatMap((m) => [m.receitas, m.despesas]));
-  return `<div class="cartao"><h3>Fluxo de caixa — últimos 6 meses</h3>
+  return `<div class="cartao"><h3>Fluxo de caixa</h3>
     <div class="grafico">${meses.map((m) => `<div class="grafico-mes">
       <div class="grafico-barras">
         <div class="grafico-barra receita" style="height:${Math.max(2, Math.round((m.receitas / max) * 100))}%" title="Entradas ${brl(m.receitas)}"></div>
@@ -73,34 +73,33 @@ const fontePrazo = (p) => ({
   sem_dados: 'sem dados ainda',
 }[p.fonte] || 'estimativa');
 const buracoTexto = (b) => (b && b.faltaCaixa
-  ? { valor: brl(b.buraco), rotulo: 'buraco', detalhe: 'sai mais do que entra' }
-  : { valor: brl(Math.abs((b && b.buraco) || 0)), rotulo: 'folga de caixa', detalhe: 'sem buraco: entradas cobrem as saídas' });
+  ? { valor: brl(b.buraco), rotulo: 'diferença', detalhe: 'projeção' }
+  : { valor: brl(Math.abs((b && b.buraco) || 0)), rotulo: 'folga', detalhe: 'projeção' });
 function metasHtml(m) {
   if (!m) return '';
-  if (!m.meta) return `<div class="cartao"><h3>Metas do mês</h3><p class="muted">Sem meta cadastrada para ${esc(m.mes)}. Cadastre em Indicadores para acompanhar receita, margem, caixa e obras.</p></div>`;
+  if (!m.meta) return `<div class="cartao"><h3>Metas do mês</h3><p class="muted">Sem meta neste mês.</p></div>`;
   const linha = (rotulo, atual, alvo, prog, fmt) => `<div class="barra-linha"><span>${rotulo}</span><strong>${fmt(atual)} / ${fmt(alvo)}</strong></div>
     <div class="barra ${prog !== null && prog >= 100 ? 'verde' : ''}"><div style="width:${prog || 0}%"></div></div>`;
   return `<div class="cartao"><h3>Metas de ${esc(m.mes)}</h3>
     ${linha('Receita recebida', m.atual.receita, m.meta.receitaMeta, m.progresso.receita, brl)}
     ${linha('Margem do mês', m.atual.margemPercentual, m.meta.margemMeta, m.progresso.margem, (v) => (v === null || v === undefined ? 'sem base' : `${v}%`))}
-    ${linha('Dinheiro em conta hoje', m.atual.caixa, m.meta.caixaMeta, m.progresso.caixa, brl)}
+    ${linha('Saldo em conta', m.atual.caixa, m.meta.caixaMeta, m.progresso.caixa, brl)}
     ${linha('Obras ativas', m.atual.obrasAtivas, m.meta.obrasMeta, m.progresso.obras, (v) => String(v ?? 0))}
   </div>`;
 }
 function cicloCaixaHtml(c, detalhado = false) {
   if (!c) return '';
   const buraco30 = (c.buracos || []).find((b) => b.dias === 30) || { buraco: 0, faltaCaixa: false };
-  const alerta = buraco30.faltaCaixa || (c.cicloDias !== null && c.cicloDias >= 45);
   const estoqueTexto = c.estoque.incluiNoCiclo
     ? fmtDias(c.estoque.prazoDias)
     : (c.estoque.semValorCadastrado ? 'sem valor cadastrado' : 'fora do ciclo');
-  const resumo = `<div class="cartao ciclo-caixa ${alerta ? 'alerta' : 'destaque'}">
-    <h3>⏳ Ciclo de caixa — dinheiro preso na operação</h3>
+  const resumo = `<div class="cartao ciclo-caixa ">
+    <h3>Ciclo de caixa</h3>
     <div class="ciclo-principal">
       <div><div class="ciclo-numero">${c.cicloDias === null ? '—' : esc(String(c.cicloDias).replace('.', ','))}</div>
-      <p class="muted">${c.cicloDias === null ? 'faltam dados para calcular o ciclo' : 'dias de ciclo de conversão de caixa'}</p></div>
+      <p class="muted">${c.cicloDias === null ? 'sem dados' : 'dias'}</p></div>
       <div><div class="valor">${brl(c.capitalPreso)}</div>
-      <p class="muted">capital preso (a receber + estoque − a pagar)<br>não é dinheiro em conta</p></div>
+      <p class="muted">capital em operação</p></div>
     </div>
     <div class="ciclo-grade">
       <div><strong>${fmtDias(c.pmr.dias)}</strong><span>para receber<br><small>${fontePrazo(c.pmr)}</small></span></div>
@@ -108,40 +107,38 @@ function cicloCaixaHtml(c, detalhado = false) {
       <div><strong>${esc(estoqueTexto)}</strong><span>em estoque<br><small>${c.estoque.valor > 0 ? brl(c.estoque.valor) + ' em material' : 'cadastre o custo unitário'}</small></span></div>
       <div class="${buraco30.faltaCaixa ? 'ciclo-ruim' : ''}"><strong>${buracoTexto(buraco30).valor}</strong><span>${buracoTexto(buraco30).rotulo} em 30 dias<br><small>${buracoTexto(buraco30).detalhe}</small></span></div>
     </div>
-    ${c.dinheiroEmContaHoje !== null && c.dinheiroEmContaHoje !== undefined ? `<p class="muted"><strong>Dinheiro em conta hoje: ${brl(c.dinheiroEmContaHoje)}</strong> · recebido histórico não é saldo disponível.</p>` : ''}
-    ${!detalhado && c.alertas && c.alertas.length ? `<p class="ciclo-alerta">⚠ ${esc(c.alertas[0].mensagem)}</p>` : ''}
-    ${!c.incluiEstoque ? '<p class="muted">Ciclo sem o prazo de estoque: falta custo unitário completo ou base de consumo de material.</p>' : ''}
+    ${!c.incluiEstoque ? '<p class="muted"></p>' : ''}
   </div>`;
   if (!detalhado) return resumo;
   return `${resumo}
   <div class="cartao ciclo-detalhe">
-    <h3>Como o caixa fica preso</h3>
+    <h3>Detalhes</h3>
     <p class="muted">A receber <strong>${brl(c.componentes.aReceber)}</strong>
       ${c.componentes.aReceberMedicoes ? `(inclui ${brl(c.componentes.aReceberMedicoes)} de medição aprovada)` : ''}
       + estoque <strong>${brl(c.componentes.estoqueValor)}</strong>
       − a pagar <strong>${brl(c.componentes.aPagar)}</strong>
-      = capital preso <strong>${brl(c.capitalPreso)}</strong>.</p>
-    ${c.medicoesPendentes.quantidade ? `<p class="muted">Medições aguardando aprovação: ${c.medicoesPendentes.quantidade} (${brl(c.medicoesPendentes.valor)}) — ainda não entraram no capital preso.</p>` : ''}
+      = capital em operação <strong>${brl(c.capitalPreso)}</strong>.</p>
+    ${c.medicoesPendentes.quantidade ? `<p class="muted">Medições aguardando aprovação: ${c.medicoesPendentes.quantidade} (${brl(c.medicoesPendentes.valor)}) — ainda não entraram no capital em operação.</p>` : ''}
     ${c.tendencia ? `<p class="muted">Tendência: ciclo de ${fmtDias(c.tendencia.cicloAnteriorDias)} para ${fmtDias(c.tendencia.cicloRecenteDias)} nos últimos 90 dias.</p>` : ''}
-    <h3>Buraco ou folga projetada (considera o saldo em conta de hoje; inclui contas vencidas)</h3>
+    <h3>Projeção</h3>
     <div class="ciclo-grade ciclo-buracos">
       ${c.buracos.map((b) => `<div class="${b.faltaCaixa ? 'ciclo-ruim' : ''}"><strong>${buracoTexto(b).valor}</strong>
         <span>${buracoTexto(b).rotulo} em ${b.dias} dias<br><small>entra ${brl(b.aReceber)} · sai ${brl(b.aPagar)}</small></span></div>`).join('')}
     </div>
-    ${c.alertas && c.alertas.length ? `<h3>Alertas do caixa</h3>${c.alertas.map((a) => `<p class="ciclo-alerta">⚠ ${esc(a.mensagem)}</p>`).join('')}` : ''}
+    ${c.alertas && c.alertas.length ? `<h3>Atenção</h3>${c.alertas.map((a) => `<p class="muted">${esc(a.mensagem)}</p>`).join('')}` : ''}
   </div>
-  <h2>Capital preso por obra</h2>
+  <h2>Por obra</h2>
   <div class="grade ciclo-obras-cards">
   ${c.porObra.map((o) => { const b30 = o.buracos.find((b) => b.dias === 30) || {}; const b90 = o.buracos.find((b) => b.dias === 90) || {};
     return `<div class="cartao"><h3>${esc(o.obraNome)}</h3>
-    <div class="valor">${brl(o.capitalPreso)}</div><p class="muted">capital preso</p>
+    <div class="valor">${brl(o.capitalPreso)}</div><p class="muted">capital em operação</p>
     <p class="muted">A receber ${brl(o.aReceber)} · Estoque ${brl(o.estoqueValor)} · A pagar ${brl(o.aPagar)}<br>
     Recebe em ${fmtDias(o.prazoRecebimentoDias)}<br>
     ${buracoTexto(b30).rotulo} 30d: <strong>${buracoTexto(b30).valor}</strong> ·
     ${buracoTexto(b90).rotulo} 90d: <strong>${buracoTexto(b90).valor}</strong></p></div>`; }).join('')}
   </div>
   <div class="ciclo-obras-tabela">
-  <table><tr><th>Obra</th><th>A receber</th><th>Estoque</th><th>A pagar</th><th>Capital preso</th><th>Recebe em</th><th>30 dias</th><th>90 dias</th></tr>
+  <table><tr><th>Obra</th><th>A receber</th><th>Estoque</th><th>A pagar</th><th>Capital em operação</th><th>Recebe em</th><th>30 dias</th><th>90 dias</th></tr>
   ${c.porObra.map((o) => { const b30 = o.buracos.find((b) => b.dias === 30) || {}; const b90 = o.buracos.find((b) => b.dias === 90) || {};
     return `<tr><td>${esc(o.obraNome)}</td><td>${brl(o.aReceber)}</td><td>${brl(o.estoqueValor)}</td>
     <td>${brl(o.aPagar)}</td><td><strong>${brl(o.capitalPreso)}</strong></td>
@@ -158,7 +155,7 @@ const arquivoParaDataUrl = (file) => new Promise((resolve, reject) => {
 /* ---------- Telas de acesso ---------- */
 function renderSetup() {
   app.innerHTML = `<div class="auth-wrap"><div class="auth">${logoImg('logo-auth')}<h1>Projetos &amp; Construções</h1><p class="marca-sub">Sistema da J4</p>
-    <p class="auth-intro">Primeiro acesso: crie sua conta de dono. Depois, cadastre a equipe e defina o acesso de cada um.</p>
+    <p class="auth-intro">Crie a conta do dono.</p>
     <div id="msg"></div>
     <form id="f"><label>Seu nome<input name="nome" required autocomplete="name"></label>
     <label>E-mail<input name="email" type="email" required autocomplete="email"></label>
@@ -177,7 +174,7 @@ function renderLogin() {
     <form id="f"><label>E-mail<input name="email" type="email" required autocomplete="email"></label>
     <label>Senha<input name="senha" type="password" required autocomplete="current-password"></label>
     <button type="submit">Entrar</button></form>
-    <p class="dica">No celular, adicione à tela inicial para usar como app.</p></div></div>`;
+    <p class="dica"></p></div></div>`;
   document.getElementById('f').onsubmit = async (e) => {
     e.preventDefault();
     try { me = (await api('/api/login', { method: 'POST', body: formData(e.target) })).user; renderApp(); }
@@ -264,6 +261,18 @@ function renderApp() {
 const content = (html) => {
   const el = document.getElementById('conteudo');
   el.innerHTML = html;
+  // Formulários ficam recolhidos: a tela abre limpa e o cadastro aparece ao tocar.
+  el.querySelectorAll(':scope > form.cartao').forEach((form) => {
+    const titulo = (form.querySelector('h3') || {}).textContent || 'Novo';
+    const details = document.createElement('details');
+    details.className = 'novo-details';
+    const summary = document.createElement('summary');
+    summary.innerHTML = `<span>${esc(titulo)}</span><span class="novo-mais" aria-hidden="true">+</span>`;
+    form.parentNode.insertBefore(details, form);
+    details.appendChild(summary);
+    details.appendChild(form);
+    form.classList.add('form-recolhido');
+  });
   // Tabelas ganham rolagem própria para nunca espremer nem estourar a tela do celular.
   el.querySelectorAll('table').forEach((t) => {
     const wrap = document.createElement('div'); wrap.className = 'tabela-wrap';
@@ -275,58 +284,68 @@ async function vDashboard() {
   await loadObras();
   const d = await api('/api/dashboard');
   const fc = d.fluxoCaixa;
-  content(`<div class="hero"><h2>Painel da J4</h2><p>Obras, propostas, compras e caixa em um só lugar.</p></div>
-  ${d.cicloCaixa ? cicloCaixaHtml(d.cicloCaixa) : ''}
-  <div class="grade" style="margin-top:1rem">
-    ${fc ? `<div class="cartao"><h3>Dinheiro em conta hoje</h3><div class="valor">${brl(fc.dinheiroEmContaHoje ?? fc.saldoBancario)}</div>
-      <p class="muted">Recebido historicamente: ${brl(fc.recebidoHistorico ?? fc.receitasPagas)} (não é saldo disponível)<br>
-      A receber ${brl(fc.aReceber)} · A pagar ${brl(fc.aPagar)}<br>Previsto no banco: <strong>${brl(fc.saldoPrevistoBancario)}</strong></p></div>` : ''}
-    ${d.metas ? metasHtml(d.metas) : ''}
-    ${d.propostas ? `<div class="cartao"><h3>Propostas aprovadas (valor histórico)</h3><div class="valor">${brl(d.propostas.valorAprovado)}</div>
-      <p class="muted">${d.propostas.aprovadas} aprovadas · ${d.propostas.pendentes} pendentes · ${d.propostas.recusadas} recusadas</p></div>` : ''}
-    <div class="cartao"><h3>Compras aguardando</h3><div class="valor">${d.comprasPendentes}</div>
-      <p class="muted">Pedidos da obra aguardando aprovação.</p></div>
-  </div>
-  <div class="grade" style="margin-top:1rem">
-    ${d.fluxo6Meses ? graficoFluxo(d.fluxo6Meses) : ''}
-    ${d.propostas ? barrasValores('Propostas por status', [
-      { rotulo: `Aprovadas (${d.propostas.aprovadas})`, valor: d.propostas.valorAprovado || 0, classe: 'verde' },
-      { rotulo: `Pendentes (${d.propostas.pendentes})`, valor: d.propostas.valorPendente || 0, classe: 'amarela' },
-      { rotulo: `Recusadas (${d.propostas.recusadas})`, valor: d.propostas.valorRecusado || 0, classe: 'vermelha' },
-    ], 'Nenhuma proposta ainda.') : ''}
-    ${d.despesasPorCategoria ? barrasValores('Despesas por categoria',
-      d.despesasPorCategoria.slice(0, 6).map((c) => ({ rotulo: c.categoria, valor: c.valor })),
-      'Nenhuma despesa lançada ainda.') : ''}
-    ${d.despesasPorObra ? barrasValores('Despesas por obra',
-      d.despesasPorObra.filter((o) => o.despesas > 0).slice(0, 6).map((o) => ({ rotulo: o.obraNome, valor: o.despesas })),
-      'Nenhuma despesa por obra ainda.') : ''}
-    ${d.estoqueBaixo && d.estoqueBaixo.length ? `<div class="cartao alerta"><h3>⚠ Estoque baixo</h3>
-      ${d.estoqueBaixo.map((i) => `<p>${esc(i.nome)} — <strong>${esc(i.quantidade)} ${esc(i.unidade || '')}</strong> (mínimo ${esc(i.estoqueMinimo)})</p>`).join('')}</div>` : ''}
-    ${d.tarefasPendentes !== null && d.tarefasPendentes !== undefined ? `<div class="cartao"><h3>Tarefas pendentes</h3><div class="valor">${d.tarefasPendentes}</div><p class="muted">Tarefas da equipe aguardando conclusão.</p></div>` : ''}
-    ${d.medicoesPendentes !== null && d.medicoesPendentes !== undefined ? `<div class="cartao"><h3>Medições pendentes</h3><div class="valor">${d.medicoesPendentes}</div><p class="muted">Medições aguardando aprovação.</p></div>` : ''}
-  </div>
-  ${d.alertas && Object.values(d.alertas).some((v) => v) ? `<div class="cartao alerta" style="margin-top:1rem"><h3>⚠ Alertas</h3>
-    ${d.alertas.cronogramaAtrasadas ? `<p>${d.alertas.cronogramaAtrasadas} etapa(s)/tarefa(s) atrasada(s) no cronograma</p>` : ''}
-    ${d.alertas.pendenciasAbertas ? `<p>${d.alertas.pendenciasAbertas} pendência(s) de qualidade aberta(s)</p>` : ''}
-    ${d.alertas.followUpsVencidos ? `<p>${d.alertas.followUpsVencidos} follow-up(s) comercial(is) vencido(s)</p>` : ''}
-    ${d.alertas.contratosVencendo ? `<p>${d.alertas.contratosVencendo} contrato(s) vencendo em até 30 dias</p>` : ''}
-    ${d.alertas.rhDocumentosVencendo ? `<p>${d.alertas.rhDocumentosVencendo} documento(s) de funcionário vencendo/vencido(s)</p>` : ''}
-    ${d.alertas.documentosVencendo ? `<p>${d.alertas.documentosVencendo} documento(s) legal(is) da obra vencendo/vencido(s)</p>` : ''}
-    ${d.alertas.assistenciasVencidas ? `<p>${d.alertas.assistenciasVencidas} chamado(s) de pós-venda vencido(s)</p>` : d.alertas.assistenciasAbertas ? `<p>${d.alertas.assistenciasAbertas} chamado(s) de pós-venda aberto(s)</p>` : ''}</div>` : ''}
-  <h2>Obras</h2><div class="grade">
-    ${d.obras.map((o) => `<div class="cartao"><h3>${esc(o.nome)}</h3>
-      <p class="muted">${esc(o.clienteNome || '')} · ${esc(o.status || '')}</p>
-      <div class="barra"><div style="width:${o.progresso}%"></div></div>
-      <p><strong>${o.progresso}%</strong> do escopo</p>
-      ${(o.etapas || []).map((e) => `<p class="muted">${esc(e.nome)} — ${e.percentual}%</p>`).join('')}
-      ${o.ultimoDiario ? `<p class="muted">Último diário (${esc(o.ultimoDiario.data)}, ${esc(o.ultimoDiario.autorNome)}): ${esc(o.ultimoDiario.concluidoHoje)}</p>` : '<p class="muted">Sem diário ainda.</p>'}
-    </div>`).join('') || '<div class="vazio"><span class="vazio-icone">⌂</span>Nenhuma obra por aqui ainda.</div>'}
-  </div>
-  <h2>Diário recente</h2><div class="grade">
-    ${d.diarioRecente.map((x) => `<div class="cartao">${x.foto ? `<img class="foto" src="/uploads/${esc(x.foto)}" alt="Foto da obra">` : ''}
-      <h3>${esc(obraNome(x.obraId))}</h3><p class="muted">${esc(x.data)} · ${esc(x.autorNome)}${x.etapaNome ? ' · ' + esc(x.etapaNome) : ''}</p>
-      <p>${esc(x.concluidoHoje)}</p></div>`).join('') || '<div class="vazio"><span class="vazio-icone">☰</span>Nenhum diário enviado ainda.</div>'}
-  </div>`);
+  const primeiroNome = String(me.nome || '').trim().split(/\s+/)[0];
+  const obraAtual = (d.obras || []).find((o) => /andamento/i.test(o.status || '')) || (d.obras || [])[0] || null;
+  const etapaAtual = obraAtual && (obraAtual.etapas || []).find((e) => Number(e.percentual || 0) < 100);
+  const metricas = [
+    fc ? { rotulo: 'Saldo em conta', valor: brl(fc.dinheiroEmContaHoje ?? fc.saldoBancario) } : null,
+    fc ? { rotulo: 'A receber', valor: brl(fc.aReceber) } : null,
+    { rotulo: 'Compras', valor: String(d.comprasPendentes ?? 0), sub: 'aguardando' },
+    d.tarefasPendentes !== null && d.tarefasPendentes !== undefined
+      ? { rotulo: 'Tarefas', valor: String(d.tarefasPendentes), sub: 'pendentes' }
+      : (d.propostas ? { rotulo: 'Propostas', valor: String(d.propostas.pendentes ?? 0), sub: 'pendentes' } : null),
+  ].filter(Boolean).slice(0, 4);
+  const atalhos = ['obras', 'diario', 'compras', 'financeiro'].filter((m) => can(m));
+  const alertas = [];
+  if (d.estoqueBaixo && d.estoqueBaixo.length) alertas.push(`Estoque baixo · ${d.estoqueBaixo.length}`);
+  if (d.alertas) {
+    if (d.alertas.cronogramaAtrasadas) alertas.push(`Cronograma · ${d.alertas.cronogramaAtrasadas}`);
+    if (d.alertas.pendenciasAbertas) alertas.push(`Qualidade · ${d.alertas.pendenciasAbertas}`);
+    if (d.alertas.contratosVencendo) alertas.push(`Contratos · ${d.alertas.contratosVencendo}`);
+    if (d.alertas.documentosVencendo) alertas.push(`Documentos · ${d.alertas.documentosVencendo}`);
+    if (d.alertas.assistenciasVencidas || d.alertas.assistenciasAbertas) alertas.push(`Pós-venda · ${d.alertas.assistenciasVencidas || d.alertas.assistenciasAbertas}`);
+  }
+  content(`<header class="pagina-cabecalho"><p class="pagina-eyebrow">J4</p><h2>${primeiroNome ? `Olá, ${esc(primeiroNome)}` : 'Painel'}</h2></header>
+  ${metricas.length ? `<section class="metricas" aria-label="Resumo">${metricas.map((m) => `
+    <div class="metrica"><span>${esc(m.rotulo)}</span><strong>${esc(m.valor)}</strong>${m.sub ? `<small>${esc(m.sub)}</small>` : ''}</div>`).join('')}</section>` : ''}
+  ${obraAtual ? `<section class="cartao obra-destaque">
+    <div class="linha-titulo"><div><p class="rotulo-secao">Obra em andamento</p><h3>${esc(obraAtual.nome)}</h3>
+    <p class="muted">${esc(obraAtual.clienteNome || '')}${etapaAtual ? ` · ${esc(etapaAtual.nome)}` : ''}</p></div>
+    <strong class="progresso-numero">${obraAtual.progresso}%</strong></div>
+    <div class="barra"><div style="width:${obraAtual.progresso}%"></div></div>
+    ${can('obras') ? `<button class="botao-texto" data-detalhe="${obraAtual.id}">Detalhes <span aria-hidden="true">›</span></button>` : ''}
+  </section>` : '<div class="vazio">Nenhuma obra em andamento.</div>'}
+  ${atalhos.length ? `<nav class="atalhos" aria-label="Atalhos">${atalhos.map((m) =>
+    `<button class="atalho" data-ir="${m}"><span aria-hidden="true">${MODULE_ICONS[m] || '•'}</span>${esc(SHORT_LABELS[m] || MODULE_LABELS[m])}</button>`).join('')}</nav>` : ''}
+  ${alertas.length ? `<section class="lista-simples" aria-label="Atenção">${alertas.map((a) => `<div class="lista-linha"><span>${esc(a)}</span><span class="chevron" aria-hidden="true">›</span></div>`).join('')}</section>` : ''}
+  <details class="ver-mais"><summary><span>Ver mais</span><span class="chevron" aria-hidden="true">›</span></summary>
+    <div class="ver-mais-conteudo">
+      ${d.cicloCaixa ? cicloCaixaHtml(d.cicloCaixa) : ''}
+      ${d.metas ? metasHtml(d.metas) : ''}
+      <div class="grade">
+        ${fc ? `<div class="cartao"><h3>Financeiro</h3>
+          <div class="barra-linha"><span>Saldo em conta</span><strong>${brl(fc.dinheiroEmContaHoje ?? fc.saldoBancario)}</strong></div>
+          <div class="barra-linha"><span>A receber</span><strong>${brl(fc.aReceber)}</strong></div>
+          <div class="barra-linha"><span>A pagar</span><strong>${brl(fc.aPagar)}</strong></div>
+          <div class="barra-linha"><span>Recebido</span><strong>${brl(fc.recebidoHistorico ?? fc.receitasPagas)}</strong></div></div>` : ''}
+        ${d.propostas ? `<div class="cartao"><h3>Propostas</h3>
+          <div class="barra-linha"><span>Aprovadas</span><strong>${d.propostas.aprovadas}</strong></div>
+          <div class="barra-linha"><span>Pendentes</span><strong>${d.propostas.pendentes}</strong></div>
+          <div class="barra-linha"><span>Recusadas</span><strong>${d.propostas.recusadas}</strong></div></div>` : ''}
+        ${d.fluxo6Meses ? graficoFluxo(d.fluxo6Meses) : ''}
+        ${d.despesasPorCategoria ? barrasValores('Despesas', d.despesasPorCategoria.slice(0, 5).map((c) => ({ rotulo: c.categoria, valor: c.valor })), 'Sem despesas.') : ''}
+      </div>
+      ${(d.diarioRecente || []).length ? `<h2>Diário</h2><div class="grade">${d.diarioRecente.slice(0, 3).map((x) => `
+        <div class="cartao">${x.foto ? `<img class="foto" src="/uploads/${esc(x.foto)}" alt="Foto da obra">` : ''}
+        <h3>${esc(obraNome(x.obraId))}</h3><p class="muted">${esc(x.data)} · ${esc(x.autorNome)}</p><p>${esc(x.concluidoHoje)}</p></div>`).join('')}</div>` : ''}
+    </div>
+  </details>`);
+  document.querySelectorAll('button[data-ir]').forEach((b) => {
+    b.onclick = () => { view = b.dataset.ir; renderApp(); window.scrollTo(0, 0); };
+  });
+  document.querySelectorAll('button[data-detalhe]').forEach((b) => {
+    b.onclick = () => { obraDetalheId = b.dataset.detalhe; view = 'obra-detalhe'; renderApp(); };
+  });
 }
 
 async function vPropostas() {
@@ -473,9 +492,8 @@ function pertoDaObraHtml() {
   const enderecoInicial = enderecosIniciais[0] || '';
   const termoInicial = MAPA_CATEGORIAS[0];
   return `<section class="cartao perto-obra" aria-labelledby="perto-obra-titulo">
-    <h3 id="perto-obra-titulo">📍 Perto da obra</h3>
-    <p class="muted">Encontre depósitos, lojas e serviços perto do endereço da obra. O mapa mostra localização; estoque e preço precisam ser confirmados com a loja.</p>
-    <div class="linha mapa-seletores">
+    <h3 id="perto-obra-titulo">Perto da obra</h3>
+        <div class="linha mapa-seletores">
       <label>Obra<select id="mapa-obra" ${obrasCache.length ? '' : 'disabled'}>
         ${obrasCache.length ? obrasCache.map((o) => `<option value="${esc(o.id)}" ${obraInicial && o.id === obraInicial.id ? 'selected' : ''}>${esc(o.nome)}</option>`).join('') : '<option value="">Nenhuma obra visível</option>'}
       </select></label>
@@ -485,7 +503,7 @@ function pertoDaObraHtml() {
     </div>
     <p class="muted" id="mapa-endereco-atual">${enderecoInicial ? `Buscando perto de: <strong>${esc(enderecoInicial)}</strong>` : ''}</p>
     <div id="mapa-sem-endereco" ${enderecoInicial ? 'hidden' : ''}>
-      <p class="mapa-aviso">Esta obra ainda não tem endereço cadastrado. Digite um endereço ou bairro só para buscar no mapa; ele não será salvo automaticamente.</p>
+      <p class="mapa-aviso">Sem endereço cadastrado.</p>
       <div class="linha mapa-manual">
         <label>Endereço ou bairro<input id="mapa-endereco-manual" placeholder="Ex.: Perdizes, São Paulo - SP" autocomplete="street-address"></label>
         <button type="button" class="secundario" id="mapa-usar-endereco">Usar no mapa</button>
@@ -587,7 +605,7 @@ async function vCompras() {
   const podeAprovar = can('compras', 'edit') && !['encarregado', 'campo'].includes(me.cargo);
   content(`<h2>Compras</h2>
   ${pertoDaObraHtml()}
-  ${can('compras', 'edit') ? `<form class="cartao" id="f"><h3>Solicitar compra / lista de materiais</h3>
+  ${can('compras', 'edit') ? `<form class="cartao" id="f"><h3>Nova solicitação</h3>
     <label>Obra<select name="obraId" required>${obraOptions()}</select></label>
     <label>Item<input name="item" required placeholder="Ex.: cimento CP-II 50kg"></label>
     <div class="linha"><label>Quantidade<input name="quantidade" type="number" step="0.01" min="0"></label>
@@ -630,11 +648,11 @@ async function vCompras() {
 
 function faturamentoHtml(f) {
   if (!f) return '';
-  return `<div class="cartao"><h3>Faturamento formal histórico (notas fiscais)</h3>
+  return `<div class="cartao"><h3>Faturamento</h3>
     <div class="valor">${brl(f.totalFormal)}</div>
-    <p class="muted"><strong>Dinheiro em conta hoje: ${brl(f.dinheiroEmContaHoje ?? 0)}</strong> · recebido historicamente ${brl(f.recebidoHistorico ?? 0)} · a receber ${brl(f.aReceber ?? 0)}<br>
+    <p class="muted"><strong>Saldo em conta: ${brl(f.dinheiroEmContaHoje ?? 0)}</strong> · recebido ${brl(f.recebidoHistorico ?? 0)} · a receber ${brl(f.aReceber ?? 0)}<br>
     ${esc(f.nota || '')}<br>
-    Spotlight/Perdizes: recebido histórico <strong>${brl(f.perdizes ? f.perdizes.recebidoHistorico ?? f.perdizes.recebido : 0)}</strong> · a receber ao concluir <strong>${brl(f.perdizes ? f.perdizes.aReceber : 0)}</strong> (não é dinheiro em conta)<br>
+    Spotlight/Perdizes: recebido <strong>${brl(f.perdizes ? f.perdizes.recebidoHistorico ?? f.perdizes.recebido : 0)}</strong> · a receber ao concluir <strong>${brl(f.perdizes ? f.perdizes.aReceber : 0)}</strong> <br>
     ${(f.perdizes && f.perdizes.atividades ? f.perdizes.atividades : []).map((a) => `${esc(a.nome)}: ${esc(a.status)} · recebido ${brl(a.recebido)}${a.faltaReceber ? ` · falta receber ${brl(a.faltaReceber)}` : ''}`).join('<br>')}<br>
     COOPERPAC (histórico): faturado ${brl(f.cooperpac ? f.cooperpac.faturado : 0)} · recebimento a confirmar<br>
     Receita de obra sem nota confirmada: <strong>${brl(f.receitaObraSemNotaConfirmada)}</strong> (Calimerio ${brl(f.receitaSemNotaCalimerio)} · Parceria Co-Braind/MR ${brl(f.receitaSemNotaMr)})<br>
@@ -647,14 +665,14 @@ async function vFinanceiro() {
   ]);
   const fc = resumo.fluxoCaixa;
   const pendentes = lanc.itens.filter((l) => !l.conciliadoCom);
-  content(`<h2>Financeiro e fluxo de caixa</h2>
-  <div class="grade">
-    <div class="cartao"><h3>Dinheiro em conta hoje</h3><div class="valor">${brl(fc.dinheiroEmContaHoje ?? fc.saldoBancario)}</div>
-      <p class="muted">Saldo bancário atual. Recebido histórico e a receber não são saldo disponível.</p></div>
-    <div class="cartao"><h3>Recebido historicamente</h3><div class="valor">${brl(fc.recebidoHistorico ?? fc.receitasPagas)}</div>
-      <p class="muted">Tudo que já entrou historicamente. Não significa que esse dinheiro esteja em conta hoje.</p></div>
-    <div class="cartao"><h3>A receber</h3><div class="valor">${brl(fc.aReceber)}</div>
-      <p class="muted">A pagar ${brl(fc.aPagar)}<br>Previsto no banco: <strong>${brl(fc.saldoPrevistoBancario)}</strong></p></div>
+  content(`<h2>Financeiro</h2>
+  <section class="metricas">
+    <div class="metrica"><span>Saldo em conta</span><strong>${brl(fc.dinheiroEmContaHoje ?? fc.saldoBancario)}</strong></div>
+    <div class="metrica"><span>A receber</span><strong>${brl(fc.aReceber)}</strong></div>
+    <div class="metrica"><span>A pagar</span><strong>${brl(fc.aPagar)}</strong></div>
+    <div class="metrica"><span>Recebido</span><strong>${brl(fc.recebidoHistorico ?? fc.receitasPagas)}</strong></div>
+  </section>
+  <details class="ver-mais"><summary><span>Detalhes</span><span class="chevron" aria-hidden="true">›</span></summary><div class="ver-mais-conteudo"><div class="grade">
     ${resumo.porObra.map((o) => `<div class="cartao"><h3>${esc(o.obraNome)}</h3>
       <p class="muted">${esc(o.obraStatus || '')}<br>Receitas históricas/a receber ${brl(o.receitas)} · Despesas ${brl(o.despesas)}<br>
       Orçamento previsto ${brl(o.orcamento)} · Saldo do orçamento <strong>${brl(o.saldoOrcamento)}</strong></p>
@@ -682,19 +700,18 @@ async function vFinanceiro() {
       Em aberto: a receber ${brl(resumo.dre.previstoAberto.receitas)} · a pagar ${brl(resumo.dre.previstoAberto.despesas)}</p>
       ${resumo.dre.centrosCusto.length ? `<p class="muted"><strong>Centros de custo:</strong><br>${resumo.dre.centrosCusto.map((c) => `${esc(c.centroCusto)}: ${brl(c.resultado)}`).join('<br>')}</p>` : ''}</div>` : ''}
     ${resumo.fluxoProjetado ? `<div class="cartao"><h3>Fluxo de caixa projetado</h3>
-      <p class="muted">Parte do dinheiro em conta hoje e inclui contas vencidas/sem vencimento já no primeiro mês.</p>
-      ${resumo.fluxoProjetado.map((m) => `<div class="barra-linha"><span>${mesLabel(m.mes)}</span><span class="muted">+${brl(m.entradas)} / −${brl(m.saidas)}${m.vencidosSaidas || m.vencidosEntradas ? `<br>inclui vencidos +${brl(m.vencidosEntradas)} / −${brl(m.vencidosSaidas)}` : ''}</span><strong>${brl(m.saldoProjetado)}</strong></div>`).join('')}</div>` : ''}
+            ${resumo.fluxoProjetado.map((m) => `<div class="barra-linha"><span>${mesLabel(m.mes)}</span><span class="muted">+${brl(m.entradas)} / −${brl(m.saidas)}${m.vencidosSaidas || m.vencidosEntradas ? `<br>inclui vencidos +${brl(m.vencidosEntradas)} / −${brl(m.vencidosSaidas)}` : ''}</span><strong>${brl(m.saldoProjetado)}</strong></div>`).join('')}</div>` : ''}
     <div class="cartao"><h3>Contas bancárias</h3>
       ${(resumo.contasBancarias || []).map((c) => `<p>${esc(c.banco)}${c.agencia ? ' · ag. ' + esc(c.agencia) : ''}${c.conta ? ' · conta ' + esc(c.conta) : ''}<br><span class="muted">Saldo inicial ${brl(c.saldoInicial)} · saldo atual vinculado <strong>${brl(c.saldoAtual)}</strong></span></p>`).join('') || '<p class="muted">Nenhuma conta cadastrada (ex.: Santander Empresas).</p>'}
       <p><a class="btn" href="/api/financeiro/exportar.csv">Exportar lançamentos (CSV)</a></p></div>
-  </div>
-  ${can('financeiro', 'edit') ? `<form class="cartao" id="fconta"><h3>Cadastrar conta bancária</h3>
+  </div></div></details>
+  ${can('financeiro', 'edit') ? `<form class="cartao" id="fconta"><h3>Nova conta</h3>
     <div class="linha"><label>Banco<input name="banco" required placeholder="Ex.: Santander Empresas"></label>
     <label>Agência<input name="agencia"></label><label>Conta<input name="conta"></label></div>
     <div class="linha"><label>Tipo<input name="tipo" placeholder="Corrente PJ"></label>
     <label>Saldo inicial (R$)<input name="saldoInicial" type="number" step="0.01"></label></div>
     <button>Salvar conta</button></form>
-  <form class="cartao" id="f"><h3>Novo lançamento (conta a pagar/receber)</h3>
+  <form class="cartao" id="f"><h3>Novo lançamento</h3>
     <div class="linha"><label>Tipo<select name="tipo"><option value="despesa">Despesa / a pagar</option><option value="receita">Receita / a receber</option></select></label>
     <label>Obra<select name="obraId"><option value="">Empresa (geral)</option>${obraOptions()}</select></label></div>
     <label>Descrição<input name="descricao" required></label>
@@ -703,20 +720,17 @@ async function vFinanceiro() {
     <label>Vencimento<input name="vencimento" type="date"></label></div>
     <div class="linha"><label>Situação<select name="status"><option value="pendente">Pendente</option><option value="pago">Pago/recebido</option></select></label>
     <label>Pago/recebido em<input name="pagoEm" type="date"></label></div>
-    <p class="muted">Competência e data de pagamento alimentam o ciclo de caixa: quanto tempo o dinheiro fica preso.</p>
-    <div class="linha"><label>Categoria<input name="categoria" placeholder="Material, mão de obra, medição…"></label>
+        <div class="linha"><label>Categoria<input name="categoria" placeholder="Material, mão de obra, medição…"></label>
     <label>Centro de custo<input name="centroCusto" placeholder="Obra, escritório, frota…"></label></div>
     <div class="linha"><label>Classificação<select name="natureza"><option value="opex">OPEX — despesa operacional</option><option value="capex">CAPEX — investimento/ativo</option></select></label>
     <label>Comportamento<select name="comportamento"><option value="">Não classificar</option><option value="fixo">Fixo</option><option value="variavel">Variável</option></select></label>
     <label>Recorrente?<select name="recorrente"><option value="nao">Não</option><option value="sim">Sim, todo mês</option></select></label></div>
-    <p class="muted">OPEX/CAPEX e fixo/variável alimentam DRE simplificado, break-even e burn rate.</p>
-    <button>Salvar lançamento</button></form>
-  <div class="cartao"><h3>Conciliação Santander Empresas (extrato OFX)</h3>
-    <p class="muted">Baixe o extrato em formato OFX no internet banking do Santander Empresas e importe aqui.
-    O sistema casa cada movimentação com um lançamento de mesmo valor e data próxima. Nunca informe senha do banco neste sistema.</p>
+        <button>Salvar lançamento</button></form>
+  <div class="cartao"><h3>Conciliação</h3>
+    <p class="muted">Importe o OFX do Santander Empresas.</p>
     <input type="file" id="ofx" accept=".ofx,.qfx,text/plain">
     <button id="importar">Importar e conciliar</button></div>` : ''}
-  <h2>Lançamentos</h2>
+  <details class="ver-mais"><summary><span>Lançamentos</span><span class="chevron" aria-hidden="true">›</span></summary><div class="ver-mais-conteudo">
   <table><tr><th>Descrição</th><th>Obra</th><th>Valor</th><th>Vencimento</th><th>Situação</th></tr>
   ${lanc.itens.map((l) => `<tr><td>${esc(l.descricao)}<br><span class="muted">${esc(l.categoria || '')}${l.observacoes ? `<br>${esc(l.observacoes).replaceAll('\n', '<br>')}` : ''}</span></td>
     <td>${esc(l.obraId ? obraNome(l.obraId) : 'Empresa')}</td>
@@ -729,7 +743,7 @@ async function vFinanceiro() {
     <td>${t.conciliada ? '<span class="selo aprovada">conciliada</span>' : can('financeiro', 'edit')
       ? `<span class="linha"><select id="sel-${t.id}">${pendentes.map((l) => `<option value="${l.id}">${esc(l.descricao)} (${brl(l.valor)})</option>`).join('')}</select>
          <button data-conciliar="${t.id}">Conciliar</button></span>` : '<span class="selo pendente">pendente</span>'}</td></tr>`).join('')}
-  </table>`);
+  </table></div></details>`);
   const f = document.getElementById('f');
   if (f) f.onsubmit = async (e) => { e.preventDefault(); await api('/api/lancamentos', { method: 'POST', body: formData(f) }); vFinanceiro(); };
   const fconta = document.getElementById('fconta');
@@ -760,7 +774,7 @@ async function vEstoque() {
   const { itens } = await api('/api/estoque');
   const baixos = itens.filter((i) => Number(i.quantidade) <= Number(i.estoqueMinimo));
   content(`<h2>Estoque de insumos</h2>
-  ${baixos.length ? `<div class="cartao alerta"><h3>⚠ Estoque baixo (${baixos.length})</h3>
+  ${baixos.length ? `<div class="cartao alerta"><h3>Estoque baixo (${baixos.length})</h3>
     ${baixos.map((i) => `<p>${esc(i.nome)} — ${esc(i.quantidade)} ${esc(i.unidade || '')} (mínimo ${esc(i.estoqueMinimo)})</p>`).join('')}</div>` : ''}
   ${can('estoque', 'edit') ? `<form class="cartao" id="f"><h3>Novo insumo</h3>
     <label>Material<input name="nome" required placeholder="Ex.: cimento CP-II 50kg"></label>
@@ -797,8 +811,7 @@ async function vCotacoes() {
   const grupos = {};
   for (const c of itens) { const k = `${c.obraId}|${String(c.item).toLowerCase()}`; (grupos[k] = grupos[k] || []).push(c); }
   content(`<h2>Cotações de compra</h2>
-  <p class="muted">Compare fornecedores e preços do mesmo item e escolha a melhor cotação.</p>
-  ${can('cotacoes', 'edit') ? `<form class="cartao" id="f"><h3>Nova cotação</h3>
+    ${can('cotacoes', 'edit') ? `<form class="cartao" id="f"><h3>Nova cotação</h3>
     <label>Obra<select name="obraId" required>${obraOptions()}</select></label>
     <label>Item<input name="item" required placeholder="Ex.: cimento CP-II 50kg (100 sacos)"></label>
     <div class="linha"><label>Fornecedor<input name="fornecedorNome" list="fornecedoresLista" required>
@@ -858,8 +871,7 @@ async function vMedicoes() {
   await loadObras();
   const { itens } = await api('/api/medicoes');
   content(`<h2>Medições da obra</h2>
-  <p class="muted">Ao aprovar uma medição, o sistema cria a conta a receber no financeiro.</p>
-  ${can('medicoes', 'edit') ? `<form class="cartao" id="f"><h3>Nova medição</h3>
+    ${can('medicoes', 'edit') ? `<form class="cartao" id="f"><h3>Nova medição</h3>
     <label>Obra<select name="obraId" required>${obraOptions()}</select></label>
     <div class="linha"><label>Título<input name="titulo" required placeholder="Ex.: Medição 03 — estrutura"></label>
     <label>Período<input name="periodo" placeholder="Ex.: dez/2026"></label></div>
@@ -872,8 +884,7 @@ async function vMedicoes() {
     <label>Descontos (R$)<input name="descontosValor" type="number" step="0.01" min="0"></label></div>
     <div class="linha"><label>Garantia (meses)<input name="garantiaMeses" type="number" min="0"></label>
     <label>Garantia até<input name="garantiaAte" type="date"></label></div>
-    <p class="muted">A conta a receber nasce pelo valor líquido: bruto − retenção − impostos − descontos.</p>
-    <label>Observações<textarea name="observacoes" rows="2"></textarea></label>
+        <label>Observações<textarea name="observacoes" rows="2"></textarea></label>
     <button>Salvar medição</button></form>` : ''}
   <div class="grade">${itens.map((m) => `<div class="cartao"><h3>${esc(m.titulo)}</h3>
     <p class="muted">${esc(obraNome(m.obraId))} · ${esc(m.periodo || '')} · ${esc(m.percentual || 0)}% executado</p>
@@ -916,11 +927,11 @@ async function vDocumentos() {
     <label>Arquivo (PDF ou foto, até 5 MB)<input name="arquivo" type="file" accept="application/pdf,image/jpeg,image/png,image/webp"></label>
     <label>Observações<textarea name="observacoes" rows="2"></textarea></label>
     <button>Enviar documento</button></form>` : ''}
-  ${itens.some((d) => d.vencido || d.vencendo) ? `<div class="cartao alerta"><h3>⚠ Documentos legais vencendo/vencidos</h3>
+  ${itens.some((d) => d.vencido || d.vencendo) ? `<div class="cartao alerta"><h3>Documentos legais vencendo/vencidos</h3>
     ${itens.filter((d) => d.vencido || d.vencendo).map((d) => `<p>${esc(d.titulo)} — validade <strong>${esc(d.validade)}</strong>${d.vencido ? ' (vencido)' : ` (em ${d.diasParaVencer} dia(s))`}</p>`).join('')}</div>` : ''}
   <div class="grade">${itens.map((d) => `<div class="cartao ${d.vencido || d.vencendo ? 'alerta' : ''}"><h3>${esc(d.titulo)}</h3>
     <p class="muted">${esc(d.obraId ? obraNome(d.obraId) : 'Empresa')} · ${esc(String(d.tipo || '').replaceAll('_', ' '))}${d.valor ? ` · ${brl(d.valor)}` : ''}${d.numero ? ` · nº ${esc(d.numero)}` : ''}<br>
-    ${d.responsavel ? `Responsável: ${esc(d.responsavel)}<br>` : ''}${d.validade ? `Validade: <strong>${esc(d.validade)}</strong>${d.vencido ? ' ⚠ vencido' : d.vencendo ? ` ⚠ vence em ${d.diasParaVencer} dia(s)` : ''}<br>` : ''}
+    ${d.responsavel ? `Responsável: ${esc(d.responsavel)}<br>` : ''}${d.validade ? `Validade: <strong>${esc(d.validade)}</strong>${d.vencido ? ' vencido' : d.vencendo ? ` vence em ${d.diasParaVencer} dia(s)` : ''}<br>` : ''}
     Status: ${esc(String(d.statusDocumento || 'vigente').replaceAll('_', ' '))}${d.revisao ? ` · revisão ${esc(d.revisao)}` : ''}<br>Enviado por ${esc(d.criadoPor || '')}</p>
     <p>${esc(d.observacoes || '')}</p>
     ${d.arquivo ? `<a class="btn" href="/uploads/${esc(d.arquivo)}" target="_blank" rel="noopener">Abrir arquivo</a>` : '<span class="muted">Sem arquivo anexado.</span>'}
@@ -948,8 +959,7 @@ async function vOrcamento() {
   const porObra = {};
   for (const i of itens) (porObra[i.obraId] = porObra[i.obraId] || []).push(i);
   content(`<h2>Orçamento — previsto × realizado</h2>
-  <p class="muted">O realizado da categoria é rateado entre os itens da mesma categoria, sem duplicar despesa. O orçamento geral da obra e a soma dos itens são mostrados lado a lado para conferir divergência.</p>
-  ${can('orcamento', 'edit') ? `<form class="cartao" id="f"><h3>Item do orçamento</h3>
+    ${can('orcamento', 'edit') ? `<form class="cartao" id="f"><h3>Item do orçamento</h3>
     <label>Obra<select name="obraId" required>${obraOptions()}</select></label>
     <div class="linha"><label>Categoria<input name="categoria" required placeholder="Material, mão de obra…"></label>
     <label>Descrição<input name="descricao"></label></div>
@@ -960,8 +970,7 @@ async function vOrcamento() {
     <label>Preço unitário (R$)<input name="precoUnitario" type="number" step="0.01" min="0"></label>
     <label>BDI (%)<input name="bdiPercentual" type="number" step="0.01" min="0"></label></div>
     <label>Ou valor previsto direto (R$)<input name="valorPrevisto" type="number" step="0.01" min="0"></label>
-    <p class="muted">Com quantidade + preço/composição, o previsto = quantidade × preço × (1 + BDI).</p>
-    <button>Salvar item</button></form>
+        <button>Salvar item</button></form>
   <div class="cartao"><h3>Importar itens por CSV</h3>
     <p class="muted">Cabeçalho: categoria;descricao;unidade;quantidade;precoUnitario;bdi — serve para tabelas que você exportar (ex.: SINAPI/TCPO).</p>
     <label>Obra<select id="csvObra">${obraOptions()}</select></label>
@@ -1084,7 +1093,7 @@ async function vCrm() {
     <div class="grade">${lista.map((i) => `<div class="cartao ${i.proximoFollowUp && i.proximoFollowUp < hoje && !['ganha', 'perdida'].includes(etapa) ? 'alerta' : ''}">
       <h3>${esc(i.nome)}</h3><div class="valor">${brl(i.valor)}</div>
       <p class="muted">${esc(i.contato || '')} ${esc(i.telefone || '')}<br>Origem: ${esc(i.origem || '—')} · Responsável: ${esc(i.responsavel || '—')}<br>
-      Follow-up: <strong>${esc(i.proximoFollowUp || '—')}</strong>${i.proximoFollowUp && i.proximoFollowUp < hoje ? ' ⚠ vencido' : ''}</p>
+      Follow-up: <strong>${esc(i.proximoFollowUp || '—')}</strong>${i.proximoFollowUp && i.proximoFollowUp < hoje ? ' vencido' : ''}</p>
       <p>${esc(i.observacoes || '')}</p>
       ${can('crm', 'edit') ? `<div class="linha"><select data-funil="${i.id}">${FUNIL.map(([v, l]) => `<option value="${v}" ${v === etapa ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <button class="secundario" data-converter="${i.id}">Virar cliente + proposta</button></div>` : ''}
@@ -1104,7 +1113,7 @@ async function vCronograma() {
   const totalDias = Math.max(1, (new Date(d.fim) - new Date(d.inicio)) / 864e5);
   const pos = (data) => Math.min(100, Math.max(0, Math.round(((new Date(data) - new Date(d.inicio)) / 864e5 / totalDias) * 100)));
   content(`<h2>Cronograma das obras (Gantt)</h2>
-  <p class="muted">Período ${esc(d.inicio)} → ${esc(d.fim)} · hoje ${esc(d.hoje)}${d.atrasadas ? ` · <strong>⚠ ${d.atrasadas} etapa(s)/tarefa(s) atrasada(s)</strong>` : ''}</p>
+  <p class="muted">Período ${esc(d.inicio)} → ${esc(d.fim)} · hoje ${esc(d.hoje)}${d.atrasadas ? ` · <strong>${d.atrasadas} etapa(s)/tarefa(s) atrasada(s)</strong>` : ''}</p>
   <div class="cartao gantt">${d.itens.map((i) => {
     const ini = i.dataInicio || i.dataFim; const fim = i.dataFim || i.dataInicio;
     const left = ini ? pos(ini) : 0; const width = ini && fim ? Math.max(2, pos(fim) - left) : 2;
@@ -1132,8 +1141,7 @@ async function vQualidade() {
     <label>Prazo das pendências<input name="prazoPendencias" type="date"></label></div>
     <label>Itens verificados (um por linha: descrição | conforme, nao_conforme ou na)
       <textarea name="itensTexto" rows="5" placeholder="Prumo das paredes | conforme&#10;Uso de EPI pela equipe | nao_conforme&#10;Sinalização do canteiro | conforme"></textarea></label>
-    <p class="muted">Itens “nao_conforme” viram pendências (punch list) automaticamente.</p>
-    <button>Salvar checklist</button></form>
+        <button>Salvar checklist</button></form>
   <form class="cartao" id="fp"><h3>Nova pendência (punch list)</h3>
     <label>Obra<select name="obraId" required>${obraOptions()}</select></label>
     <label>Pendência<input name="titulo" required></label>
@@ -1144,7 +1152,7 @@ async function vQualidade() {
   <h2>Pendências abertas</h2><div class="grade">
   ${pend.itens.filter((p) => p.status !== 'concluida').map((p) => `<div class="cartao ${p.prazo && p.prazo < hoje ? 'alerta' : ''}">
     <h3>${esc(p.titulo)}</h3><p class="muted">${esc(obraNome(p.obraId))} · ${esc(p.responsavel || 'sem responsável')}<br>
-    Prazo ${esc(p.prazo || '—')}${p.prazo && p.prazo < hoje ? ' ⚠ vencida' : ''} · prioridade ${esc(p.prioridade || 'normal')}</p>
+    Prazo ${esc(p.prazo || '—')}${p.prazo && p.prazo < hoje ? ' vencida' : ''} · prioridade ${esc(p.prioridade || 'normal')}</p>
     <p>${esc(p.descricao || '')}</p><span class="selo pendente">${esc(p.status)}</span>
     ${can('qualidade', 'edit') ? `<div style="margin-top:.6rem"><button data-pendencia="${p.id}">Concluir</button></div>` : ''}
   </div>`).join('') || '<div class="vazio">Nenhuma pendência aberta. 🎉</div>'}</div>
@@ -1179,8 +1187,7 @@ async function vContratos() {
   const hoje = new Date().toISOString().slice(0, 10);
   const em30 = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
   content(`<h2>Contratos</h2>
-  <p class="muted">Controle de vigência e status de assinatura. A assinatura digital com validade jurídica é feita na plataforma externa (Clicksign, ZapSign, Docusign) e o status é registrado aqui.</p>
-  ${can('contratos', 'edit') ? `<form class="cartao" id="f"><h3>Novo contrato</h3>
+    ${can('contratos', 'edit') ? `<form class="cartao" id="f"><h3>Novo contrato</h3>
     <label>Título<input name="titulo" required placeholder="Ex.: contrato de empreitada — obra Perdizes"></label>
     <div class="linha"><label>Parte (cliente/fornecedor)<input name="parteNome"></label>
     <label>Tipo<select name="tipo"><option>Cliente</option><option>Fornecedor</option><option>Empreiteiro</option><option>Locação</option><option>Outro</option></select></label></div>
@@ -1195,7 +1202,7 @@ async function vContratos() {
     const vencido = c.dataFim && c.dataFim < hoje;
     return `<div class="cartao ${vencendo || vencido ? 'alerta' : ''}"><h3>${esc(c.titulo)}</h3>
     <p class="muted">${esc(c.parteNome || '')} · ${esc(c.tipo || '')} · ${esc(c.obraId ? obraNome(c.obraId) : 'Empresa')}<br>
-    Vigência ${esc(c.dataInicio || '—')} → <strong>${esc(c.dataFim || '—')}</strong>${vencido ? ' ⚠ vencido' : vencendo ? ' ⚠ vence em até 30 dias' : ''}</p>
+    Vigência ${esc(c.dataInicio || '—')} → <strong>${esc(c.dataFim || '—')}</strong>${vencido ? ' vencido' : vencendo ? ' vence em até 30 dias' : ''}</p>
     <div class="valor">${brl(c.valor)}</div>
     <p class="muted">Valor original ${brl(c.valorOriginal ?? c.valor)}${(c.aditivos || []).length ? ` · ${c.aditivos.length} aditivo(s)` : ''}${c.garantiaAte ? `<br>Garantia até ${esc(c.garantiaAte)}` : c.garantiaMeses ? `<br>Garantia de ${esc(c.garantiaMeses)} mês(es)` : ''}</p>
     ${(c.aditivos || []).map((a) => `<p class="muted">Aditivo ${esc(a.data)}: ${esc(a.descricao)} · ${brl(a.valorImpacto)} · ${esc(a.prazoDias)} dia(s)</p>`).join('')}
@@ -1222,8 +1229,7 @@ async function vContratos() {
 async function vComposicoes() {
   const { itens } = await api('/api/composicoes');
   content(`<h2>Composições de custo unitário</h2>
-  <p class="muted">Insumos, mão de obra e equipamentos com coeficiente × preço. Importe tabelas próprias (ex.: exportações tipo SINAPI/TCPO) por CSV — a base oficial licenciada não vem embutida.</p>
-  ${can('composicoes', 'edit') ? `<form class="cartao" id="f"><h3>Nova composição</h3>
+    ${can('composicoes', 'edit') ? `<form class="cartao" id="f"><h3>Nova composição</h3>
     <div class="linha"><label>Código<input name="codigo" placeholder="Ex.: 0001"></label>
     <label>Unidade<input name="unidade" placeholder="m², m³, un…"></label>
     <label>Fonte<input name="fonte" placeholder="Própria, SINAPI importado…"></label></div>
@@ -1266,12 +1272,12 @@ async function vIndicadores() {
   const semBase = '<span class="muted">sem base suficiente</span>';
   content(`<h2>Indicadores (BI)</h2>
   <div class="grade">
-    <div class="cartao"><h3>Dinheiro em conta hoje</h3><div class="valor">${brl(emp.saldoBancario ? emp.saldoBancario.dinheiroEmContaHoje ?? emp.saldoBancario.saldoBancario : 0)}</div>
-      <p class="muted">Recebido historicamente: ${brl(emp.saldoBancario ? emp.saldoBancario.recebidoHistorico : 0)} (não é saldo disponível)<br>A receber: ${brl(emp.saldoBancario ? emp.saldoBancario.aReceber : 0)}</p></div>
+    <div class="cartao"><h3>Saldo em conta</h3><div class="valor">${brl(emp.saldoBancario ? emp.saldoBancario.dinheiroEmContaHoje ?? emp.saldoBancario.saldoBancario : 0)}</div>
+      <p class="muted">Recebido: ${brl(emp.saldoBancario ? emp.saldoBancario.recebidoHistorico : 0)}<br>A receber: ${brl(emp.saldoBancario ? emp.saldoBancario.aReceber : 0)}</p></div>
     <div class="cartao"><h3>Break-even mensal</h3><div class="valor">${emp.breakEven && emp.breakEven.mensal !== null ? brl(emp.breakEven.mensal) : '—'}</div>
-      <p class="muted">${emp.breakEven && emp.breakEven.mensal !== null ? `Faturar/receber isso por mês cobre fixos de ${brl(emp.breakEven.custoFixoMensal)} com variáveis de ${emp.breakEven.razaoVariavelPercentual}%.` : 'Sem base suficiente: classifique lançamentos como fixo/variável e recorrente.'}</p></div>
+      <p class="muted">${emp.breakEven && emp.breakEven.mensal !== null ? `Faturar/receber isso por mês cobre fixos de ${brl(emp.breakEven.custoFixoMensal)} com variáveis de ${emp.breakEven.razaoVariavelPercentual}%.` : 'Sem base suficiente.'}</p></div>
     <div class="cartao"><h3>Burn rate / runway</h3><div class="valor">${emp.burnRateMensal === null || emp.burnRateMensal === undefined ? '—' : brl(emp.burnRateMensal) + '/mês'}</div>
-      <p class="muted">${emp.burnRateMensal === null || emp.burnRateMensal === undefined ? 'Sem base suficiente de pagos nos últimos 90 dias.' : emp.runwaySemQueima ? 'Sem queima líquida nos últimos 90 dias.' : `Runway: <strong>${emp.runwayMeses} mês(es)</strong> com o dinheiro em conta hoje.`}</p></div>
+      <p class="muted">${emp.burnRateMensal === null || emp.burnRateMensal === undefined ? 'Sem base suficiente.' : emp.runwaySemQueima ? 'Sem queima líquida nos últimos 90 dias.' : `Runway: <strong>${emp.runwayMeses} mês(es)</strong> com o saldo.`}</p></div>
     <div class="cartao"><h3>Ticket médio</h3><div class="valor">${emp.ticketMedioPropostasAprovadas === null || emp.ticketMedioPropostasAprovadas === undefined ? '—' : brl(emp.ticketMedioPropostasAprovadas)}</div>
       <p class="muted">Propostas aprovadas${emp.ticketMedioObras ? ` · obras: ${brl(emp.ticketMedioObras)}` : ''}</p></div>
     <div class="cartao"><h3>Pós-venda / NPS</h3><div class="valor">${emp.posvenda && emp.posvenda.npsMedio !== null ? emp.posvenda.npsMedio : '—'}</div>
@@ -1315,7 +1321,7 @@ async function vIndicadores() {
     <td>${o.margemLiquidaPercentual === null ? 'sem base' : o.margemLiquidaPercentual + '%'}</td>
     <td>${o.custoM2 === null ? 'informe a área da obra' : brl(o.custoM2)}</td></tr>`).join('')}</table>
   <h2>Receita histórica e margem acumuladas por cliente</h2>
-  <table><tr><th>Cliente</th><th>Recebido histórico</th><th>Despesas das obras</th><th>Margem acumulada histórica</th><th>Margem %</th><th>Propostas aprovadas</th></tr>
+  <table><tr><th>Cliente</th><th>Recebido</th><th>Despesas das obras</th><th>Margem acumulada histórica</th><th>Margem %</th><th>Propostas aprovadas</th></tr>
   ${(emp.porCliente || []).map((c) => `<tr><td>${esc(c.clienteNome)}</td><td>${brl(c.receitaRecebida)}</td>
     <td>${brl(c.despesasObras)}</td><td><strong>${brl(c.margemAcumulada)}</strong></td>
     <td>${c.margemPercentual === null ? 'sem base' : c.margemPercentual + '%'}</td>
@@ -1371,7 +1377,7 @@ async function vPosvenda() {
   <div class="grade">${itens.map((i) => `<div class="cartao ${i.status !== 'concluida' && i.prazo && i.prazo < hoje ? 'alerta' : ''}">
     <h3>${esc(i.titulo)}</h3>
     <p class="muted">${esc(i.obraId ? obraNome(i.obraId) : 'Empresa')} · ${esc(i.clienteNome || '')} · ${esc(i.tipo || '')}<br>
-    Responsável: ${esc(i.responsavel || '—')} · prazo ${esc(i.prazo || '—')}${i.slaHoras ? ` · SLA ${esc(i.slaHoras)}h` : ''}${i.status !== 'concluida' && i.prazo && i.prazo < hoje ? ' ⚠ vencido' : ''}</p>
+    Responsável: ${esc(i.responsavel || '—')} · prazo ${esc(i.prazo || '—')}${i.slaHoras ? ` · SLA ${esc(i.slaHoras)}h` : ''}${i.status !== 'concluida' && i.prazo && i.prazo < hoje ? ' vencido' : ''}</p>
     <p>${esc(i.descricao || '')}</p>
     <span class="selo ${i.status === 'concluida' ? 'aprovada' : 'pendente'}">${esc(i.status)}</span>
     ${i.nps !== '' && i.nps !== null && i.nps !== undefined ? ` <span class="selo aprovada">NPS ${esc(i.nps)}</span>` : ''}
@@ -1419,7 +1425,7 @@ async function vRh() {
     <label>Tipo<input name="tipo" required placeholder="ASO, NR-35, contrato…"></label>
     <label>Validade<input name="validade" type="date"></label></div>
     <button>Salvar documento</button></form>` : ''}
-  ${rhDocs.itens.filter((d) => d.validade && d.validade <= em30Rh).length ? `<div class="cartao alerta"><h3>⚠ Documentos vencendo/vencidos</h3>
+  ${rhDocs.itens.filter((d) => d.validade && d.validade <= em30Rh).length ? `<div class="cartao alerta"><h3>Documentos vencendo/vencidos</h3>
     ${rhDocs.itens.filter((d) => d.validade && d.validade <= em30Rh).map((d) => `<p>${esc(d.nome)} — ${esc(d.tipo)} vence em <strong>${esc(d.validade)}</strong></p>`).join('')}</div>` : ''}
   ${presencas.itens.length ? `<h2>Presenças recentes</h2><div class="grade">
     ${presencas.itens.slice(-12).reverse().map((x) => `<div class="cartao"><h3>${esc(x.nome)}</h3>
