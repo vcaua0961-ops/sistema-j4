@@ -5,6 +5,7 @@ let meta = { modules: [], roles: [], rolePerms: {} };
 let view = 'dashboard';
 let obrasCache = [];
 
+const MODULE_ICONS = { dashboard: '▦', propostas: '✎', obras: '⌂', diario: '☰', compras: '🛒', financeiro: 'R$', clientes: '☺', fornecedores: '▣', rh: '⚑', usuarios: '⚿', auditoria: '◷' };
 const MODULE_LABELS = { dashboard: 'Painel', propostas: 'Propostas', obras: 'Obras', diario: 'Diário da obra', compras: 'Compras', financeiro: 'Financeiro', clientes: 'Clientes', fornecedores: 'Fornecedores', rh: 'RH / Equipe', usuarios: 'Funcionários e acessos', auditoria: 'Auditoria' };
 const ROLE_LABELS = { dono: 'Dono', engenheiro: 'Engenheiro', encarregado: 'Empreiteiro / Encarregado geral', financeiro: 'Financeiro', compras: 'Compras', rh: 'RH', campo: 'Equipe de campo' };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -44,13 +45,13 @@ const obraOptions = (selected) => obrasCache.map((o) => `<option value="${o.id}"
 
 /* ---------- Telas de acesso ---------- */
 function renderSetup() {
-  app.innerHTML = `<div class="auth"><div class="marca">J4</div><h1>Projetos &amp; Construções</h1><p class="marca-sub">Sistema da J4</p>
-    <p>Configuração inicial: crie a conta do <strong>dono</strong> da J4 Projetos &amp; Construções. Depois você cadastra os funcionários e define o acesso de cada um.</p>
+  app.innerHTML = `<div class="auth-wrap"><div class="auth"><div class="marca">J4</div><h1>Projetos &amp; Construções</h1><p class="marca-sub">Sistema da J4</p>
+    <p class="auth-intro">Primeiro acesso: crie sua conta de dono. Depois, cadastre a equipe e defina o acesso de cada um.</p>
     <div id="msg"></div>
     <form id="f"><label>Seu nome<input name="nome" required autocomplete="name"></label>
     <label>E-mail<input name="email" type="email" required autocomplete="email"></label>
     <label>Senha (mínimo 8 caracteres)<input name="senha" type="password" required minlength="8" autocomplete="new-password"></label>
-    <button style="width:100%">Criar conta do dono e entrar</button></form></div>`;
+    <button type="submit">Criar minha conta e entrar</button></form></div></div>`;
   document.getElementById('f').onsubmit = async (e) => {
     e.preventDefault();
     try { me = (await api('/api/setup', { method: 'POST', body: formData(e.target) })).user; renderApp(); }
@@ -58,13 +59,13 @@ function renderSetup() {
   };
 }
 function renderLogin() {
-  app.innerHTML = `<div class="auth"><div class="marca">J4</div><h1>Projetos &amp; Construções</h1><p class="marca-sub">Sistema da J4</p>
-    <p class="muted">J4 Projetos &amp; Construções — entre com o login que o dono criou para você.</p>
+  app.innerHTML = `<div class="auth-wrap"><div class="auth"><div class="marca">J4</div><h1>Projetos &amp; Construções</h1><p class="marca-sub">Sistema da J4</p>
+    <p class="auth-intro">Acesse com seu e-mail e senha.</p>
     <div id="msg"></div>
     <form id="f"><label>E-mail<input name="email" type="email" required autocomplete="email"></label>
     <label>Senha<input name="senha" type="password" required autocomplete="current-password"></label>
-    <button style="width:100%">Entrar</button></form>
-    <p class="muted">Dica: no celular, use “Adicionar à tela inicial” para virar um app.</p></div>`;
+    <button type="submit">Entrar</button></form>
+    <p class="dica">No celular, adicione à tela inicial para usar como app.</p></div></div>`;
   document.getElementById('f').onsubmit = async (e) => {
     e.preventDefault();
     try { me = (await api('/api/login', { method: 'POST', body: formData(e.target) })).user; renderApp(); }
@@ -75,11 +76,11 @@ function renderLogin() {
 /* ---------- Estrutura principal ---------- */
 function renderApp() {
   const menu = meta.modules.filter((m) => can(m)).map((m) =>
-    `<button data-view="${m}" class="${view === m ? 'ativo' : ''}">${MODULE_LABELS[m]}</button>`).join('');
+    `<button data-view="${m}" class="${view === m ? 'ativo' : ''}"><span class="icone">${MODULE_ICONS[m] || '•'}</span>${MODULE_LABELS[m]}</button>`).join('');
   app.innerHTML = `<div class="layout">
     <nav class="menu"><div class="logo">J4</div><div class="logo-sub">Projetos &amp; Construções</div>
-      <div class="quem">${esc(me.nome)}<br>${esc(ROLE_LABELS[me.cargo] || me.cargo)}</div>
-      ${menu}<button id="sair">Sair</button></nav>
+      <div class="quem"><strong>${esc(me.nome)}</strong><br>${esc(ROLE_LABELS[me.cargo] || me.cargo)}</div>
+      ${menu}<button id="sair"><span class="icone">⎋</span>Sair</button></nav>
     <main><div id="msg"></div><div id="conteudo"><p class="carregando">Carregando…</p></div></main></div>`;
   document.querySelectorAll('nav.menu button[data-view]').forEach((b) => {
     b.onclick = () => { view = b.dataset.view; renderApp(); };
@@ -94,7 +95,7 @@ async function vDashboard() {
   await loadObras();
   const d = await api('/api/dashboard');
   const fc = d.fluxoCaixa;
-  content(`<h2>Painel da J4</h2>
+  content(`<div class="hero"><h2>Painel da J4</h2><p>Obras, propostas, compras e caixa em um só lugar.</p></div>
   <div class="grade">
     ${fc ? `<div class="cartao"><h3>Fluxo de caixa realizado</h3><div class="valor">${brl(fc.saldoRealizado)}</div>
       <p class="muted">Entradas pagas ${brl(fc.receitasPagas)} · Saídas pagas ${brl(fc.despesasPagas)}<br>
@@ -102,7 +103,7 @@ async function vDashboard() {
     ${d.propostas ? `<div class="cartao"><h3>Propostas</h3><div class="valor">${brl(d.propostas.valorAprovado)}</div>
       <p class="muted">${d.propostas.aprovadas} aprovadas · ${d.propostas.pendentes} pendentes · ${d.propostas.recusadas} recusadas</p></div>` : ''}
     <div class="cartao"><h3>Compras aguardando</h3><div class="valor">${d.comprasPendentes}</div>
-      <p class="muted">Solicitações da obra esperando aprovação.</p></div>
+      <p class="muted">Pedidos da obra aguardando aprovação.</p></div>
   </div>
   <h2>Obras</h2><div class="grade">
     ${d.obras.map((o) => `<div class="cartao"><h3>${esc(o.nome)}</h3>
@@ -111,12 +112,12 @@ async function vDashboard() {
       <p><strong>${o.progresso}%</strong> do escopo</p>
       ${(o.etapas || []).map((e) => `<p class="muted">${esc(e.nome)} — ${e.percentual}%</p>`).join('')}
       ${o.ultimoDiario ? `<p class="muted">Último diário (${esc(o.ultimoDiario.data)}, ${esc(o.ultimoDiario.autorNome)}): ${esc(o.ultimoDiario.concluidoHoje)}</p>` : '<p class="muted">Sem diário ainda.</p>'}
-    </div>`).join('') || '<p class="muted">Nenhuma obra cadastrada para você ainda.</p>'}
+    </div>`).join('') || '<div class="vazio"><span class="vazio-icone">⌂</span>Nenhuma obra por aqui ainda.</div>'}
   </div>
   <h2>Diário recente</h2><div class="grade">
     ${d.diarioRecente.map((x) => `<div class="cartao">${x.foto ? `<img class="foto" src="/uploads/${esc(x.foto)}" alt="Foto da obra">` : ''}
       <h3>${esc(obraNome(x.obraId))}</h3><p class="muted">${esc(x.data)} · ${esc(x.autorNome)}${x.etapaNome ? ' · ' + esc(x.etapaNome) : ''}</p>
-      <p>${esc(x.concluidoHoje)}</p></div>`).join('') || '<p class="muted">Nenhum lançamento do encarregado ainda.</p>'}
+      <p>${esc(x.concluidoHoje)}</p></div>`).join('') || '<div class="vazio"><span class="vazio-icone">☰</span>Nenhum diário enviado ainda.</div>'}
   </div>`);
 }
 
@@ -136,7 +137,7 @@ async function vPropostas() {
       <button data-status="aprovada" data-id="${p.id}">Aprovar</button>
       <button class="secundario" data-status="pendente" data-id="${p.id}">Pendente</button>
       <button class="perigo" data-status="recusada" data-id="${p.id}">Recusar</button></div>` : ''}
-  </div>`).join('') || '<p class="muted">Nenhuma proposta ainda.</p>'}</div>`);
+  </div>`).join('') || '<div class="vazio"><span class="vazio-icone">✎</span>Nenhuma proposta ainda.</div>'}</div>`);
   const f = document.getElementById('f');
   if (f) f.onsubmit = async (e) => { e.preventDefault(); await api('/api/propostas', { method: 'POST', body: { ...formData(f), status: 'pendente' } }); vPropostas(); };
   document.querySelectorAll('button[data-status]').forEach((b) => {
@@ -162,7 +163,7 @@ async function vObras() {
     ${(o.etapas || []).map((e) => `<div class="linha"><span>${esc(e.nome)} — <strong>${e.percentual}%</strong></span>
       ${can('obras', 'edit') ? `<input type="range" min="0" max="100" value="${e.percentual}" data-etapa="${e.id}" data-obra="${o.id}">` : ''}</div>`).join('')}
     ${can('obras', 'edit') ? `<form class="linha nova-etapa" data-obra="${o.id}"><input name="nome" placeholder="Nova etapa do escopo" required><button>Adicionar</button></form>` : ''}
-  </div>`; }).join('') || '<p class="muted">Nenhuma obra ainda.</p>'}</div>`);
+  </div>`; }).join('') || '<div class="vazio"><span class="vazio-icone">⌂</span>Nenhuma obra ainda.</div>'}</div>`);
   const f = document.getElementById('f');
   if (f) f.onsubmit = async (e) => {
     e.preventDefault(); const d = formData(f);
@@ -190,14 +191,14 @@ async function vDiario() {
     <label>Equipe presente<textarea name="equipePresente" rows="2" placeholder="Quem trabalhou hoje / quem faltou"></textarea></label>
     <label>Ocorrências / atrasos<textarea name="ocorrencias" rows="2"></textarea></label>
     <label>Foto da obra<input name="foto" type="file" accept="image/jpeg,image/png,image/webp" capture="environment"></label>
-    <button>Enviar para o painel da obra</button></form>` : ''}
+    <button>Enviar diário</button></form>` : ''}
   <div class="grade">${itens.map((x) => `<div class="cartao">${x.foto ? `<img class="foto" src="/uploads/${esc(x.foto)}" alt="Foto da obra">` : ''}
     <h3>${esc(obraNome(x.obraId))}</h3>
     <p class="muted">${esc(x.data)} · ${esc(x.autorNome)}${x.etapaNome ? ' · ' + esc(x.etapaNome) : ''}${x.percentualEtapa !== null && x.percentualEtapa !== undefined ? ' · ' + x.percentualEtapa + '%' : ''}</p>
     <p><strong>Concluído:</strong> ${esc(x.concluidoHoje)}</p>
     ${x.equipePresente ? `<p class="muted"><strong>Equipe:</strong> ${esc(x.equipePresente)}</p>` : ''}
     ${x.ocorrencias ? `<p class="muted"><strong>Ocorrências:</strong> ${esc(x.ocorrencias)}</p>` : ''}
-  </div>`).join('') || '<p class="muted">Nenhum diário enviado ainda.</p>'}</div>`);
+  </div>`).join('') || '<div class="vazio"><span class="vazio-icone">☰</span>Nenhum diário enviado ainda.</div>'}</div>`);
   const obraSel = document.getElementById('obraSel');
   const etapaSel = document.getElementById('etapaSel');
   const fillEtapas = () => {
@@ -217,7 +218,7 @@ async function vDiario() {
         const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = reject; r.readAsDataURL(file);
       });
     }
-    try { await api('/api/diario', { method: 'POST', body: d }); showOk('Diário enviado. O painel da obra já atualizou.'); vDiario(); }
+    try { await api('/api/diario', { method: 'POST', body: d }); showOk('Diário enviado.'); vDiario(); }
     catch (err) { showError(err); }
   };
 }
@@ -244,7 +245,7 @@ async function vCompras() {
       <button class="perigo" data-id="${c.id}" data-status="recusada">Recusar</button></div>` : ''}
     ${podeAprovar && c.status === 'aprovada' ? `<div class="linha" style="margin-top:.6rem">
       <button data-id="${c.id}" data-status="comprada">Marcar como comprada</button></div>` : ''}
-  </div>`).join('') || '<p class="muted">Nenhuma solicitação ainda.</p>'}</div>`);
+  </div>`).join('') || '<div class="vazio"><span class="vazio-icone">🛒</span>Nenhuma solicitação ainda.</div>'}</div>`);
   const f = document.getElementById('f');
   if (f) f.onsubmit = async (e) => { e.preventDefault(); await api('/api/compras', { method: 'POST', body: formData(f) }); vCompras(); };
   document.querySelectorAll('button[data-status]').forEach((b) => {
@@ -332,7 +333,7 @@ async function vCadastro(tipo) {
     <button>Salvar</button></form>` : ''}
   <div class="grade">${itens.map((i) => `<div class="cartao"><h3>${esc(i.nome)}</h3>
     <p class="muted">${esc(i.telefone || '')}<br>${esc(i.email || '')}<br>${esc(i.categoria || i.endereco || '')}</p></div>`).join('')
-    || '<p class="muted">Nenhum cadastro ainda.</p>'}</div>`);
+    || '<div class="vazio"><span class="vazio-icone">▣</span>Nenhum cadastro ainda.</div>'}</div>`);
   const f = document.getElementById('f');
   if (f) f.onsubmit = async (e) => { e.preventDefault(); await api(`/api/${tipo}`, { method: 'POST', body: formData(f) }); vCadastro(tipo); };
 }
@@ -354,7 +355,7 @@ async function vRh() {
     <p class="muted">${esc(i.cargo || '')} · ${esc(i.obraId ? obraNome(i.obraId) : 'sem obra')}<br>${esc(i.telefone || '')}</p>
     ${i.avaliacao ? `<p><strong>Avaliação:</strong> ${esc(i.avaliacao)}</p>` : ''}
     ${can('rh', 'edit') ? `<form class="avaliar" data-id="${i.id}"><label>Atualizar avaliação<textarea name="avaliacao" rows="2">${esc(i.avaliacao || '')}</textarea></label><button class="secundario">Salvar avaliação</button></form>` : ''}
-  </div>`).join('') || '<p class="muted">Nenhuma ficha ainda.</p>'}</div>`);
+  </div>`).join('') || '<div class="vazio"><span class="vazio-icone">⚑</span>Nenhuma ficha ainda.</div>'}</div>`);
   const f = document.getElementById('f');
   if (f) f.onsubmit = async (e) => { e.preventDefault(); await api('/api/rh', { method: 'POST', body: formData(f) }); vRh(); };
   document.querySelectorAll('form.avaliar').forEach((form) => {
@@ -388,7 +389,7 @@ async function vUsuarios() {
   await loadObras();
   const { itens } = await api('/api/usuarios');
   content(`<h2>Funcionários e acessos</h2>
-  <p class="muted">Cada funcionário entra com o próprio e-mail e senha. Você define cargo, módulos e obras de cada um. Encarregado e campo só enxergam as obras marcadas.</p>
+  <p class="muted">Cada um entra com seu e-mail e senha. Defina cargo, módulos e obras de cada funcionário.</p>
   <form class="cartao" id="f"><h3>Criar login de funcionário</h3>
     <label>Nome<input name="nome" required></label>
     <div class="linha"><label>E-mail (login)<input name="email" type="email" required></label>
@@ -413,7 +414,7 @@ async function vUsuarios() {
     e.preventDefault(); const form = e.target; const d = formData(form);
     try {
       await api('/api/usuarios', { method: 'POST', body: { nome: d.nome, email: d.email, senha: d.senha, cargo: d.cargo, permissoes: readPerms(form, 'novo'), obraIds: readObras(form, 'novo') } });
-      showOk('Funcionário criado. Passe o link do sistema, o e-mail e a senha inicial para ele.'); vUsuarios();
+      showOk('Funcionário criado. Envie o link do sistema com o e-mail e a senha inicial.'); vUsuarios();
     } catch (err) { showError(err); }
   };
   document.querySelectorAll('form.editar-usuario').forEach((form) => {
@@ -442,6 +443,6 @@ async function vAuditoria() {
     if (s.user) { me = s.user; return renderApp(); }
     renderLogin();
   } catch (e) {
-    app.innerHTML = `<div class="auth"><div class="marca">J4</div><h1>Projetos &amp; Construções</h1><p class="marca-sub">Sistema da J4</p><div class="erro">${esc(e.message)}</div></div>`;
+    app.innerHTML = `<div class="auth-wrap"><div class="auth"><div class="marca">J4</div><h1>Projetos &amp; Construções</h1><p class="marca-sub">Sistema da J4</p><div class="erro">${esc(e.message)}</div></div></div>`;
   }
 })();
