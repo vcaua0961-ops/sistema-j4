@@ -45,12 +45,12 @@ r = await dono('/api/obras');
 const obrasSeed = r.data.itens.filter((o) => o.nome === 'Perdizes - Manutenção Predial');
 check('seed: obra Perdizes cadastrada uma vez', obrasSeed.length === 1, JSON.stringify(r.data.itens.map((o) => o.nome)));
 const obraSeed = obrasSeed[0];
-check('seed: obra com cliente, endereço, orçamento, progresso, responsável e observações exatos',
-  obraSeed.clienteId === irinas[0].id && obraSeed.clienteNome === 'Irina'
+check('seed: obra com cliente formal, endereço, orçamento, progresso e responsável',
+  obraSeed.clienteNome === 'Edifício Spotlight Perdizes' && obraSeed.observacoes.includes('Contato: Irina')
   && obraSeed.endereco === 'Rua Apinajés, 931 - Perdizes, São Paulo - SP, 05017-000'
   && obraSeed.dataInicio === '2026-10-01' && obraSeed.orcamento === 20000 && obraSeed.progresso === 60
   && obraSeed.responsavel === 'Breno' && obraSeed.status === 'em andamento'
-  && obraSeed.observacoes === 'Falta depósito, instalação de drenagem subsolo, pintura, grelha e pastilhas ducha.',
+  && obraSeed.observacoes.includes('Falta depósito, instalação de drenagem subsolo, pintura, grelha e pastilhas ducha.'),
   JSON.stringify(obraSeed));
 const etapasSeed = (obraSeed.etapas || []).filter((e) => e.nome === 'Depósito');
 check('seed: etapa Depósito com datas, progresso e status exatos',
@@ -72,11 +72,11 @@ r = await dono('/api/propostas');
 const propostasSeed = r.data.itens.filter((p) => p.seedId && (p.seedId.startsWith('proposta-icloud-') || p.seedId === 'proposta-perdizes-manutencao-predial'));
 const aprovadasSeed = propostasSeed.filter((p) => p.status === 'aprovada');
 const naoAprovadasSeed = propostasSeed.filter((p) => p.status === 'recusada');
-check('seed iCloud: 22 propostas cadastradas uma vez', propostasSeed.length === 22 && new Set(propostasSeed.map((p) => p.seedId)).size === 22,
+check('seed iCloud: 22 propostas comerciais uma vez (Piso fora, Nicolas técnica separada)', propostasSeed.length === 22 && new Set(propostasSeed.map((p) => p.seedId)).size === 22,
   JSON.stringify(propostasSeed.map((p) => [p.titulo, p.status, p.valor])));
 check('seed iCloud: somente Perdizes aprovada, com valor da obra migrada',
   aprovadasSeed.length === 1 && aprovadasSeed[0].titulo === 'Perdizes - Manutenção Predial'
-  && aprovadasSeed[0].clienteNome === 'Irina' && aprovadasSeed[0].valor === 20000,
+  && aprovadasSeed[0].clienteNome === 'Edifício Spotlight Perdizes' && aprovadasSeed[0].valor === 20000,
   JSON.stringify(aprovadasSeed));
 check('seed iCloud: todas as outras 21 propostas não aprovadas/recusadas',
   naoAprovadasSeed.length === 21 && propostasSeed.every((p) => p.titulo === 'Perdizes - Manutenção Predial' || p.status === 'recusada'),
@@ -87,10 +87,56 @@ check('seed iCloud: valores conhecidos preservados',
   vivazSeed && vivazSeed.valor === 7909.80 && celebrationSeed && celebrationSeed.valor === 10215212.80
   && celebrationSeed.descricao.includes('R$ 23.781.969,41'),
   JSON.stringify([vivazSeed, celebrationSeed]));
-check('seed iCloud: valor não extraído fica zerado e sinalizado, sem virar aprovada',
-  propostasSeed.filter((p) => p.status === 'recusada' && p.valor === 0)
-    .every((p) => p.descricao.includes('Valor não extraído do PDF no iCloud; conferir no arquivo.'))
-  && propostasSeed.filter((p) => p.status === 'recusada' && p.valor === 0).length === 19);
+const valorSeed = (titulo) => (propostasSeed.find((p) => p.titulo === titulo) || {}).valor;
+check('seed iCloud: valores reais extraídos dos PDFs, sem proposta comercial zerada',
+  propostasSeed.every((p) => p.valor > 0)
+  && valorSeed('Fundação de Apoio à Universidade de São Paulo - FUSP') === 87500
+  && valorSeed('Rua Helena') === 102112.50
+  && valorSeed('Sergio Halmarin') === 1500
+  && valorSeed('Anderson Oficina') === 469000
+  && valorSeed('CasaCBH Manutenção') === 38577.33
+  && valorSeed('Nicolas - Instalação de Eletroduto') === 10750
+  && valorSeed('Nicolas - Proposta Técnica') === 17208
+  && valorSeed('Shopee HUB-LES-15-SERRA-ES') === 511974.98
+  && valorSeed('Cyda / Condomínio Charrua') === 5965.32
+  && !propostasSeed.some((p) => p.titulo.includes('Piratininga')),
+  JSON.stringify(propostasSeed.map((p) => [p.titulo, p.valor])));
+r = await dono('/api/cotacoes');
+check('Piso Piratininga reclassificado como cotação de fornecedor, fora das propostas',
+  r.data.itens.some((c) => c.seedId === 'cotacao-piso-piratininga' && c.valor === 49000
+    && c.condicoes.includes('50.900')));
+r = await dono('/api/documentos');
+const notasSeed = r.data.itens.filter((d) => d.tipo === 'nota_fiscal' && d.faturamentoFormal);
+check('notas fiscais cadastradas: 4 de Perdizes + 1 COOPERPAC',
+  notasSeed.length === 5
+  && notasSeed.filter((d) => d.clienteNome === 'Edifício Spotlight Perdizes').length === 4
+  && notasSeed.some((d) => d.clienteNome === 'COOPERPAC' && d.valor === 14556),
+  JSON.stringify(notasSeed.map((d) => [d.titulo, d.valor])));
+check('documentação da empresa e registros reutilizáveis cadastrados',
+  ['documento-empresa-quadro-societario', 'documento-empresa-inscricao-municipal',
+   'documento-planilha-galpao-bdi25', 'documento-acervo-hid-dwg',
+   'documento-base-bdi-custos-glossarios'].every((id) => r.data.itens.some((d) => d.seedId === id)));
+r = await dono('/api/contratos');
+check('contratos COOPERPAC/CBH e inventariados cadastrados',
+  r.data.itens.some((c) => c.seedId === 'contrato-cooperpac' && c.valor === 11680.50
+    && c.observacoes.includes('divergência'))
+  && r.data.itens.some((c) => c.seedId === 'contrato-cbh-hidraulico' && c.valor === 35300)
+  && r.data.itens.some((c) => c.seedId === 'contrato-registrado-2026-11-14'));
+r = await dono('/api/obras');
+check('COOPERPAC criada como faturada, recebimento a confirmar, sem proposta aprovada',
+  r.data.itens.some((o) => o.seedId === 'obra-cooperpac' && o.status.includes('recebimento a confirmar')));
+r = await dono('/api/financeiro/resumo');
+check('faturamento formal R$ 29.157,50 separado de indiretas e aportes',
+  r.data.faturamento.totalFormal === 29157.50
+  && r.data.faturamento.perdizes.recebido === 14601.50
+  && r.data.faturamento.perdizes.saldoAConfirmar === 5398.50
+  && r.data.faturamento.cooperpac.faturado === 14556
+  && r.data.faturamento.entradasIndiretas === 84626.89
+  && r.data.faturamento.aportes === 9294.32,
+  JSON.stringify(r.data.faturamento));
+r = await dono('/api/indicadores');
+check('indicadores mostram faturamento formal e Perdizes conciliado',
+  r.data.faturamento.totalFormal === 29157.50 && r.data.faturamento.perdizes.recebido === 14601.50);
 
 // 2) Obra + etapa pelo dono; segunda obra sem atribuição
 r = await dono('/api/obras', { method: 'POST', body: { nome: 'Obra Teste A', clienteNome: 'Cliente Teste', orcamento: 100000, etapas: [{ nome: 'Fundação', percentual: 0 }, { nome: 'Estrutura', percentual: 0 }] } });
@@ -189,10 +235,10 @@ r = await dono('/api/estoque', { method: 'POST', body: { nome: 'Material ciclo',
 check('estoque do ciclo criado sem custo', r.status === 201);
 const estoqueCicloId = r.data.item.id;
 r = await dono('/api/dashboard');
-check('ciclo sem custo de estoque não inventa prazo de estoque',
-  r.data.cicloCaixa && r.data.cicloCaixa.pmr.dias === 40 && r.data.cicloCaixa.pmr.fonte === 'historico'
+check('ciclo sem custo de estoque não inventa prazo de estoque (PMR inclui notas de Perdizes)',
+  r.data.cicloCaixa && r.data.cicloCaixa.pmr.dias === 29.3 && r.data.cicloCaixa.pmr.fonte === 'historico'
   && r.data.cicloCaixa.pmp.dias === 15 && r.data.cicloCaixa.estoque.semValorCadastrado === true
-  && r.data.cicloCaixa.estoque.prazoDias === null && r.data.cicloCaixa.cicloDias === 25,
+  && r.data.cicloCaixa.estoque.prazoDias === null && r.data.cicloCaixa.cicloDias === 14.3,
   JSON.stringify(r.data.cicloCaixa));
 r = await encarregado('/api/dashboard');
 check('encarregado não vê ciclo de caixa no painel', r.status === 200 && r.data.cicloCaixa === null && r.data.fluxoCaixa === null);
@@ -200,15 +246,15 @@ r = await dono(`/api/estoque/${estoqueCicloId}`, { method: 'PATCH', body: { cust
 check('custo unitário do estoque salvo', r.status === 200 && r.data.item.custoUnitario === 100);
 r = await dono('/api/financeiro/resumo');
 const ciclo = r.data.cicloCaixa;
-check('ciclo com estoque: 2,9 + 40 - 15 = 27,9 dias',
+check('ciclo com estoque: 2,9 + 29,3 - 15 = 17,2 dias',
   ciclo && ciclo.incluiEstoque === true && ciclo.estoque.valor === 1000 && ciclo.estoque.prazoDias === 2.9
-  && ciclo.cicloDias === 27.9, JSON.stringify(ciclo));
-check('capital preso = 20000 + 1000 - 43800 = -22800',
-  ciclo.capitalPreso === -22800 && ciclo.componentes.aReceber === 20000
+  && ciclo.cicloDias === 17.2, JSON.stringify(ciclo));
+check('capital preso inclui COOPERPAC a receber: 34556 + 1000 - 43800 = -8244',
+  ciclo.capitalPreso === -8244 && ciclo.componentes.aReceber === 34556
   && ciclo.componentes.aPagar === 43800, JSON.stringify(ciclo.componentes));
-check('buraco projetado 30/60/90 inclui vencidos',
-  ciclo.buracos[0].buraco === 16800 && ciclo.buracos[0].faltaCaixa === true
-  && ciclo.buracos[1].buraco === 23800 && ciclo.buracos[2].buraco === 23800,
+check('buraco projetado 30/60/90 inclui vencidos e COOPERPAC sem vencimento',
+  ciclo.buracos[0].buraco === 2244 && ciclo.buracos[0].faltaCaixa === true
+  && ciclo.buracos[1].buraco === 9244 && ciclo.buracos[2].buraco === 9244,
   JSON.stringify(ciclo.buracos));
 const cicloObraA = ciclo.porObra.find((o) => o.obraId === obraA.id);
 const cicloEmpresa = ciclo.porObra.find((o) => o.obraNome === 'Empresa');
@@ -500,6 +546,18 @@ check('sessão do desativado cai na hora', r.status === 401);
 // 11) Reiniciar o servidor com o mesmo banco não duplica a carga inicial
 const dataDir = process.env.DATA_DIR || '/tmp/j4-test';
 if (fs.existsSync(path.join(dataDir, 'db.json'))) {
+  // Simula banco anterior: seed V1 aplicado com valores zerados e V2 ainda não rodado.
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  const dbAntigo = JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8'));
+  dbAntigo.seedRegistrosReaisV2 = false;
+  for (const p of dbAntigo.propostas) {
+    if (['proposta-icloud-fusp', 'proposta-icloud-rua-helena'].includes(p.seedId)) {
+      p.valor = 0;
+      p.descricao = `${p.descricao || ''} Valor não extraído do PDF no iCloud; conferir no arquivo.`;
+      p.observacoes = p.descricao;
+    }
+  }
+  fs.writeFileSync(path.join(dataDir, 'db.json'), JSON.stringify(dbAntigo, null, 2));
   const porta2 = Number(new URL(BASE).port || 34567) + 1;
   const serverJs = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'server.js');
   const filho = spawn(process.execPath, [serverJs], {
@@ -527,12 +585,22 @@ if (fs.existsSync(path.join(dataDir, 'db.json'))) {
       r.data.itens.filter((l) => l.descricao === 'Weverton-Pintor').length === 1);
     r = await dono2('/api/propostas');
     const propostasReinicio = r.data.itens.filter((p) => p.seedId && (p.seedId.startsWith('proposta-icloud-') || p.seedId === 'proposta-perdizes-manutencao-predial'));
-    check('reiniciar não duplica propostas do iCloud e mantém só Perdizes aprovada',
+    check('migração V2 atualiza valores zerados do banco anterior sem duplicar e mantém só Perdizes aprovada',
       propostasReinicio.length === 22
       && propostasReinicio.filter((p) => p.status === 'aprovada').length === 1
       && propostasReinicio.find((p) => p.status === 'aprovada').titulo === 'Perdizes - Manutenção Predial'
-      && propostasReinicio.filter((p) => p.status === 'recusada').length === 21,
-      JSON.stringify(propostasReinicio.map((p) => [p.titulo, p.status])));
+      && propostasReinicio.filter((p) => p.status === 'recusada').length === 21
+      && propostasReinicio.find((p) => p.seedId === 'proposta-icloud-fusp').valor === 87500
+      && propostasReinicio.find((p) => p.seedId === 'proposta-icloud-rua-helena').valor === 102112.50
+      && propostasReinicio.every((p) => p.valor > 0),
+      JSON.stringify(propostasReinicio.map((p) => [p.titulo, p.status, p.valor])));
+    r = await dono2('/api/financeiro/resumo');
+    check('reiniciar não duplica notas/faturamento formal',
+      r.data.faturamento.totalFormal === 29157.50 && r.data.faturamento.perdizes.recebido === 14601.50);
+    r = await dono2('/api/documentos');
+    check('reiniciar não duplica documentos da empresa',
+      r.data.itens.filter((d) => d.seedId === 'documento-empresa-quadro-societario').length === 1
+      && r.data.itens.filter((d) => d.tipo === 'nota_fiscal' && d.faturamentoFormal).length === 5);
   } finally {
     filho.kill();
   }

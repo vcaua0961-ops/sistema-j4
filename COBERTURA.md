@@ -148,17 +148,33 @@ SafetyCulture)
 - 🔌 Edição colaborativa de documentos (Google Workspace/Microsoft 365):
   os arquivos ficam guardados no J4; edição é nas ferramentas externas.
 
-## Dados importados do iCloud Drive
+## Dados importados do iCloud Drive, notas e extratos
 
-- ✅ Propostas inventariadas no iCloud Drive do dono foram cadastradas de
-  forma idempotente. Somente Perdizes consta como fechada/aprovada; todas as
-  outras propostas dessa carga constam como não aprovadas, conforme o dono.
-  Valores não extraídos dos PDFs ficaram zerados e sinalizados para conferência
-  no arquivo, sem invenção de valor.
-- 🟡 O inventário também encontrou orçamentos em planilha, contratos e 192
-  fotos/vídeos de obra sem nome de cliente. Nesta rodada foram cadastradas as
-  propostas; fotos sem identificação e contratos sem dados suficientes não
-  foram importados.
+- ✅ Propostas do iCloud Drive cadastradas de forma idempotente com os
+  valores reais extraídos dos PDFs. Somente Perdizes consta como
+  fechada/aprovada; todas as outras propostas comerciais constam como não
+  aprovadas, conforme o dono. A proposta do Piso Piratininga foi
+  reclassificada como cotação de fornecedor de concreto/bomba, fora dos
+  indicadores de propostas comerciais.
+- ✅ Notas fiscais cadastradas como documentos e lançamentos: Perdizes
+  (cliente formal Edifício Spotlight Perdizes, contato Irina) com
+  R$ 14.601,50 faturados e recebidos/conciliados, e COOPERPAC com
+  R$ 14.556,00 faturados e recebimento a confirmar. Faturamento formal
+  total das notas enviadas: **R$ 29.157,50**, sem retenções destacadas,
+  exibido no Financeiro e nos Indicadores.
+- ✅ Entradas PJ sem nota conciliada classificadas como “obra indireta /
+  a identificar” e transferências do sócio como aporte a classificar,
+  separados do faturamento formal. Pendências de identificação ficam nas
+  observações para o dono confirmar cliente/obra.
+- ✅ Documentação da empresa e registros reutilizáveis inventariados em
+  Documentos/Contratos: societário/fiscal (acesso restrito a
+  dono/financeiro), contratos COOPERPAC e CBH, contratos registrados,
+  apresentação/cartão, modelos, currículos inventariados, planilhas de
+  orçamento, listas/plantas CBH, biblioteca HID DWG (39 arquivos) e
+  referências de BDI/custos/glossários. Os arquivos originais permanecem
+  no iCloud Drive; o J4 guarda os metadados, sem inventar validade/status.
+- 🟡 Fotos/vídeos de obra sem nome de cliente continuam sem importação,
+  por falta de identificação da obra.
 
 ## Resumo honesto
 

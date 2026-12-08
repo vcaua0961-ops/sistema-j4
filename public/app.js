@@ -489,6 +489,16 @@ async function vCompras() {
   });
 }
 
+
+function faturamentoHtml(f) {
+  if (!f) return '';
+  return `<div class="cartao"><h3>Faturamento formal (notas fiscais)</h3>
+    <div class="valor">${brl(f.totalFormal)}</div>
+    <p class="muted">${esc(f.nota || '')}<br>
+    Perdizes: faturado/recebido <strong>${brl(f.perdizes ? f.perdizes.recebido : 0)}</strong> de ${brl(f.perdizes ? f.perdizes.orcamento : 0)} · saldo a confirmar ${brl(f.perdizes ? f.perdizes.saldoAConfirmar : 0)}<br>
+    COOPERPAC: faturado ${brl(f.cooperpac ? f.cooperpac.faturado : 0)} · recebimento a confirmar<br>
+    Obra indireta/a identificar (sem nota): ${brl(f.entradasIndiretas)} · aportes/transferências: ${brl(f.aportes)}</p></div>`;
+}
 async function vFinanceiro() {
   await loadObras();
   const [resumo, lanc, extrato] = await Promise.all([
@@ -507,6 +517,7 @@ async function vFinanceiro() {
       Orçamento previsto ${brl(o.orcamento)} · Saldo do orçamento <strong>${brl(o.saldoOrcamento)}</strong></p>
       <div class="barra ${o.orcamento && o.despesas > o.orcamento ? 'vermelha' : ''}"><div style="width:${o.orcamento ? Math.min(100, Math.round((o.despesas / o.orcamento) * 100)) : 0}%"></div></div>
       <div class="valor">${brl(o.resultado)}</div></div>`).join('')}
+    ${faturamentoHtml(resumo.faturamento)}
     ${resumo.despesasPorCategoria ? barrasValores('Despesas por categoria',
       resumo.despesasPorCategoria.map((c) => ({ rotulo: c.categoria, valor: c.valor })), 'Nenhuma despesa ainda.') : ''}
     ${resumo.fluxo6Meses ? graficoFluxo(resumo.fluxo6Meses) : ''}
@@ -566,7 +577,7 @@ async function vFinanceiro() {
   <table><tr><th>Descrição</th><th>Obra</th><th>Valor</th><th>Vencimento</th><th>Situação</th></tr>
   ${lanc.itens.map((l) => `<tr><td>${esc(l.descricao)}<br><span class="muted">${esc(l.categoria || '')}${l.observacoes ? `<br>${esc(l.observacoes).replaceAll('\n', '<br>')}` : ''}</span></td>
     <td>${esc(l.obraId ? obraNome(l.obraId) : 'Empresa')}</td>
-    <td>${l.tipo === 'receita' ? '+' : '−'} ${brl(l.valor)}</td><td>${esc(l.vencimento || '')}</td>
+    <td>${['receita', 'aporte'].includes(l.tipo) ? '+' : '−'} ${brl(l.valor)}</td><td>${esc(l.vencimento || '')}</td>
     <td><span class="selo ${esc(l.status)}">${esc(l.status)}</span>${l.conciliadoCom ? ' <span class="selo aprovada">conciliado</span>' : ''}</td></tr>`).join('')}
   </table>
   <h2>Extrato importado</h2>
@@ -744,7 +755,7 @@ async function vMedicoes() {
 async function vDocumentos() {
   await loadObras();
   const { itens } = await api('/api/documentos');
-  content(`<h2>Documentos da obra</h2>
+  content(`<h2>Documentos da empresa e das obras</h2>
   ${can('documentos', 'edit') ? `<form class="cartao" id="f"><h3>Enviar documento</h3>
     <label>Obra<select name="obraId" required>${obraOptions()}</select></label>
     <div class="linha"><label>Título<input name="titulo" required placeholder="Ex.: alvará da obra"></label>
@@ -765,7 +776,7 @@ async function vDocumentos() {
   ${itens.some((d) => d.vencido || d.vencendo) ? `<div class="cartao alerta"><h3>⚠ Documentos legais vencendo/vencidos</h3>
     ${itens.filter((d) => d.vencido || d.vencendo).map((d) => `<p>${esc(d.titulo)} — validade <strong>${esc(d.validade)}</strong>${d.vencido ? ' (vencido)' : ` (em ${d.diasParaVencer} dia(s))`}</p>`).join('')}</div>` : ''}
   <div class="grade">${itens.map((d) => `<div class="cartao ${d.vencido || d.vencendo ? 'alerta' : ''}"><h3>${esc(d.titulo)}</h3>
-    <p class="muted">${esc(obraNome(d.obraId))} · ${esc(String(d.tipo || '').replaceAll('_', ' '))}${d.numero ? ` · nº ${esc(d.numero)}` : ''}<br>
+    <p class="muted">${esc(d.obraId ? obraNome(d.obraId) : 'Empresa')} · ${esc(String(d.tipo || '').replaceAll('_', ' '))}${d.valor ? ` · ${brl(d.valor)}` : ''}${d.numero ? ` · nº ${esc(d.numero)}` : ''}<br>
     ${d.responsavel ? `Responsável: ${esc(d.responsavel)}<br>` : ''}${d.validade ? `Validade: <strong>${esc(d.validade)}</strong>${d.vencido ? ' ⚠ vencido' : d.vencendo ? ` ⚠ vence em ${d.diasParaVencer} dia(s)` : ''}<br>` : ''}
     Status: ${esc(String(d.statusDocumento || 'vigente').replaceAll('_', ' '))}${d.revisao ? ` · revisão ${esc(d.revisao)}` : ''}<br>Enviado por ${esc(d.criadoPor || '')}</p>
     <p>${esc(d.observacoes || '')}</p>
@@ -1124,6 +1135,7 @@ async function vIndicadores() {
       <p class="muted">${emp.posvenda ? `${emp.posvenda.abertas} chamado(s) aberto(s) · ${emp.posvenda.vencidas} vencido(s) · ${emp.posvenda.npsRespostas} resposta(s) de NPS` : ''}</p></div>
     <div class="cartao"><h3>Turnover (12 meses)</h3><div class="valor">${emp.rh && emp.rh.turnover12MesesPercentual !== null ? emp.rh.turnover12MesesPercentual + '%' : '—'}</div>
       <p class="muted">${emp.rh ? `${emp.rh.ativos} ativo(s) · ${emp.rh.desligados12Meses} desligamento(s) em 12 meses` : ''}</p></div>
+    ${faturamentoHtml(d.faturamento || emp.faturamento)}
     ${emp.metas ? metasHtml(emp.metas) : ''}
   </div>
   ${can('financeiro', 'edit') ? `<form class="cartao" id="fmeta" style="margin-top:1rem"><h3>Meta mensal simples</h3>

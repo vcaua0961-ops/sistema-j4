@@ -8,7 +8,8 @@ permissões por módulo e obras de cada um.
 
 - **Primeiro acesso:** tela de configuração inicial cria a conta do dono.
 - **Carga inicial:** os dados reais do Painel da Construtora interno (obra
-  "Perdizes - Manutenção Predial" da cliente Irina, etapa Depósito e a despesa
+  "Perdizes - Manutenção Predial", cliente formal Edifício Spotlight
+  Perdizes com contato Irina, etapa Depósito e a despesa
   "Weverton-Pintor") já vêm cadastrados. A carga roda uma vez por banco: se o
   banco reiniciar (Render free), os dados voltam ao recriar a conta do dono;
   com banco existente, não duplica nem recria o que o dono excluir.
@@ -88,6 +89,16 @@ permissões por módulo e obras de cada um.
 - **Matriz de cobertura:** ver `COBERTURA.md` — o que o J4 cobre das
   plataformas de referência e o que depende de integração externa/base
   licenciada (SINAPI/TCPO, BIM, assinatura digital, fiscal, Open Finance).
+- **Registros reais (iCloud/notas/extratos):** propostas do iCloud com
+  valores extraídos dos PDFs (só Perdizes aprovada; demais não aprovadas;
+  Piso Piratininga como cotação de fornecedor), notas fiscais de Perdizes
+  (R$ 14.601,50 recebidos/conciliados) e COOPERPAC (R$ 14.556,00 faturados,
+  recebimento a confirmar), faturamento formal de **R$ 29.157,50** no
+  Financeiro/Indicadores, entradas PJ sem nota como “obra indireta / a
+  identificar”, aportes do sócio separados de receita e documentação da
+  empresa/planilhas/acervo técnico inventariados em Documentos/Contratos
+  (arquivos originais no iCloud; documentos societários/fiscais restritos
+  a dono/financeiro).
 - **Auditoria:** quem criou/alterou o quê, com data e hora.
 - **PWA:** instalável na tela inicial do celular (manifest + service worker).
 - **Segurança:** senhas com scrypt+salt, sessão em cookie HttpOnly, limite de
@@ -131,8 +142,10 @@ novos setores (estoque/alerta, cotações, tarefas, medições, documentos,
 orçamento previsto × realizado, gráficos do painel e a expansão master:
 composições/BDI/curva ABC/CSV, cronograma Gantt, RDO, checklists/pendências,
 DRE simplificado/classificação/saldo/forecast, CRM, indicadores empresariais,
-contratos/aditivos, pós-venda, RH/turnover e metas, com 403 nos módulos
-sem permissão) — 139 testes.
+contratos/aditivos, pós-venda, RH/turnover, metas e registros reais
+(valores do iCloud, notas/faturamento formal, COOPERPAC, documentos da
+empresa e migração de banco anterior zerado), com 403 nos módulos sem
+permissão) — 154 testes.
 
 ## Publicar para os funcionários (link compartilhável)
 

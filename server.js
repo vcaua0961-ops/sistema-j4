@@ -47,6 +47,7 @@ function emptyDb() {
     compras: [], cotacoes: [], estoque: [], tarefas: [], medicoes: [], documentos: [], orcamento: [], composicoes: [], oportunidades: [], contratos: [], checklists: [], pendencias: [], contasBancarias: [], presencas: [], rhDocumentos: [], assistencias: [], metas: [], lancamentos: [], diario: [], rh: [], transacoesBanco: [], auditoria: [],
     seedPainelMuseV1: false,
     seedPropostasICloudV1: false,
+    seedRegistrosReaisV2: false,
   };
 }
 let db = emptyDb();
@@ -221,9 +222,302 @@ function seedPropostasICloud() {
   audit(null, 'seed.propostas-icloud', `Inventário do iCloud Drive: ${criadas} proposta(s) cadastrada(s); somente Perdizes aprovada e as demais não aprovadas.`);
   return true;
 }
+/*
+ * Registros reais conferidos em 2026-12-08: valores das propostas do
+ * iCloud Drive, notas fiscais enviadas pelo dono, conciliação dos extratos
+ * PJ e documentação/registros reutilizáveis da empresa.
+ * Migração versionada (flag seedRegistrosReaisV2): atualiza registros do
+ * seed anterior que estavam zerados, sem duplicar e sem recriar o que o
+ * dono excluir depois que a migração rodar. Nenhum dado bancário sensível
+ * (conta, CPF, chave) é gravado aqui.
+ */
+function seedRegistrosReaisV2() {
+  if (db.seedRegistrosReaisV2) return false;
+  const appendObs = (obj, texto) => {
+    if (!obj || !texto) return;
+    for (const campo of ['observacoes', 'descricao']) {
+      if (obj[campo] === undefined && campo === 'descricao') continue;
+      const atual = String(obj[campo] || '');
+      if (!atual.includes(texto)) obj[campo] = atual ? `${atual} ${texto}` : texto;
+    }
+  };
+  const garantirCliente = (nome, seedId, observacoes) => {
+    let cliente = db.clientes.find((c) => c.seedId === seedId)
+      || db.clientes.find((c) => String(c.nome || '').trim().toLowerCase() === nome.toLowerCase());
+    if (!cliente) {
+      cliente = { id: uid(), seedId, nome, documento: '', telefone: '', email: '', endereco: '',
+        observacoes: observacoes || '', criadoEm: now(), criadoPor: 'sistema' };
+      db.clientes.push(cliente);
+    }
+    return cliente;
+  };
+  const garantirDocumento = (doc) => {
+    let existente = db.documentos.find((d) => d.seedId === doc.seedId);
+    if (!existente) {
+      existente = { id: uid(), obraId: '', numero: '', responsavel: '', validade: '',
+        statusDocumento: 'inventariado', revisao: '', arquivo: null, arquivoNome: '',
+        criadoEm: now(), criadoPor: 'sistema', ...doc };
+      db.documentos.push(existente);
+    }
+    return existente;
+  };
+  const garantirContrato = (contrato) => {
+    let existente = db.contratos.find((c) => c.seedId === contrato.seedId);
+    if (!existente) {
+      existente = { id: uid(), obraId: '', clienteId: '', fornecedorId: '', parteNome: '', tipo: 'prestacao_servicos',
+        valor: 0, dataInicio: '', dataFim: '', statusAssinatura: 'a confirmar', status: 'inventariado',
+        garantiaMeses: 0, garantiaAte: '', observacoes: '', aditivos: [],
+        criadoEm: now(), criadoPor: 'sistema', ...contrato };
+      existente.valorOriginal = Math.abs(Number(existente.valor) || 0);
+      db.contratos.push(existente);
+    }
+    return existente;
+  };
+  const garantirLancamento = (lanc) => {
+    let existente = db.lancamentos.find((l) => l.seedId === lanc.seedId);
+    if (!existente) {
+      existente = { id: uid(), obraId: '', centroCusto: '', contaBancariaId: '', competencia: '',
+        vencimento: '', pagoEm: '', fornecedorId: '', clienteId: '', natureza: '', comportamento: 'variavel',
+        recorrente: 'nao', observacoes: '', conciliadoCom: null, criadoEm: now(), criadoPor: 'sistema', ...lanc };
+      db.lancamentos.push(existente);
+    }
+    return existente;
+  };
+
+  /* 1) Valores reais das propostas do iCloud (só Perdizes aprovada). */
+  const valoresPropostas = {
+    'proposta-icloud-fusp': { valor: 87500, nota: 'Escopo: gesso/alvenaria para abrigo/base de concreto.' },
+    'proposta-icloud-rua-helena': { valor: 102112.50, clienteNome: 'Calimerio', nota: 'Responsabilidade técnica/gestão de reforma na Vila Olímpia. Recebimentos identificados no extrato PJ em nome de Calimerio Botos de Carvalho (R$ 28.515,50 no total, classificados como obra indireta/a identificar); proposta mantida como não aprovada até o dono confirmar o fechamento.' },
+    'proposta-icloud-sergio-halmarin': { valor: 1500, nota: 'Avaliação técnica. Validade de 10 dias.' },
+    'proposta-icloud-usp': { valor: 87500, nota: 'Escopo: serviços/adequações.' },
+    'proposta-icloud-anderson-oficina': { valor: 469000, nota: 'Galpão/oficina de 200 m². Proposta de 17/06/2026, validade de 15 dias. Opção luxo: R$ 549.000,00.' },
+    'proposta-icloud-cintia-barueri': { valor: 45400.54, nota: '' },
+    'proposta-icloud-quantica-inovacao-saude': { valor: 189350.52, nota: '' },
+    'proposta-icloud-vanderlei-galpao-industrial': { valor: 174550, nota: '' },
+    'proposta-icloud-nicolas-eletroduto': { valor: 10750, nota: 'Somente mão de obra.' },
+    'proposta-icloud-casacbh-manutencao': { valor: 38577.33, nota: 'Valor mensal. Vigência abr–dez/2025 conforme o PDF.' },
+    'proposta-icloud-eduardo-galpao': { valor: 212186.10, nota: '' },
+    'proposta-icloud-marcos-e-blas': { valor: 54902.36, nota: '' },
+    'proposta-icloud-rafael-girotto': { valor: 260577.33, nota: '' },
+    'proposta-icloud-felipe-valentim-lavador': { valor: 279761.31, nota: 'Validade de 15 dias.' },
+    'proposta-icloud-samantha': { valor: 15424.50, nota: '' },
+    'proposta-icloud-condominio-chrome-morumbi-cobertura': { valor: 35375, nota: 'Emissão em 03/07/2026.' },
+    'proposta-icloud-shopee-hub-les-15-serra-es': { valor: 511974.98, nota: 'Proposta de 02/07/2026, validade de 15 dias, prazo de execução de 35–40 dias.' },
+    'proposta-icloud-cyda': { valor: 5965.32, titulo: 'Cyda / Condomínio Charrua', nota: 'Valor em 2 parcelas.' },
+  };
+  for (const [seedId, dados] of Object.entries(valoresPropostas)) {
+    const proposta = db.propostas.find((p) => p.seedId === seedId);
+    if (!proposta) continue; // excluída pelo dono: não recriar
+    const estavaZerada = !Number(proposta.valor)
+      || String(proposta.descricao || '').includes('Valor não extraído')
+      || String(proposta.observacoes || '').includes('Valor não extraído');
+    if (estavaZerada) proposta.valor = dados.valor;
+    proposta.status = 'recusada';
+    if (dados.titulo && ['Cyda', ''].includes(String(proposta.titulo || '').trim())) proposta.titulo = dados.titulo;
+    if (dados.clienteNome && !proposta.clienteNome) {
+      const cliente = garantirCliente(dados.clienteNome, seedId.replace('proposta-', 'cliente-'),
+        'Cliente identificado na proposta do iCloud Drive.');
+      proposta.clienteNome = dados.clienteNome;
+      if (!proposta.clienteId) proposta.clienteId = cliente.id;
+    }
+    for (const campo of ['descricao', 'observacoes']) {
+      if (proposta[campo]) {
+        proposta[campo] = String(proposta[campo])
+          .replace(/\s*Valor não extraído do PDF no iCloud; conferir no arquivo\./g, '')
+          .replace(/\s*Arquivo na pasta Arquivo do iCloud Drive; data não informada\./g, '');
+      }
+    }
+    appendObs(proposta, 'Valor extraído do PDF da proposta no iCloud Drive.');
+    if (dados.nota) appendObs(proposta, dados.nota);
+  }
+  // Nicolas: proposta técnica é registro separado da instalação de eletroduto.
+  if (!db.propostas.some((p) => p.seedId === 'proposta-icloud-nicolas-tecnica')) {
+    const clienteNicolas = garantirCliente('Nicolas', 'cliente-icloud-nicolas-eletroduto',
+      'Cliente cadastrado a partir do inventário de propostas do iCloud Drive em 2026-12-08.');
+    const obsNicolas = 'Fonte: arquivo de proposta técnica no iCloud Drive, data do arquivo 29/04/2026. '
+      + 'Status confirmado pelo dono: não aprovada. Valor extraído do PDF da proposta no iCloud Drive.';
+    db.propostas.push({ id: uid(), seedId: 'proposta-icloud-nicolas-tecnica', clienteId: clienteNicolas.id,
+      clienteNome: 'Nicolas', titulo: 'Nicolas - Proposta Técnica', descricao: obsNicolas, observacoes: obsNicolas,
+      valor: 17208, status: 'recusada', validade: '', dataArquivoICloud: '2026-04-29',
+      criadoEm: now(), criadoPor: 'sistema' });
+  }
+  // Piso Piratininga é proposta de fornecedor, não proposta comercial da J4.
+  db.propostas = db.propostas.filter((p) => p.seedId !== 'proposta-icloud-piso-piratininga');
+  let fornecedorPiso = db.fornecedores.find((f) => f.seedId === 'fornecedor-piso-piratininga')
+    || db.fornecedores.find((f) => String(f.nome || '').toLowerCase().includes('piratininga'));
+  if (!fornecedorPiso) {
+    fornecedorPiso = { id: uid(), seedId: 'fornecedor-piso-piratininga',
+      nome: 'Piso Piratininga (fornecedor de concreto/bomba)', documento: '', telefone: '', email: '',
+      categoria: 'Concreto/bomba',
+      observacoes: 'Proposta de fornecedor encontrada no iCloud Drive; não é proposta comercial da J4 a cliente.',
+      criadoEm: now(), criadoPor: 'sistema' };
+    db.fornecedores.push(fornecedorPiso);
+  }
+  if (!db.cotacoes.some((c) => c.seedId === 'cotacao-piso-piratininga')) {
+    db.cotacoes.push({ id: uid(), seedId: 'cotacao-piso-piratininga', obraId: '', compraId: '',
+      item: 'Concreto/bomba — Piso Piratininga', fornecedorId: fornecedorPiso.id,
+      fornecedorNome: fornecedorPiso.nome, valor: 49000, prazoDias: 0,
+      condicoes: 'R$ 49.000,00 à vista ou R$ 50.900,00 parcelado.',
+      status: 'aberta',
+      observacoes: 'Reclassificado de Propostas para Cotação/Fornecedor: é proposta de fornecedor de concreto/bomba (iCloud Drive, 12/04/2026), fora dos indicadores de propostas comerciais.',
+      criadoEm: now(), criadoPor: 'sistema' });
+  }
+
+  /* 2) Perdizes: cliente formal, notas fiscais e recebimentos conciliados. */
+  const clientePerdizes = garantirCliente('Edifício Spotlight Perdizes', 'cliente-edificio-spotlight-perdizes',
+    'Cliente formal das notas fiscais de Perdizes. Contato registrado: Irina (papel a confirmar pelo dono).');
+  const obraPerdizes = db.obras.find((o) => o.seedId === 'obra-perdizes-manutencao-predial')
+    || db.obras.find((o) => o.nome === 'Perdizes - Manutenção Predial');
+  if (obraPerdizes) {
+    if (!obraPerdizes.clienteNome || obraPerdizes.clienteNome === 'Irina') {
+      obraPerdizes.clienteId = clientePerdizes.id;
+      obraPerdizes.clienteNome = 'Edifício Spotlight Perdizes';
+    }
+    appendObs(obraPerdizes, 'Cliente formal: Edifício Spotlight Perdizes. Contato: Irina (papel a confirmar). '
+      + 'Faturado e recebido por notas fiscais: R$ 14.601,50 de um orçamento de R$ 20.000,00. '
+      + 'Saldo de R$ 5.398,50 a faturar/receber é pendência a confirmar com o dono, não conta a receber certa.');
+  }
+  const propostaPerdizes = db.propostas.find((p) => p.seedId === 'proposta-perdizes-manutencao-predial');
+  if (propostaPerdizes) {
+    propostaPerdizes.status = 'aprovada';
+    if (!propostaPerdizes.clienteNome || propostaPerdizes.clienteNome === 'Irina') {
+      propostaPerdizes.clienteId = clientePerdizes.id;
+      propostaPerdizes.clienteNome = 'Edifício Spotlight Perdizes';
+    }
+    appendObs(propostaPerdizes, 'Cliente formal: Edifício Spotlight Perdizes; contato Irina. '
+      + 'Notas fiscais emitidas e recebidas: R$ 14.601,50. Saldo de R$ 5.398,50 a confirmar.');
+  }
+  const notasPerdizes = [
+    ['nota-perdizes-nfse-municipal-2', 'NFS-e municipal nº 2 — Perdizes', '2', '2026-10-10', 5949, '2026-10-19'],
+    ['nota-perdizes-danfse-1', 'DANFSe nº 1 — Perdizes', '1', '2026-11-06', 3137.50, '2026-11-11'],
+    ['nota-perdizes-danfse-2', 'DANFSe nº 2 — Perdizes', '2', '2026-11-06', 2770, '2026-11-10'],
+    ['nota-perdizes-danfse-3', 'DANFSe nº 3 — Perdizes', '3', '2026-11-17', 2745, '2026-11-26'],
+  ];
+  for (const [seedId, titulo, numero, emissao, valor, recebidoEm] of notasPerdizes) {
+    garantirDocumento({ seedId: `documento-${seedId}`, obraId: obraPerdizes ? obraPerdizes.id : '',
+      titulo, tipo: 'nota_fiscal', numero, statusDocumento: 'emitida_e_recebida',
+      valor, dataEmissao: emissao, recebidoEm, clienteNome: 'Edifício Spotlight Perdizes',
+      faturamentoFormal: true,
+      observacoes: `Nota fiscal de Perdizes emitida em ${emissao.split('-').reverse().join('/')} e recebida em ${recebidoEm.split('-').reverse().join('/')} (conciliado com extrato PJ). Sem retenções destacadas.` });
+    garantirLancamento({ seedId: `lancamento-${seedId}`, obraId: obraPerdizes ? obraPerdizes.id : '',
+      tipo: 'receita', descricao: titulo, categoria: 'Nota fiscal — faturamento formal',
+      centroCusto: 'Perdizes - Manutenção Predial', valor, competencia: emissao,
+      vencimento: recebidoEm, pagoEm: recebidoEm, status: 'pago', clienteId: clientePerdizes.id,
+      observacoes: 'Recebimento conciliado com o extrato PJ. Faturamento formal por nota fiscal, sem retenções destacadas.' });
+  }
+
+  /* 3) COOPERPAC: faturado por nota, contrato divergente a conferir. */
+  const clienteCooperpac = garantirCliente('COOPERPAC', 'cliente-cooperpac',
+    'Cliente identificado por nota fiscal e contrato no iCloud Drive.');
+  let obraCooperpac = db.obras.find((o) => o.seedId === 'obra-cooperpac')
+    || db.obras.find((o) => String(o.nome || '').toUpperCase().startsWith('COOPERPAC'));
+  if (!obraCooperpac) {
+    obraCooperpac = { id: uid(), seedId: 'obra-cooperpac',
+      nome: 'COOPERPAC — Readequação elétrica e hidráulica', clienteId: clienteCooperpac.id,
+      clienteNome: 'COOPERPAC', endereco: '', responsavel: '',
+      status: 'faturada — recebimento a confirmar', dataInicio: '2026-05-11', dataPrevisao: '',
+      orcamento: 11680.50, progresso: 0,
+      observacoes: 'Gestão/execução de readequação elétrica e hidráulica. Nota fiscal de R$ 14.556,00 emitida em 05/06/2026; '
+        + 'contrato no iCloud de R$ 11.680,50 (prazo de 15 dias, início previsto em 11/05/2026). '
+        + 'Divergência entre contrato e nota a conferir com o dono. Recebimento a confirmar.',
+      etapas: [], criadoEm: now(), criadoPor: 'sistema' };
+    db.obras.push(obraCooperpac);
+  }
+  garantirDocumento({ seedId: 'documento-nota-cooperpac-nfse-municipal-1', obraId: obraCooperpac.id,
+    titulo: 'NFS-e municipal nº 1 — COOPERPAC', tipo: 'nota_fiscal', numero: '1',
+    statusDocumento: 'emitida_recebimento_a_confirmar', valor: 14556, dataEmissao: '2026-06-05',
+    recebidoEm: '', clienteNome: 'COOPERPAC', faturamentoFormal: true,
+    observacoes: 'Gestão/execução de readequação elétrica e hidráulica. Emitida em 05/06/2026, sem retenções destacadas. Recebimento a confirmar.' });
+  garantirLancamento({ seedId: 'lancamento-nota-cooperpac-nfse-municipal-1', obraId: obraCooperpac.id,
+    tipo: 'receita', descricao: 'NFS-e municipal nº 1 — COOPERPAC (faturado, recebimento a confirmar)',
+    categoria: 'Nota fiscal — faturamento formal', centroCusto: 'COOPERPAC', valor: 14556,
+    competencia: '2026-06-05', vencimento: '', pagoEm: '', status: 'pendente', clienteId: clienteCooperpac.id,
+    observacoes: 'Faturamento formal por nota fiscal. Recebimento a confirmar pelo dono; divergência com o contrato de R$ 11.680,50 a conferir.' });
+  garantirContrato({ seedId: 'contrato-cooperpac', obraId: obraCooperpac.id, clienteId: clienteCooperpac.id,
+    parteNome: 'COOPERPAC', titulo: 'Contrato COOPERPAC — readequação elétrica e hidráulica',
+    valor: 11680.50, dataInicio: '2026-05-11', dataFim: '2026-05-26', status: 'faturado — recebimento a confirmar',
+    observacoes: 'Contrato encontrado no iCloud Drive: R$ 11.680,50, prazo de 15 dias, início previsto em 11/05/2026. '
+      + 'Nota fiscal emitida de R$ 14.556,00: divergência a conferir. Assinatura a confirmar.' });
+
+  /* 4) Entradas PJ sem nota conciliada: indiretas/a identificar, não faturamento formal. */
+  const entradasIndiretas = [
+    ['entrada-indireta-mr-construcoes', 'Mr Construções', 37723.77],
+    ['entrada-indireta-calimerio', 'Calimerio Botos de Carvalho', 28515.50],
+    ['entrada-indireta-marielle', 'Marielle Gonçalves Paiva', 8000],
+    ['entrada-indireta-aleff', 'Aleff Silva Sales', 885],
+    ['entrada-indireta-nao-nomeados', 'Pagadores não nomeados no Santander', 9502.62],
+  ];
+  for (const [seedId, pagador, valor] of entradasIndiretas) {
+    garantirLancamento({ seedId: `lancamento-${seedId}`, tipo: 'receita',
+      descricao: `Obra indireta / a identificar — ${pagador}`,
+      categoria: 'Obra indireta / a identificar', centroCusto: 'Empresa', valor,
+      status: 'pago',
+      observacoes: `Entrada no extrato PJ sem nota fiscal conciliada: não é faturamento formal. Pendência: dono identificar cliente/obra de ${pagador}.` });
+  }
+  garantirLancamento({ seedId: 'lancamento-aporte-caua-pj', tipo: 'aporte',
+    descricao: 'Transferências de Cauã para a PJ — aporte/transferência a classificar',
+    categoria: 'Aporte/transferência a classificar', centroCusto: 'Empresa', valor: 9294.32,
+    status: 'pago',
+    observacoes: 'Transferências do sócio para a conta PJ identificadas nos extratos. Não é receita nem faturamento formal; classificação final a confirmar pelo dono.' });
+
+  /* 5) Contratos e documentação/registros reutilizáveis da empresa. */
+  const clienteCbh = garantirCliente('CasaCBH', 'cliente-icloud-casacbh-manutencao',
+    'Cliente cadastrado a partir do inventário de propostas do iCloud Drive em 2026-12-08.');
+  garantirContrato({ seedId: 'contrato-cbh-hidraulico', clienteId: clienteCbh.id,
+    parteNome: 'Confederação Brasileira de Hipismo (CBH)',
+    titulo: 'Contrato CBH — sistema hidráulico', valor: 35300,
+    dataInicio: '2026-04-29', dataFim: '2026-05-14', status: 'inventariado',
+    observacoes: 'Contrato encontrado no iCloud Drive: sistema hidráulico, R$ 35.300,00, prazo de 15 dias, início previsto em 29/04/2026. Assinatura/vigência a confirmar.' });
+  garantirContrato({ seedId: 'contrato-caua-inventariado', titulo: 'Contrato Cauã (inventariado)',
+    status: 'inventariado', observacoes: 'Documento encontrado no iCloud Drive, apenas inventariado. Conteúdo restrito; valor/vigência/assinatura a confirmar.' });
+  garantirContrato({ seedId: 'contrato-registrado-2026-10-30', titulo: 'Contrato registrado — 30/10/2026 (inventariado)',
+    dataInicio: '2026-10-30', status: 'inventariado',
+    observacoes: 'Contrato registrado encontrado no iCloud Drive, apenas inventariado. Valor/vigência/assinatura a confirmar.' });
+  garantirContrato({ seedId: 'contrato-registrado-2026-11-14', titulo: 'Contrato registrado — 14/11/2026 (inventariado)',
+    dataInicio: '2026-11-14', status: 'inventariado',
+    observacoes: 'Contrato registrado encontrado no iCloud Drive, apenas inventariado. Valor/vigência/assinatura a confirmar.' });
+
+  const documentosEmpresa = [
+    ['documento-empresa-quadro-societario', 'Quadro societário da J4', 'societario', true],
+    ['documento-empresa-rerratificacoes', 'Rerratificações societárias', 'societario', true],
+    ['documento-empresa-comprovante-inscricao', 'Comprovante de inscrição da empresa', 'fiscal', true],
+    ['documento-empresa-declaracoes-desimpedimento', 'Declarações e desimpedimento', 'fiscal', true],
+    ['documento-empresa-autorizacao-endereco', 'Autorização de endereço comercial', 'fiscal', true],
+    ['documento-empresa-inscricao-estadual', 'Inscrição estadual', 'fiscal', true],
+    ['documento-empresa-inscricao-municipal', 'Inscrição municipal', 'fiscal', true],
+    ['documento-empresa-apresentacao-tecnica', 'Apresentação técnica/comercial da J4', 'comercial', false],
+    ['documento-empresa-cartao-visita', 'Cartão de visita da J4', 'comercial', false],
+    ['documento-empresa-relatorios-modelos', 'Relatórios técnicos e modelos reutilizáveis', 'modelo_tecnico', false],
+    ['documento-empresa-curriculos', 'Currículos da equipe/responsável (inventariado)', 'curriculo', true],
+    ['documento-planilha-orcamento-quantica', 'Planilha de orçamento — Quântica Inovação Saúde', 'planilha_orcamento', false],
+    ['documento-planilha-orcamento-nicolas', 'Planilha de orçamento — Nicolas', 'planilha_orcamento', false],
+    ['documento-planilha-orcamento-samantha', 'Planilha de orçamento — Samantha', 'planilha_orcamento', false],
+    ['documento-planilha-orcamento-lavador', 'Planilha de orçamento — Lavador / Canteiro Zona Sul', 'planilha_orcamento', false],
+    ['documento-planilha-orcamento-marcos-blas', 'Planilha de orçamento — Marcos e Blas', 'planilha_orcamento', false],
+    ['documento-planilha-orcamento-rafael-girotto', 'Planilha de orçamento — Rafael Girotto', 'planilha_orcamento', false],
+    ['documento-planilha-orcamento-salas-comerciais', 'Planilha de orçamento — Salas Comerciais', 'planilha_orcamento', false],
+    ['documento-planilha-j4-lpu-ups', 'Planilha J4-LPU-UPS', 'planilha_orcamento', false],
+    ['documento-planilha-galpao-bdi25', 'Planilha Galpão Comercial BDI25', 'planilha_orcamento', false],
+    ['documento-planilha-cronograma-medicao', 'Cronograma/medição de obra (planilha)', 'planilha_orcamento', false],
+    ['documento-planilha-dados-obras-usp', 'Dados Obras USP (planilha)', 'planilha_orcamento', false],
+    ['documento-acervo-listas-plantas-cbh', 'Listas e plantas CBH', 'acervo_tecnico', false],
+    ['documento-acervo-hid-dwg', 'Biblioteca HID DWG — 39 arquivos de hidráulica', 'acervo_tecnico', false],
+    ['documento-base-bdi-custos-glossarios', 'Referências de BDI, custos e glossários', 'base_tecnica', false],
+  ];
+  for (const [seedId, titulo, tipo, restrito] of documentosEmpresa) {
+    garantirDocumento({ seedId, titulo, tipo, restrito: !!restrito,
+      observacoes: `Registro reutilizável inventariado no iCloud Drive em 2026-12-08. Arquivo original permanece no iCloud; validade/status a confirmar.${restrito ? ' Acesso restrito (dono/financeiro).' : ''}` });
+  }
+
+  db.seedRegistrosReaisV2 = true;
+  audit(null, 'seed.registros-reais-v2',
+    'Valores reais das propostas do iCloud, notas fiscais/faturamento formal, entradas indiretas dos extratos e documentação da empresa cadastrados.');
+  return true;
+}
 const seedPainelAplicado = seedInitialData();
 const seedPropostasAplicado = seedPropostasICloud();
-if (seedPainelAplicado || seedPropostasAplicado) save();
+const seedRegistrosAplicado = seedRegistrosReaisV2();
+if (seedPainelAplicado || seedPropostasAplicado || seedRegistrosAplicado) save();
 
 function publicUser(u) {
   if (!u) return null;
@@ -555,7 +849,7 @@ function normalizarLancamento(item) {
 function saldoBancarioData() {
   const saldoInicial = round2(db.contasBancarias.reduce((a, c) => a + num(c.saldoInicial), 0));
   const pagos = db.lancamentos.filter((l) => l.status === 'pago');
-  const movimentoLancamentos = round2(pagos.reduce((a, l) => a + (l.tipo === 'receita' ? valorAbs(l) : -valorAbs(l)), 0));
+  const movimentoLancamentos = round2(pagos.reduce((a, l) => a + (['receita', 'aporte'].includes(l.tipo) ? valorAbs(l) : -valorAbs(l)), 0));
   // Movimentação do extrato ainda sem lançamento também já está no banco.
   const bancoSemLancamento = round2(db.transacoesBanco.filter((t) => !t.lancamentoId)
     .reduce((a, t) => a + num(t.valor), 0));
@@ -569,7 +863,7 @@ function saldoBancarioData() {
     bancoSemLancamento, saldoBancario: round2(saldoInicial + movimentoLancamentos + bancoSemLancamento),
     contas,
     semContaVinculada: round2(pagos.filter((l) => !l.contaBancariaId)
-      .reduce((a, l) => a + (l.tipo === 'receita' ? valorAbs(l) : -valorAbs(l)), 0)),
+      .reduce((a, l) => a + (['receita', 'aporte'].includes(l.tipo) ? valorAbs(l) : -valorAbs(l)), 0)),
   };
 }
 function medicaoValores(m) {
@@ -622,6 +916,33 @@ function metasData() {
     progresso: meta ? { receita: progresso(receita, meta.receitaMeta), margem: progresso(margem, meta.margemMeta),
       caixa: progresso(caixa, meta.caixaMeta), obras: progresso(obrasAtivas, meta.obrasMeta) } : null };
 }
+
+function faturamentoData() {
+  const notas = db.documentos.filter((d) => d.tipo === 'nota_fiscal' && d.faturamentoFormal);
+  const totalFormal = round2(notas.reduce((a, d) => a + Math.abs(Number(d.valor) || 0), 0));
+  const notasPerdizes = notas.filter((d) => String(d.clienteNome || '').includes('Perdizes'));
+  const recebidoPerdizes = round2(db.lancamentos
+    .filter((l) => String(l.seedId || '').startsWith('lancamento-nota-perdizes-') && l.status === 'pago')
+    .reduce((a, l) => a + valorAbs(l), 0));
+  const cooperpac = notas.filter((d) => String(d.clienteNome || '').toUpperCase().includes('COOPERPAC'));
+  const indiretas = db.lancamentos.filter((l) => l.categoria === 'Obra indireta / a identificar');
+  const aportes = db.lancamentos.filter((l) => l.tipo === 'aporte');
+  return {
+    totalFormal,
+    notasQuantidade: notas.length,
+    perdizes: { faturado: round2(notasPerdizes.reduce((a, d) => a + Math.abs(Number(d.valor) || 0), 0)),
+      recebido: recebidoPerdizes, orcamento: 20000,
+      saldoAConfirmar: round2(20000 - recebidoPerdizes) },
+    cooperpac: { faturado: round2(cooperpac.reduce((a, d) => a + Math.abs(Number(d.valor) || 0), 0)),
+      recebimento: 'a confirmar' },
+    entradasIndiretas: round2(indiretas.reduce((a, l) => a + valorAbs(l), 0)),
+    aportes: round2(aportes.reduce((a, l) => a + valorAbs(l), 0)),
+    nota: 'Faturamento formal = notas fiscais emitidas. Entradas PJ sem nota conciliada são obra indireta/a identificar e não entram no faturamento formal.',
+  };
+}
+function podeVerDocumentoRestrito(user) {
+  return !!user && (user.cargo === 'dono' || can(user, 'financeiro', 'edit'));
+}
 function empresaIndicadores() {
   const hoje = hojeIso();
   const inicio90 = new Date(`${hoje}T00:00:00Z`); inicio90.setUTCDate(inicio90.getUTCDate() - 90);
@@ -672,6 +993,7 @@ function empresaIndicadores() {
   const baseRh = ativosRh + desligados12.length;
   return {
     saldoBancario: saldo,
+    faturamento: faturamentoData(),
     breakEven: { mensal: breakEvenMensal, custoFixoMensal, razaoVariavelPercentual: razaoVariavel === null ? null : round2(razaoVariavel * 100),
       semBase: breakEvenMensal === null, base: 'Últimos 90 dias: custos fixos/recorrentes e razão de custos variáveis sobre receitas (competência).' },
     burnRateMensal, runwayMeses, runwaySemQueima: burnRateMensal === 0,
@@ -721,7 +1043,7 @@ function dreData(inicio, fim, obraId) {
   for (const l of lanc) {
     const cc = l.centroCusto || (l.obraId ? ((db.obras.find((o) => o.id === l.obraId) || {}).nome || 'Obra') : 'Empresa');
     centros[cc] = centros[cc] || { centroCusto: cc, receitas: 0, despesas: 0 };
-    if (l.tipo === 'receita') centros[cc].receitas += valorAbs(l); else centros[cc].despesas += valorAbs(l);
+    if (l.tipo === 'receita') centros[cc].receitas += valorAbs(l); else if (l.tipo === 'despesa') centros[cc].despesas += valorAbs(l);
   }
   const pagos = lanc.filter((l) => l.status === 'pago');
   const abertos = lanc.filter((l) => l.status !== 'pago');
@@ -1032,6 +1354,7 @@ function indicadoresData(user) {
       atrasoMedioDias: atrasadas.length ? round2(atrasadas.reduce((a, i) => a + i.atrasoDias, 0) / atrasadas.length) : 0,
     },
     cicloCaixa: cicloCaixaData(user),
+    faturamento: faturamentoData(),
     empresa: empresaIndicadores(),
     fornecedoresDesempenho: desempenhoFornecedores(),
     estoqueCritico: filterByObra(user, db.estoque).filter((i) => num(i.quantidade) <= num(i.estoqueMinimo)).length,
@@ -1123,7 +1446,7 @@ function dashboardData(user) {
       followUpsVencidos: db.oportunidades.filter((o) => o.proximoFollowUp && o.proximoFollowUp < hojeIso() && !['ganha', 'perdida'].includes(o.etapaFunil)).length,
       contratosVencendo: db.contratos.filter((c) => c.dataFim && diasEntre(hojeIso(), c.dataFim) >= 0 && diasEntre(hojeIso(), c.dataFim) <= 30).length,
       rhDocumentosVencendo: db.rhDocumentos.filter((d) => d.validade && diasEntre(hojeIso(), d.validade) <= 30).length,
-      documentosVencendo: filterByObra(user, db.documentos).map(documentoEnriquecido).filter((d) => d.vencido || d.vencendo).length,
+      documentosVencendo: filterByObra(user, db.documentos).filter((d) => !d.restrito || podeVerDocumentoRestrito(user)).map(documentoEnriquecido).filter((d) => d.vencido || d.vencendo).length,
       assistenciasAbertas: filterByObra(user, db.assistencias).filter((a) => a.status !== 'concluida').length,
       assistenciasVencidas: filterByObra(user, db.assistencias).filter((a) => a.status !== 'concluida' && dataValida(a.prazo) && a.prazo < hojeIso()).length,
     },
@@ -1151,6 +1474,7 @@ async function handleApi(req, res, url) {
     if (senha.length < 8) return fail(res, 400, 'A senha precisa ter pelo menos 8 caracteres.');
     seedInitialData();
     seedPropostasICloud();
+    seedRegistrosReaisV2();
     const dono = { id: uid(), nome, email, senhaHash: hashPassword(senha), cargo: 'dono', permissoes: normalizePerms(null, 'dono'), obraIds: [], ativo: true, criadoEm: now() };
     db.users.push(dono);
     audit(dono, 'setup', 'Conta do dono criada na configuração inicial.');
@@ -1362,7 +1686,7 @@ async function handleApi(req, res, url) {
         saldoOrcamento: num(o.orcamento) - des };
     });
     const dash = dashboardData(user);
-    return sendJson(res, 200, { fluxoCaixa: dash.fluxoCaixa, saldoBancario: saldoBancarioData(), empresa: empresaIndicadores(), cicloCaixa: cicloCaixaData(user), porObra,
+    return sendJson(res, 200, { fluxoCaixa: dash.fluxoCaixa, saldoBancario: saldoBancarioData(), empresa: empresaIndicadores(), faturamento: faturamentoData(), cicloCaixa: cicloCaixaData(user), porObra,
       despesasPorCategoria: dash.despesasPorCategoria, fluxo6Meses: dash.fluxo6Meses,
       fluxoProjetado: fluxoProjetado(), dre: dreData('', '', ''), contasBancarias: saldoBancarioData().contas });
   }
@@ -1676,7 +2000,7 @@ async function handleApi(req, res, url) {
       if (!can(user, cfg.module)) return fail(res, 403, 'Sem permissão para este módulo.');
       let itens = parts[1] === 'obras' ? visibleObras(user) : filterByObra(user, collection);
       if (parts[1] === 'compras') itens = itens.map(compraLeadTime);
-      if (parts[1] === 'documentos') itens = itens.map(documentoEnriquecido);
+      if (parts[1] === 'documentos') itens = itens.filter((d) => !d.restrito || podeVerDocumentoRestrito(user)).map(documentoEnriquecido);
       if (parts[1] === 'medicoes') itens = itens.map((m) => ({ ...m, ...medicaoValores(m) }));
       if (parts[1] === 'fornecedores') {
         const desempenho = desempenhoFornecedores();
