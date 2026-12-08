@@ -1,0 +1,1 @@
+{"description":"Sistema próprio da J4 Projetos & Construções LTDA — web app compartilhável com funcionários","engines":{"node":">=18"},"name":"sistema-j4","private":true,"scripts":{"start":"node server.js","test":"node tests/smoke.mjs"},"version":"1.0.0"}
