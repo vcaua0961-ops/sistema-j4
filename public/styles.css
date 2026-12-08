@@ -284,3 +284,16 @@ a.btn{display:inline-block;text-decoration:none;text-align:center}
   .ciclo-grade{grid-template-columns:1fr 1fr}
   .ciclo-grade strong{font-size:1.05rem}
 }
+
+/* Glossário + ajustes do ciclo: sem vão na grade 30/60/90 e cartões por obra no celular */
+.ciclo-principal{grid-template-columns:minmax(180px,.85fr) minmax(220px,1.15fr);gap:1.4rem}
+.ciclo-grade.ciclo-buracos{grid-template-columns:repeat(3,1fr)}
+.ciclo-obras-cards{display:none}
+@media(max-width:860px){
+  .ciclo-principal{grid-template-columns:1fr 1fr;gap:.8rem}
+  .ciclo-grade.ciclo-buracos{grid-template-columns:repeat(3,1fr);gap:.5rem}
+  .ciclo-grade.ciclo-buracos>div{padding:.65rem}
+  .ciclo-grade.ciclo-buracos strong{font-size:.98rem}
+  .ciclo-obras-cards{display:grid}
+  .ciclo-obras-tabela{display:none}
+}

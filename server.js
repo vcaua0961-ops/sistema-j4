@@ -20,7 +20,7 @@ const SESSION_DAYS = 7;
 
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
-const MODULES = ['dashboard', 'crm', 'propostas', 'obras', 'cronograma', 'diario', 'qualidade', 'compras', 'cotacoes', 'estoque', 'tarefas', 'medicoes', 'documentos', 'contratos', 'composicoes', 'orcamento', 'financeiro', 'indicadores', 'clientes', 'fornecedores', 'rh', 'usuarios', 'auditoria'];
+const MODULES = ['dashboard', 'crm', 'propostas', 'obras', 'cronograma', 'diario', 'qualidade', 'compras', 'cotacoes', 'estoque', 'tarefas', 'medicoes', 'documentos', 'contratos', 'composicoes', 'orcamento', 'financeiro', 'indicadores', 'clientes', 'fornecedores', 'posvenda', 'rh', 'usuarios', 'auditoria'];
 const ROLES = ['dono', 'engenheiro', 'encarregado', 'financeiro', 'compras', 'rh', 'campo'];
 
 function perms(spec) {
@@ -33,18 +33,18 @@ function perms(spec) {
 }
 const ROLE_PERMS = {
   dono: perms(Object.fromEntries(MODULES.map((m) => [m, 'edit']))),
-  engenheiro: perms({ dashboard: 'view', crm: 'view', propostas: 'edit', obras: 'edit', cronograma: 'edit', diario: 'edit', qualidade: 'edit', compras: 'edit', cotacoes: 'edit', estoque: 'view', tarefas: 'edit', medicoes: 'edit', documentos: 'edit', contratos: 'view', composicoes: 'edit', orcamento: 'edit', financeiro: 'view', indicadores: 'view', clientes: 'edit', fornecedores: 'view', rh: 'view' }),
-  encarregado: perms({ dashboard: 'view', obras: 'view', cronograma: 'view', diario: 'edit', qualidade: 'edit', compras: 'edit', estoque: 'view', tarefas: 'edit', documentos: 'view' }),
-  financeiro: perms({ dashboard: 'view', crm: 'view', propostas: 'view', obras: 'view', cronograma: 'view', compras: 'view', cotacoes: 'view', estoque: 'view', tarefas: 'view', medicoes: 'view', documentos: 'view', contratos: 'edit', composicoes: 'view', orcamento: 'view', financeiro: 'edit', indicadores: 'view', clientes: 'edit', fornecedores: 'edit' }),
+  engenheiro: perms({ dashboard: 'view', crm: 'view', propostas: 'edit', obras: 'edit', cronograma: 'edit', diario: 'edit', qualidade: 'edit', compras: 'edit', cotacoes: 'edit', estoque: 'view', tarefas: 'edit', medicoes: 'edit', documentos: 'edit', contratos: 'view', composicoes: 'edit', orcamento: 'edit', financeiro: 'view', indicadores: 'view', clientes: 'edit', fornecedores: 'view', posvenda: 'edit', rh: 'view' }),
+  encarregado: perms({ dashboard: 'view', obras: 'view', cronograma: 'view', diario: 'edit', qualidade: 'edit', compras: 'edit', estoque: 'view', tarefas: 'edit', documentos: 'view', posvenda: 'view' }),
+  financeiro: perms({ dashboard: 'view', crm: 'view', propostas: 'view', obras: 'view', cronograma: 'view', compras: 'view', cotacoes: 'view', estoque: 'view', tarefas: 'view', medicoes: 'view', documentos: 'view', contratos: 'edit', composicoes: 'view', orcamento: 'view', financeiro: 'edit', indicadores: 'view', clientes: 'edit', fornecedores: 'edit', posvenda: 'view' }),
   compras: perms({ dashboard: 'view', obras: 'view', cronograma: 'view', compras: 'edit', cotacoes: 'edit', estoque: 'edit', tarefas: 'view', documentos: 'view', composicoes: 'view', orcamento: 'view', fornecedores: 'edit', financeiro: 'view' }),
-  rh: perms({ dashboard: 'view', obras: 'view', cronograma: 'view', diario: 'view', qualidade: 'view', tarefas: 'edit', documentos: 'view', rh: 'edit' }),
+  rh: perms({ dashboard: 'view', obras: 'view', cronograma: 'view', diario: 'view', qualidade: 'view', tarefas: 'edit', documentos: 'view', posvenda: 'view', rh: 'edit' }),
   campo: perms({ dashboard: 'view', obras: 'view', cronograma: 'view', diario: 'edit', qualidade: 'view', estoque: 'view', tarefas: 'view' }),
 };
 
 function emptyDb() {
   return {
     users: [], sessions: [], propostas: [], obras: [], clientes: [], fornecedores: [],
-    compras: [], cotacoes: [], estoque: [], tarefas: [], medicoes: [], documentos: [], orcamento: [], composicoes: [], oportunidades: [], contratos: [], checklists: [], pendencias: [], contasBancarias: [], presencas: [], rhDocumentos: [], lancamentos: [], diario: [], rh: [], transacoesBanco: [], auditoria: [],
+    compras: [], cotacoes: [], estoque: [], tarefas: [], medicoes: [], documentos: [], orcamento: [], composicoes: [], oportunidades: [], contratos: [], checklists: [], pendencias: [], contasBancarias: [], presencas: [], rhDocumentos: [], assistencias: [], metas: [], lancamentos: [], diario: [], rh: [], transacoesBanco: [], auditoria: [],
     seedPainelMuseV1: false,
   };
 }
@@ -245,23 +245,25 @@ const COLLECTIONS = {
   clientes: { module: 'clientes', fields: ['nome', 'documento', 'telefone', 'email', 'endereco', 'observacoes'], numbers: [] },
   fornecedores: { module: 'fornecedores', fields: ['nome', 'documento', 'telefone', 'email', 'categoria', 'observacoes'], numbers: [] },
   obras: { module: 'obras', fields: ['nome', 'clienteId', 'clienteNome', 'endereco', 'responsavel', 'status', 'dataInicio', 'dataPrevisao', 'orcamento', 'progresso', 'areaM2', 'observacoes'], numbers: ['orcamento', 'progresso', 'areaM2'] },
-  compras: { module: 'compras', fields: ['obraId', 'etapa', 'item', 'quantidade', 'unidade', 'urgencia', 'observacoes', 'status', 'fornecedorId', 'valorEstimado'], numbers: ['quantidade', 'valorEstimado'] },
-  lancamentos: { module: 'financeiro', fields: ['obraId', 'tipo', 'descricao', 'categoria', 'centroCusto', 'contaBancariaId', 'valor', 'competencia', 'vencimento', 'pagoEm', 'status', 'fornecedorId', 'clienteId', 'observacoes'], numbers: ['valor'] },
-  rh: { module: 'rh', fields: ['nome', 'cargo', 'obraId', 'telefone', 'documento', 'admissao', 'status', 'avaliacao', 'asoVencimento', 'nrVencimento', 'observacoes'], numbers: [] },
+  compras: { module: 'compras', fields: ['obraId', 'etapa', 'item', 'quantidade', 'unidade', 'urgencia', 'observacoes', 'status', 'fornecedorId', 'fornecedorNome', 'valorEstimado', 'dataPedido', 'dataPrometida', 'dataEntrega'], numbers: ['quantidade', 'valorEstimado'] },
+  lancamentos: { module: 'financeiro', fields: ['obraId', 'tipo', 'descricao', 'categoria', 'centroCusto', 'contaBancariaId', 'valor', 'competencia', 'vencimento', 'pagoEm', 'status', 'fornecedorId', 'clienteId', 'natureza', 'comportamento', 'recorrente', 'observacoes'], numbers: ['valor'] },
+  rh: { module: 'rh', fields: ['nome', 'cargo', 'obraId', 'telefone', 'documento', 'admissao', 'desligamento', 'motivoDesligamento', 'status', 'avaliacao', 'asoVencimento', 'nrVencimento', 'observacoes'], numbers: [] },
   estoque: { module: 'estoque', fields: ['nome', 'categoria', 'unidade', 'quantidade', 'estoqueMinimo', 'custoUnitario', 'obraId', 'local', 'observacoes'], numbers: ['quantidade', 'estoqueMinimo', 'custoUnitario'] },
   cotacoes: { module: 'cotacoes', fields: ['obraId', 'compraId', 'item', 'fornecedorId', 'fornecedorNome', 'valor', 'prazoDias', 'condicoes', 'status', 'observacoes'], numbers: ['valor', 'prazoDias'] },
   tarefas: { module: 'tarefas', fields: ['titulo', 'descricao', 'responsavel', 'obraId', 'prazo', 'prioridade', 'status'], numbers: [] },
-  medicoes: { module: 'medicoes', fields: ['obraId', 'titulo', 'periodo', 'data', 'percentual', 'valor', 'status', 'observacoes'], numbers: ['percentual', 'valor'] },
-  documentos: { module: 'documentos', fields: ['obraId', 'titulo', 'tipo', 'observacoes'], numbers: [] },
+  medicoes: { module: 'medicoes', fields: ['obraId', 'titulo', 'periodo', 'data', 'percentual', 'valor', 'retencaoPercentual', 'retencaoValor', 'impostosValor', 'descontosValor', 'valorLiquido', 'garantiaMeses', 'garantiaAte', 'status', 'observacoes'], numbers: ['percentual', 'valor', 'retencaoPercentual', 'retencaoValor', 'impostosValor', 'descontosValor', 'valorLiquido', 'garantiaMeses'] },
+  documentos: { module: 'documentos', fields: ['obraId', 'titulo', 'tipo', 'numero', 'responsavel', 'validade', 'statusDocumento', 'revisao', 'observacoes'], numbers: [] },
   orcamento: { module: 'orcamento', fields: ['obraId', 'categoria', 'descricao', 'composicaoId', 'codigo', 'unidade', 'quantidade', 'precoUnitario', 'bdiPercentual', 'valorPrevisto'], numbers: ['quantidade', 'precoUnitario', 'bdiPercentual', 'valorPrevisto'] },
   composicoes: { module: 'composicoes', fields: ['codigo', 'nome', 'unidade', 'fonte', 'observacoes'], numbers: [] },
   oportunidades: { module: 'crm', fields: ['nome', 'contato', 'email', 'telefone', 'origem', 'responsavel', 'valor', 'etapaFunil', 'proximoFollowUp', 'clienteId', 'propostaId', 'observacoes'], numbers: ['valor'] },
-  contratos: { module: 'contratos', fields: ['obraId', 'clienteId', 'fornecedorId', 'parteNome', 'titulo', 'tipo', 'valor', 'dataInicio', 'dataFim', 'statusAssinatura', 'status', 'observacoes'], numbers: ['valor'] },
+  contratos: { module: 'contratos', fields: ['obraId', 'clienteId', 'fornecedorId', 'parteNome', 'titulo', 'tipo', 'valor', 'dataInicio', 'dataFim', 'statusAssinatura', 'status', 'garantiaMeses', 'garantiaAte', 'observacoes'], numbers: ['valor', 'garantiaMeses'] },
   checklists: { module: 'qualidade', fields: ['obraId', 'titulo', 'tipo', 'data', 'responsavel', 'status', 'observacoes'], numbers: [] },
   pendencias: { module: 'qualidade', fields: ['obraId', 'checklistId', 'titulo', 'descricao', 'responsavel', 'prazo', 'prioridade', 'status'], numbers: [] },
   contasBancarias: { module: 'financeiro', fields: ['banco', 'agencia', 'conta', 'tipo', 'saldoInicial', 'observacoes'], numbers: ['saldoInicial'] },
   presencas: { module: 'rh', fields: ['rhId', 'nome', 'obraId', 'data', 'status', 'observacoes'], numbers: [] },
   rhDocumentos: { module: 'rh', fields: ['rhId', 'nome', 'tipo', 'validade', 'status', 'observacoes'], numbers: [] },
+  assistencias: { module: 'posvenda', fields: ['obraId', 'clienteId', 'clienteNome', 'titulo', 'descricao', 'tipo', 'status', 'responsavel', 'prazo', 'slaHoras', 'nps', 'dataAbertura', 'dataConclusao', 'observacoes'], numbers: ['slaHoras', 'nps'] },
+  metas: { module: 'financeiro', fields: ['mes', 'receitaMeta', 'margemMeta', 'caixaMeta', 'obrasMeta', 'observacoes'], numbers: ['receitaMeta', 'margemMeta', 'caixaMeta', 'obrasMeta'] },
 };
 function pickFields(cfg, body) {
   const out = {};
@@ -457,51 +459,231 @@ function cronogramaData(user) {
   const datas = itens.flatMap((i) => [i.dataInicio, i.dataFim]).filter(Boolean).sort();
   return { hoje, inicio: datas[0] || hoje, fim: datas[datas.length - 1] || hoje, itens, atrasadas: itens.filter((i) => i.atrasada).length };
 }
+
+/* ---------- Glossário: classificação, saldo bancário e indicadores empresariais ---------- */
+const valorAbs = (l) => Math.abs(num(l && l.valor));
+const somaLanc = (arr) => round2(arr.reduce((a, l) => a + valorAbs(l), 0));
+const refCompetencia = (l) => l.competencia || l.vencimento || l.pagoEm || '';
+const ehImposto = (l) => /imposto|tribut|iss\b|inss|fgts|simples nacional|taxa/i.test(String(l.categoria || ''));
+const ehCustoDireto = (l) => l.tipo === 'despesa' && !ehImposto(l) && l.natureza !== 'capex'
+  && ((!!l.obraId && !/admin|escritório|escritorio|contabil|marketing/i.test(String(l.categoria || ''))) || /material|insumo|mão de obra|mao de obra|empreiteiro|loca|equipamento|ferramenta|frete|combust/i.test(String(l.categoria || '')));
+function normalizarLancamento(item) {
+  item.natureza = ['opex', 'capex'].includes(item.natureza) ? item.natureza : (item.tipo === 'despesa' ? 'opex' : '');
+  item.comportamento = ['fixo', 'variavel'].includes(item.comportamento) ? item.comportamento : '';
+  item.recorrente = ['sim', 'nao'].includes(item.recorrente) ? item.recorrente : 'nao';
+  return item;
+}
+function saldoBancarioData() {
+  const saldoInicial = round2(db.contasBancarias.reduce((a, c) => a + num(c.saldoInicial), 0));
+  const pagos = db.lancamentos.filter((l) => l.status === 'pago');
+  const movimentoLancamentos = round2(pagos.reduce((a, l) => a + (l.tipo === 'receita' ? valorAbs(l) : -valorAbs(l)), 0));
+  // Movimentação do extrato ainda sem lançamento também já está no banco.
+  const bancoSemLancamento = round2(db.transacoesBanco.filter((t) => !t.lancamentoId)
+    .reduce((a, t) => a + num(t.valor), 0));
+  const contas = db.contasBancarias.map((c) => {
+    const mov = pagos.filter((l) => l.contaBancariaId === c.id)
+      .reduce((a, l) => a + (l.tipo === 'receita' ? valorAbs(l) : -valorAbs(l)), 0);
+    return { ...c, saldoAtual: round2(num(c.saldoInicial) + mov) };
+  });
+  return {
+    saldoInicial, movimentoLancamentosPagos: movimentoLancamentos,
+    bancoSemLancamento, saldoBancario: round2(saldoInicial + movimentoLancamentos + bancoSemLancamento),
+    contas,
+    semContaVinculada: round2(pagos.filter((l) => !l.contaBancariaId)
+      .reduce((a, l) => a + (l.tipo === 'receita' ? valorAbs(l) : -valorAbs(l)), 0)),
+  };
+}
+function medicaoValores(m) {
+  const bruto = Math.abs(num(m.valor));
+  const retencao = num(m.retencaoValor) > 0 ? Math.abs(num(m.retencaoValor))
+    : round2(bruto * Math.abs(num(m.retencaoPercentual)) / 100);
+  const impostos = Math.abs(num(m.impostosValor));
+  const descontos = Math.abs(num(m.descontosValor));
+  return { valorBruto: round2(bruto), retencaoValor: round2(retencao), impostosValor: round2(impostos),
+    descontosValor: round2(descontos), valorLiquido: round2(Math.max(0, bruto - retencao - impostos - descontos)) };
+}
+function aplicarMedicaoValores(m) { Object.assign(m, medicaoValores(m)); return m; }
+function compraLeadTime(c) {
+  const lead = dataValida(c.dataPedido) && dataValida(c.dataEntrega) ? diasEntre(c.dataPedido, c.dataEntrega) : null;
+  const atraso = dataValida(c.dataPrometida) && dataValida(c.dataEntrega) ? diasEntre(c.dataPrometida, c.dataEntrega) : null;
+  return { ...c, leadTimeDias: lead, atrasoEntregaDias: atraso };
+}
+function desempenhoFornecedores() {
+  const grupos = new Map();
+  for (const c of db.compras.map(compraLeadTime)) {
+    const nome = c.fornecedorNome || (db.fornecedores.find((f) => f.id === c.fornecedorId) || {}).nome || '';
+    if (!nome) continue;
+    if (!grupos.has(nome)) grupos.set(nome, []);
+    grupos.get(nome).push(c);
+  }
+  return [...grupos.entries()].map(([nome, compras]) => {
+    const entregues = compras.filter((c) => c.leadTimeDias !== null);
+    const comPromessa = compras.filter((c) => c.atrasoEntregaDias !== null);
+    return { nome, compras: compras.length, entregues: entregues.length,
+      leadTimeMedioDias: entregues.length ? round1(entregues.reduce((a, c) => a + c.leadTimeDias, 0) / entregues.length) : null,
+      atrasoMedioDias: comPromessa.length ? round1(comPromessa.reduce((a, c) => a + c.atrasoEntregaDias, 0) / comPromessa.length) : null,
+      entregasNoPrazoPercentual: comPromessa.length ? round2((comPromessa.filter((c) => c.atrasoEntregaDias <= 0).length / comPromessa.length) * 100) : null };
+  });
+}
+function documentoEnriquecido(d) {
+  const dias = dataValida(d.validade) ? diasEntre(hojeIso(), d.validade) : null;
+  return { ...d, diasParaVencer: dias, vencido: dias !== null && dias < 0, vencendo: dias !== null && dias >= 0 && dias <= 30 };
+}
+function metasData() {
+  const mes = hojeIso().slice(0, 7);
+  const meta = [...db.metas].filter((m) => m.mes === mes).sort((a, b) => String(b.criadoEm).localeCompare(String(a.criadoEm)))[0] || null;
+  const doMes = db.lancamentos.filter((l) => String(l.pagoEm || '').slice(0, 7) === mes && l.status === 'pago');
+  const receita = somaLanc(doMes.filter((l) => l.tipo === 'receita'));
+  const despesas = somaLanc(doMes.filter((l) => l.tipo === 'despesa'));
+  const margem = receita > 0 ? round2(((receita - despesas) / receita) * 100) : null;
+  const caixa = saldoBancarioData().saldoBancario;
+  const obrasAtivas = db.obras.filter((o) => !/conclu|entregue|cancel/i.test(String(o.status || ''))).length;
+  const progresso = (atual, alvo) => (atual !== null && num(alvo) > 0 ? Math.min(100, Math.max(0, Math.round((atual / num(alvo)) * 100))) : null);
+  return { mes, meta, atual: { receita, margemPercentual: margem, caixa, obrasAtivas },
+    progresso: meta ? { receita: progresso(receita, meta.receitaMeta), margem: progresso(margem, meta.margemMeta),
+      caixa: progresso(caixa, meta.caixaMeta), obras: progresso(obrasAtivas, meta.obrasMeta) } : null };
+}
+function empresaIndicadores() {
+  const hoje = hojeIso();
+  const inicio90 = new Date(`${hoje}T00:00:00Z`); inicio90.setUTCDate(inicio90.getUTCDate() - 90);
+  const inicio90Iso = inicio90.toISOString().slice(0, 10);
+  const ultimos90 = db.lancamentos.filter((l) => { const r = refCompetencia(l); return r > inicio90Iso && r <= hoje; });
+  const receitas90 = somaLanc(ultimos90.filter((l) => l.tipo === 'receita'));
+  const fixos90 = somaLanc(ultimos90.filter((l) => l.tipo === 'despesa' && l.natureza !== 'capex' && (l.comportamento === 'fixo' || l.recorrente === 'sim')));
+  const variaveis90 = somaLanc(ultimos90.filter((l) => l.tipo === 'despesa' && l.natureza !== 'capex' && l.comportamento === 'variavel'));
+  const custoFixoMensal = round2(fixos90 / 3);
+  const razaoVariavel = receitas90 > 0 && variaveis90 > 0 ? variaveis90 / receitas90 : null;
+  const breakEvenMensal = custoFixoMensal > 0 && razaoVariavel !== null && razaoVariavel < 1
+    ? round2(custoFixoMensal / (1 - razaoVariavel)) : null;
+  const pagos90 = db.lancamentos.filter((l) => l.status === 'pago' && dataValida(l.pagoEm) && l.pagoEm > inicio90Iso && l.pagoEm <= hoje);
+  const entradas90 = somaLanc(pagos90.filter((l) => l.tipo === 'receita'));
+  const saidas90 = somaLanc(pagos90.filter((l) => l.tipo === 'despesa'));
+  const burnRateMensal = pagos90.length ? round2(Math.max(0, (saidas90 - entradas90) / 3)) : null;
+  const saldo = saldoBancarioData();
+  const runwayMeses = burnRateMensal === null ? null
+    : burnRateMensal <= 0 ? null : round1(Math.max(0, saldo.saldoBancario) / burnRateMensal);
+  const aprovadas = db.propostas.filter((p) => p.status === 'aprovada' && num(p.valor) > 0);
+  const obrasComValor = db.obras.filter((o) => num(o.orcamento) > 0);
+  const clientesMap = new Map();
+  const clienteDe = (id, nome) => {
+    const chave = id || String(nome || '').trim().toLowerCase();
+    if (!chave) return null;
+    if (!clientesMap.has(chave)) clientesMap.set(chave, { clienteId: id || '', clienteNome: nome || 'Cliente', receitaRecebida: 0, despesasObras: 0, propostasAprovadas: 0, valorAprovado: 0 });
+    return clientesMap.get(chave);
+  };
+  for (const c of db.clientes) clienteDe(c.id, c.nome);
+  for (const p of aprovadas) { const c = clienteDe(p.clienteId, p.clienteNome); if (c) { c.propostasAprovadas += 1; c.valorAprovado += num(p.valor); } }
+  for (const l of db.lancamentos.filter((x) => x.status === 'pago')) {
+    const obra = db.obras.find((o) => o.id === l.obraId);
+    const c = clienteDe(l.clienteId || (obra && obra.clienteId), obra && obra.clienteNome);
+    if (!c) continue;
+    if (l.tipo === 'receita') c.receitaRecebida += valorAbs(l);
+    else if (l.obraId) c.despesasObras += valorAbs(l);
+  }
+  const porCliente = [...clientesMap.values()].map((c) => ({ ...c,
+    receitaRecebida: round2(c.receitaRecebida), despesasObras: round2(c.despesasObras),
+    margemAcumulada: round2(c.receitaRecebida - c.despesasObras),
+    margemPercentual: c.receitaRecebida > 0 ? round2(((c.receitaRecebida - c.despesasObras) / c.receitaRecebida) * 100) : null,
+    valorAprovado: round2(c.valorAprovado) }))
+    .filter((c) => c.receitaRecebida || c.valorAprovado || c.despesasObras)
+    .sort((a, b) => b.receitaRecebida - a.receitaRecebida);
+  const npsItens = db.assistencias.filter((a) => a.nps !== '' && a.nps !== null && a.nps !== undefined && num(a.nps) >= 0 && num(a.nps) <= 10);
+  const desligados12 = db.rh.filter((x) => dataValida(x.desligamento) && diasEntre(x.desligamento, hoje) >= 0 && diasEntre(x.desligamento, hoje) <= 365);
+  const ativosRh = db.rh.filter((x) => !x.desligamento && !/deslig|inativ/i.test(String(x.status || ''))).length;
+  const baseRh = ativosRh + desligados12.length;
+  return {
+    saldoBancario: saldo,
+    breakEven: { mensal: breakEvenMensal, custoFixoMensal, razaoVariavelPercentual: razaoVariavel === null ? null : round2(razaoVariavel * 100),
+      semBase: breakEvenMensal === null, base: 'Últimos 90 dias: custos fixos/recorrentes e razão de custos variáveis sobre receitas (competência).' },
+    burnRateMensal, runwayMeses, runwaySemQueima: burnRateMensal === 0,
+    ticketMedioPropostasAprovadas: aprovadas.length ? round2(aprovadas.reduce((a, p) => a + num(p.valor), 0) / aprovadas.length) : null,
+    ticketMedioObras: obrasComValor.length ? round2(obrasComValor.reduce((a, o) => a + num(o.orcamento), 0) / obrasComValor.length) : null,
+    porCliente, metas: metasData(),
+    posvenda: { abertas: db.assistencias.filter((a) => a.status !== 'concluida').length,
+      vencidas: db.assistencias.filter((a) => a.status !== 'concluida' && dataValida(a.prazo) && a.prazo < hoje).length,
+      npsMedio: npsItens.length ? round1(npsItens.reduce((a, x) => a + num(x.nps), 0) / npsItens.length) : null,
+      npsRespostas: npsItens.length },
+    rh: { ativos: ativosRh, desligados12Meses: desligados12.length,
+      turnover12MesesPercentual: baseRh > 0 && desligados12.length ? round2((desligados12.length / baseRh) * 100) : (baseRh > 0 ? 0 : null) },
+  };
+}
 function dreData(inicio, fim, obraId) {
   const lanc = db.lancamentos.filter((l) => {
-    const ref = l.pagoEm || l.vencimento || '';
+    const ref = refCompetencia(l);
     if (inicio && ref < inicio) return false;
     if (fim && ref > fim) return false;
     if (obraId && l.obraId !== obraId) return false;
     return true;
   });
-  const grupo = (tipo) => {
+  const grupo = (arr) => {
     const porCategoria = {};
-    for (const l of lanc.filter((x) => x.tipo === tipo)) {
+    for (const l of arr) {
       const cat = l.categoria || 'Sem categoria';
-      porCategoria[cat] = (porCategoria[cat] || 0) + Math.abs(l.valor);
+      porCategoria[cat] = (porCategoria[cat] || 0) + valorAbs(l);
     }
     return Object.entries(porCategoria).map(([categoria, valor]) => ({ categoria, valor: round2(valor) })).sort((a, b) => b.valor - a.valor);
   };
-  const receitas = grupo('receita'); const despesas = grupo('despesa');
-  const totalReceitas = round2(receitas.reduce((a, x) => a + x.valor, 0));
-  const totalDespesas = round2(despesas.reduce((a, x) => a + x.valor, 0));
+  const receitasArr = lanc.filter((l) => l.tipo === 'receita');
+  const despesasArr = lanc.filter((l) => l.tipo === 'despesa');
+  const impostosArr = despesasArr.filter(ehImposto);
+  const custoDiretoArr = despesasArr.filter(ehCustoDireto);
+  const capexArr = despesasArr.filter((l) => l.natureza === 'capex' && !ehImposto(l));
+  const operacionaisArr = despesasArr.filter((l) => !ehImposto(l) && !ehCustoDireto(l) && l.natureza !== 'capex');
+  const totalReceitas = somaLanc(receitasArr);
+  const impostos = somaLanc(impostosArr);
+  const custoDireto = somaLanc(custoDiretoArr);
+  const despesasOperacionais = somaLanc(operacionaisArr);
+  const capex = somaLanc(capexArr);
+  const totalDespesas = somaLanc(despesasArr);
+  const lucroBruto = round2(totalReceitas - impostos - custoDireto);
+  const resultadoOperacional = round2(lucroBruto - despesasOperacionais);
+  const resultado = round2(totalReceitas - totalDespesas);
   const centros = {};
   for (const l of lanc) {
     const cc = l.centroCusto || (l.obraId ? ((db.obras.find((o) => o.id === l.obraId) || {}).nome || 'Obra') : 'Empresa');
     centros[cc] = centros[cc] || { centroCusto: cc, receitas: 0, despesas: 0 };
-    if (l.tipo === 'receita') centros[cc].receitas += Math.abs(l.valor); else centros[cc].despesas += Math.abs(l.valor);
+    if (l.tipo === 'receita') centros[cc].receitas += valorAbs(l); else centros[cc].despesas += valorAbs(l);
   }
+  const pagos = lanc.filter((l) => l.status === 'pago');
+  const abertos = lanc.filter((l) => l.status !== 'pago');
   return {
+    nome: 'DRE simplificado (por competência)',
+    nota: 'Não é DRE contábil formal: usa lançamentos do sistema, competência quando houver e classificação OPEX/CAPEX/categoria.',
     inicio: inicio || '', fim: fim || '', obraId: obraId || '',
-    receitas, despesas, totalReceitas, totalDespesas,
-    resultado: round2(totalReceitas - totalDespesas),
-    margemPercentual: totalReceitas > 0 ? round2(((totalReceitas - totalDespesas) / totalReceitas) * 100) : null,
+    receitas: grupo(receitasArr), despesas: grupo(despesasArr),
+    receitaBruta: totalReceitas, totalReceitas, impostos, custoDireto,
+    lucroBruto, margemBrutaPercentual: totalReceitas > 0 ? round2((lucroBruto / totalReceitas) * 100) : null,
+    despesasOperacionais, capex, resultadoOperacional, totalDespesas, resultado,
+    margemLiquidaPercentual: totalReceitas > 0 ? round2((resultado / totalReceitas) * 100) : null,
+    margemPercentual: totalReceitas > 0 ? round2((resultado / totalReceitas) * 100) : null,
+    realizado: { receitas: somaLanc(pagos.filter((l) => l.tipo === 'receita')),
+      despesas: somaLanc(pagos.filter((l) => l.tipo === 'despesa')) },
+    previstoAberto: { receitas: somaLanc(abertos.filter((l) => l.tipo === 'receita')),
+      despesas: somaLanc(abertos.filter((l) => l.tipo === 'despesa')) },
     centrosCusto: Object.values(centros).map((c) => ({ ...c, receitas: round2(c.receitas), despesas: round2(c.despesas), resultado: round2(c.receitas - c.despesas) })),
   };
 }
 function fluxoProjetado() {
-  const meses = []; let acumulado = 0;
-  const dashLanc = db.lancamentos;
-  acumulado = dashLanc.filter((l) => l.status === 'pago').reduce((a, l) => a + (l.tipo === 'receita' ? Math.abs(l.valor) : -Math.abs(l.valor)), 0);
+  const meses = [];
+  let acumulado = saldoBancarioData().saldoBancario;
+  const mesAtual = hojeIso().slice(0, 7);
   for (let i = 0; i < 6; i += 1) {
     const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + i);
     const chave = d.toISOString().slice(0, 7);
-    const pend = dashLanc.filter((l) => l.status !== 'pago' && String(l.vencimento || '').slice(0, 7) === chave);
-    const entradas = pend.filter((l) => l.tipo === 'receita').reduce((a, l) => a + Math.abs(l.valor), 0);
-    const saidas = pend.filter((l) => l.tipo === 'despesa').reduce((a, l) => a + Math.abs(l.valor), 0);
-    acumulado += entradas - saidas;
-    meses.push({ mes: chave, entradas: round2(entradas), saidas: round2(saidas), saldoProjetado: round2(acumulado) });
+    const pend = db.lancamentos.filter((l) => {
+      if (l.status === 'pago') return false;
+      const vencMes = String(l.vencimento || '').slice(0, 7);
+      // Vencidos e sem vencimento entram já no primeiro mês: não somem do forecast.
+      if (i === 0) return !vencMes || vencMes <= mesAtual;
+      return vencMes === chave;
+    });
+    const entradas = somaLanc(pend.filter((l) => l.tipo === 'receita'));
+    const saidas = somaLanc(pend.filter((l) => l.tipo === 'despesa'));
+    const vencidos = i === 0 ? pend.filter((l) => !l.vencimento || l.vencimento < hojeIso()) : [];
+    acumulado = round2(acumulado + entradas - saidas);
+    meses.push({ mes: chave, entradas, saidas, saldoProjetado: acumulado,
+      vencidosEntradas: somaLanc(vencidos.filter((l) => l.tipo === 'receita')),
+      vencidosSaidas: somaLanc(vencidos.filter((l) => l.tipo === 'despesa')) });
   }
   return meses;
 }
@@ -570,8 +752,8 @@ function cicloCaixaData(user) {
     : db.estoque;
   // Medição aprovada normalmente já vira lançamento; se alguma aprovada ainda
   // não tiver lançamento, ela conta como a receber (sem duplicar).
-  const medicoesAReceber = medicoes.filter((m) => m.status === 'aprovada' && !m.lancamentoId && num(m.valor) > 0);
-  const medicoesPendentes = medicoes.filter((m) => m.status === 'pendente' && num(m.valor) > 0);
+  const medicoesAReceber = medicoes.filter((m) => m.status === 'aprovada' && !m.lancamentoId && medicaoValores(m).valorLiquido > 0);
+  const medicoesPendentes = medicoes.filter((m) => m.status === 'pendente' && medicaoValores(m).valorLiquido > 0);
 
   const valorEstoqueItem = (i) => (num(i.quantidade) > 0 && num(i.custoUnitario) > 0
     ? num(i.quantidade) * num(i.custoUnitario) : 0);
@@ -609,7 +791,7 @@ function cicloCaixaData(user) {
   const aReceberLancamentos = lancamentos
     .filter((l) => l.tipo === 'receita' && l.status !== 'pago')
     .reduce((a, l) => a + Math.abs(num(l.valor)), 0);
-  const aReceberMedicoes = medicoesAReceber.reduce((a, m) => a + Math.abs(num(m.valor)), 0);
+  const aReceberMedicoes = medicoesAReceber.reduce((a, m) => a + medicaoValores(m).valorLiquido, 0);
   const aPagar = lancamentos
     .filter((l) => l.tipo === 'despesa' && l.status !== 'pago')
     .reduce((a, l) => a + Math.abs(num(l.valor)), 0);
@@ -621,7 +803,7 @@ function cicloCaixaData(user) {
     const venceAte = (data) => !dataValida(data) || data <= limiteIso; // inclui vencidos e sem vencimento
     const receber = lanc.filter((l) => l.tipo === 'receita' && l.status !== 'pago' && venceAte(l.vencimento))
       .reduce((a, l) => a + Math.abs(num(l.valor)), 0)
-      + meds.filter((m) => venceAte(m.data)).reduce((a, m) => a + Math.abs(num(m.valor)), 0);
+      + meds.filter((m) => venceAte(m.data)).reduce((a, m) => a + medicaoValores(m).valorLiquido, 0);
     const pagar = lanc.filter((l) => l.tipo === 'despesa' && l.status !== 'pago' && venceAte(l.vencimento))
       .reduce((a, l) => a + Math.abs(num(l.valor)), 0);
     return {
@@ -651,7 +833,7 @@ function cicloCaixaData(user) {
   const porObra = [...grupos.values()].map((g) => {
     const rec = g.lancamentos.filter((l) => l.tipo === 'receita' && l.status !== 'pago')
       .reduce((a, l) => a + Math.abs(num(l.valor)), 0)
-      + g.medicoes.reduce((a, m) => a + Math.abs(num(m.valor)), 0);
+      + g.medicoes.reduce((a, m) => a + medicaoValores(m).valorLiquido, 0);
     const pag = g.lancamentos.filter((l) => l.tipo === 'despesa' && l.status !== 'pago')
       .reduce((a, l) => a + Math.abs(num(l.valor)), 0);
     const pmrObra = prazoLancamentos(g.lancamentos, 'receita', hoje);
@@ -715,7 +897,7 @@ function cicloCaixaData(user) {
     },
     medicoesPendentes: {
       quantidade: medicoesPendentes.length,
-      valor: round2(medicoesPendentes.reduce((a, m) => a + Math.abs(num(m.valor)), 0)),
+      valor: round2(medicoesPendentes.reduce((a, m) => a + medicaoValores(m).valorLiquido, 0)),
     },
     buracos, porObra, tendencia, alertas,
     contasVencidas: {
@@ -728,14 +910,28 @@ function indicadoresData(user) {
   const obras = visibleObras(user); const hoje = hojeIso();
   const porObra = obras.map((o) => {
     const ls = db.lancamentos.filter((l) => l.obraId === o.id);
-    const receitas = ls.filter((l) => l.tipo === 'receita').reduce((a, l) => a + Math.abs(l.valor), 0);
-    const despesas = ls.filter((l) => l.tipo === 'despesa').reduce((a, l) => a + Math.abs(l.valor), 0);
-    const resultado = receitas - despesas;
+    const receitas = somaLanc(ls.filter((l) => l.tipo === 'receita'));
+    const despesas = somaLanc(ls.filter((l) => l.tipo === 'despesa'));
+    const receitasPagas = somaLanc(ls.filter((l) => l.tipo === 'receita' && l.status === 'pago'));
+    const despesasPagas = somaLanc(ls.filter((l) => l.tipo === 'despesa' && l.status === 'pago'));
+    const custoDireto = somaLanc(ls.filter(ehCustoDireto));
+    const custoDiretoPago = somaLanc(ls.filter((l) => ehCustoDireto(l) && l.status === 'pago'));
+    const impostos = somaLanc(ls.filter((l) => l.tipo === 'despesa' && ehImposto(l)));
+    const resultado = round2(receitas - despesas);
+    const resultadoRealizado = round2(receitasPagas - despesasPagas);
+    const margem = (rec, custo) => (rec > 0 ? round2(((rec - custo) / rec) * 100) : null);
     return {
       obraId: o.id, obraNome: o.nome, progresso: obraProgresso(o), orcamento: num(o.orcamento), areaM2: num(o.areaM2),
-      receitas: round2(receitas), despesas: round2(despesas), resultado: round2(resultado),
-      margemPercentual: receitas > 0 ? round2((resultado / receitas) * 100) : null,
-      custoM2: num(o.areaM2) > 0 ? round2(despesas / num(o.areaM2)) : null,
+      receitas, despesas, resultado, receitasPagas, despesasPagas, resultadoRealizado,
+      receitasAbertas: round2(receitas - receitasPagas), despesasAbertas: round2(despesas - despesasPagas),
+      custoDireto, custoDiretoPago, impostos,
+      margemBrutaPercentual: margem(receitas, custoDireto + impostos),
+      margemBrutaRealizadaPercentual: margem(receitasPagas, custoDiretoPago),
+      margemLiquidaPercentual: margem(receitas, despesas),
+      margemLiquidaRealizadaPercentual: margem(receitasPagas, despesasPagas),
+      margemPercentual: margem(receitasPagas, despesasPagas),
+      custoM2: num(o.areaM2) > 0 ? round2(despesasPagas / num(o.areaM2)) : null,
+      custoM2Previsto: num(o.areaM2) > 0 ? round2(despesas / num(o.areaM2)) : null,
     };
   });
   const ganhas = db.propostas.filter((p) => p.status === 'aprovada');
@@ -757,6 +953,8 @@ function indicadoresData(user) {
       atrasoMedioDias: atrasadas.length ? round2(atrasadas.reduce((a, i) => a + i.atrasoDias, 0) / atrasadas.length) : 0,
     },
     cicloCaixa: cicloCaixaData(user),
+    empresa: empresaIndicadores(),
+    fornecedoresDesempenho: desempenhoFornecedores(),
     estoqueCritico: filterByObra(user, db.estoque).filter((i) => num(i.quantidade) <= num(i.estoqueMinimo)).length,
     contasVencidas: { quantidade: vencidas.length, valor: round2(vencidas.reduce((a, l) => a + Math.abs(l.valor), 0)) },
     crm: {
@@ -833,7 +1031,11 @@ function dashboardData(user) {
       valorPendente: db.propostas.filter((p) => p.status === 'pendente').reduce((a, p) => a + num(p.valor), 0),
       valorRecusado: db.propostas.filter((p) => p.status === 'recusada').reduce((a, p) => a + num(p.valor), 0),
     },
-    fluxoCaixa: { receitasPagas, despesasPagas, saldoRealizado: receitasPagas - despesasPagas, aReceber, aPagar, saldoPrevisto: receitasPagas - despesasPagas + aReceber - aPagar },
+    fluxoCaixa: { receitasPagas, despesasPagas, saldoRealizado: receitasPagas - despesasPagas, aReceber, aPagar,
+      saldoPrevisto: receitasPagas - despesasPagas + aReceber - aPagar,
+      ...saldoBancarioData(),
+      saldoPrevistoBancario: round2(saldoBancarioData().saldoBancario + aReceber - aPagar) },
+    metas: (can(user, 'financeiro') || can(user, 'indicadores')) ? metasData() : null,
     cicloCaixa: (can(user, 'financeiro') || can(user, 'indicadores')) ? cicloCaixaData(user) : null,
     comprasPendentes: filterByObra(user, db.compras).filter((c) => c.status === 'solicitada').length,
     alertas: {
@@ -842,6 +1044,9 @@ function dashboardData(user) {
       followUpsVencidos: db.oportunidades.filter((o) => o.proximoFollowUp && o.proximoFollowUp < hojeIso() && !['ganha', 'perdida'].includes(o.etapaFunil)).length,
       contratosVencendo: db.contratos.filter((c) => c.dataFim && diasEntre(hojeIso(), c.dataFim) >= 0 && diasEntre(hojeIso(), c.dataFim) <= 30).length,
       rhDocumentosVencendo: db.rhDocumentos.filter((d) => d.validade && diasEntre(hojeIso(), d.validade) <= 30).length,
+      documentosVencendo: filterByObra(user, db.documentos).map(documentoEnriquecido).filter((d) => d.vencido || d.vencendo).length,
+      assistenciasAbertas: filterByObra(user, db.assistencias).filter((a) => a.status !== 'concluida').length,
+      assistenciasVencidas: filterByObra(user, db.assistencias).filter((a) => a.status !== 'concluida' && dataValida(a.prazo) && a.prazo < hojeIso()).length,
     },
     diarioRecente: filterByObra(user, [...db.diario].sort((a, b) => b.criadoEm.localeCompare(a.criadoEm))).slice(0, 10),
   };
@@ -901,7 +1106,7 @@ async function handleApi(req, res, url) {
     if (!can(user, 'dashboard')) return fail(res, 403, 'Sem permissão para o painel.');
     const data = dashboardData(user);
     if (!can(user, 'financeiro')) { data.fluxoCaixa = null; data.fluxo6Meses = null; data.despesasPorCategoria = null; data.despesasPorObra = null; }
-    if (!can(user, 'financeiro') && !can(user, 'indicadores')) data.cicloCaixa = null;
+    if (!can(user, 'financeiro') && !can(user, 'indicadores')) { data.cicloCaixa = null; data.metas = null; }
     if (!can(user, 'propostas')) data.propostas = null;
     if (!can(user, 'estoque')) data.estoqueBaixo = null;
     if (!can(user, 'tarefas')) data.tarefasPendentes = null;
@@ -912,6 +1117,8 @@ async function handleApi(req, res, url) {
       if (!can(user, 'crm')) data.alertas.followUpsVencidos = null;
       if (!can(user, 'contratos')) data.alertas.contratosVencendo = null;
       if (!can(user, 'rh')) data.alertas.rhDocumentosVencendo = null;
+      if (!can(user, 'documentos')) data.alertas.documentosVencendo = null;
+      if (!can(user, 'posvenda')) { data.alertas.assistenciasAbertas = null; data.alertas.assistenciasVencidas = null; }
     }
     return sendJson(res, 200, data);
   }
@@ -1075,28 +1282,53 @@ async function handleApi(req, res, url) {
         saldoOrcamento: num(o.orcamento) - des };
     });
     const dash = dashboardData(user);
-    return sendJson(res, 200, { fluxoCaixa: dash.fluxoCaixa, cicloCaixa: cicloCaixaData(user), porObra,
+    return sendJson(res, 200, { fluxoCaixa: dash.fluxoCaixa, saldoBancario: saldoBancarioData(), empresa: empresaIndicadores(), cicloCaixa: cicloCaixaData(user), porObra,
       despesasPorCategoria: dash.despesasPorCategoria, fluxo6Meses: dash.fluxo6Meses,
-      fluxoProjetado: fluxoProjetado(), dre: dreData('', '', ''), contasBancarias: db.contasBancarias });
+      fluxoProjetado: fluxoProjetado(), dre: dreData('', '', ''), contasBancarias: saldoBancarioData().contas });
   }
 
-  /* Orçamento: previsto × realizado por item/categoria da obra */
+  /* Orçamento: previsto × realizado por item/categoria da obra.
+   * O realizado da categoria é rateado entre os itens da mesma categoria
+   * (proporcional ao previsto), para a soma dos itens nunca duplicar a despesa. */
   if (parts[1] === 'orcamento' && method === 'GET' && !parts[2]) {
     if (!can(user, 'orcamento')) return fail(res, 403, 'Sem permissão para o orçamento.');
-    const itens = filterByObra(user, db.orcamento).map((i) => {
-      const realizado = db.lancamentos
-        .filter((l) => l.tipo === 'despesa' && l.obraId === i.obraId
-          && String(l.categoria || '').toLowerCase() === String(i.categoria || '').toLowerCase())
-        .reduce((a, l) => a + Math.abs(l.valor), 0);
-      const realizadoPago = db.lancamentos
-        .filter((l) => l.tipo === 'despesa' && l.status === 'pago' && l.obraId === i.obraId
-          && String(l.categoria || '').toLowerCase() === String(i.categoria || '').toLowerCase())
-        .reduce((a, l) => a + Math.abs(l.valor), 0);
-      const previsto = orcamentoValor(i);
-      return { ...i, valorPrevisto: previsto, realizado, realizadoPago, diferenca: round2(previsto - realizado),
-        percentualConsumido: previsto > 0 ? Math.round((realizado / previsto) * 100) : 0 };
-    });
-    return sendJson(res, 200, { itens });
+    const base = filterByObra(user, db.orcamento);
+    const grupos = new Map();
+    for (const i of base) {
+      const chave = `${i.obraId}|${String(i.categoria || '').toLowerCase()}`;
+      if (!grupos.has(chave)) grupos.set(chave, []);
+      grupos.get(chave).push(i);
+    }
+    const itens = [];
+    for (const lista of grupos.values()) {
+      const ref = lista[0];
+      const despesasCat = db.lancamentos.filter((l) => l.tipo === 'despesa' && l.obraId === ref.obraId
+        && String(l.categoria || '').toLowerCase() === String(ref.categoria || '').toLowerCase());
+      const realizadoCategoria = somaLanc(despesasCat);
+      const realizadoPagoCategoria = somaLanc(despesasCat.filter((l) => l.status === 'pago'));
+      const previstoTotal = lista.reduce((a, i) => a + orcamentoValor(i), 0);
+      let restante = realizadoCategoria; let restantePago = realizadoPagoCategoria;
+      lista.forEach((i, idx) => {
+        const previsto = orcamentoValor(i);
+        const peso = previstoTotal > 0 ? previsto / previstoTotal : 1 / lista.length;
+        const realizado = idx === lista.length - 1 ? round2(restante) : round2(realizadoCategoria * peso);
+        const realizadoPago = idx === lista.length - 1 ? round2(restantePago) : round2(realizadoPagoCategoria * peso);
+        restante = round2(restante - realizado); restantePago = round2(restantePago - realizadoPago);
+        itens.push({ ...i, valorPrevisto: previsto, realizado, realizadoPago,
+          realizadoCategoria, rateado: lista.length > 1,
+          diferenca: round2(previsto - realizado),
+          percentualConsumido: previsto > 0 ? Math.round((realizado / previsto) * 100) : 0 });
+      });
+    }
+    const resumoPorObra = visibleObras(user).map((o) => {
+      const lista = itens.filter((i) => i.obraId === o.id);
+      const somaItens = round2(lista.reduce((a, i) => a + i.valorPrevisto, 0));
+      const realizado = round2(lista.reduce((a, i) => a + i.realizado, 0));
+      return { obraId: o.id, obraNome: o.nome, orcamentoGeral: num(o.orcamento), somaItens,
+        diferencaGeralItens: round2(num(o.orcamento) - somaItens), realizado,
+        saldoItens: round2(somaItens - realizado), saldoGeral: round2(num(o.orcamento) - realizado) };
+    }).filter((o) => o.somaItens || o.orcamentoGeral);
+    return sendJson(res, 200, { itens, resumoPorObra });
   }
 
   /* Cotação escolhida: marca as demais do mesmo item/obra como recusadas */
@@ -1115,26 +1347,58 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, { item: alvo });
   }
 
-  /* Medição aprovada gera conta a receber (uma única vez) */
+  /* Medição aprovada gera conta a receber pelo valor líquido (uma única vez).
+   * Marcar como paga reflete no lançamento correspondente, sem duplicar. */
   if (parts[1] === 'medicoes' && parts[3] === 'aprovar' && method === 'POST') {
     if (!can(user, 'medicoes', 'edit')) return fail(res, 403, 'Sem permissão para aprovar medição.');
     const med = db.medicoes.find((m) => m.id === parts[2]);
     if (!med) return fail(res, 404, 'Medição não encontrada.');
     if (med.obraId && !canAccessObra(user, med.obraId)) return fail(res, 403, 'Você só acessa as obras atribuídas a você.');
-    if (!med.lancamentoId && num(med.valor) > 0) {
+    aplicarMedicaoValores(med);
+    if (!med.lancamentoId && med.valorLiquido > 0) {
       const obra = db.obras.find((o) => o.id === med.obraId);
       const lanc = { id: uid(), obraId: med.obraId || '', tipo: 'receita',
         descricao: `Medição ${med.titulo || med.periodo || ''}${obra ? ' — ' + obra.nome : ''}`.trim(),
-        categoria: 'Medição', valor: Math.abs(num(med.valor)), competencia: med.data || '', vencimento: med.data || '',
+        categoria: 'Medição', centroCusto: obra ? obra.nome : '', valor: med.valorLiquido,
+        competencia: med.data || '', vencimento: med.data || '',
         pagoEm: '', status: 'pendente', fornecedorId: '', clienteId: obra ? (obra.clienteId || '') : '',
+        natureza: '', comportamento: 'variavel', recorrente: 'nao',
+        observacoes: `Bruto ${med.valorBruto}; retenção ${med.retencaoValor}; impostos ${med.impostosValor}; descontos ${med.descontosValor}; líquido ${med.valorLiquido}.`,
         conciliadoCom: null, criadoEm: now(), criadoPor: user.nome };
       db.lancamentos.push(lanc);
       med.lancamentoId = lanc.id;
+    } else if (med.lancamentoId) {
+      const lanc = db.lancamentos.find((l) => l.id === med.lancamentoId);
+      if (lanc && lanc.status !== 'pago') lanc.valor = med.valorLiquido;
     }
-    med.status = 'aprovada';
-    audit(user, 'medicoes.aprovar', `Aprovou medição "${med.titulo || med.periodo}" (${med.valor}).`);
+    if (med.status !== 'paga') med.status = 'aprovada';
+    audit(user, 'medicoes.aprovar', `Aprovou medição "${med.titulo || med.periodo}" (bruto ${med.valorBruto}, líquido ${med.valorLiquido}).`);
     await save();
     return sendJson(res, 200, { item: med });
+  }
+
+  /* Aditivo de contrato/escopo: impacto em valor e prazo, com histórico */
+  if (parts[1] === 'contratos' && parts[3] === 'aditivos' && method === 'POST') {
+    if (!can(user, 'contratos', 'edit')) return fail(res, 403, 'Sem permissão para aditivar contrato.');
+    const contrato = db.contratos.find((c) => c.id === parts[2]);
+    if (!contrato) return fail(res, 404, 'Contrato não encontrado.');
+    if (contrato.obraId && !canAccessObra(user, contrato.obraId)) return fail(res, 403, 'Você só acessa as obras atribuídas a você.');
+    const descricao = str(body.descricao, 500);
+    if (!descricao) return fail(res, 400, 'Descreva o aditivo.');
+    if (contrato.valorOriginal === undefined) contrato.valorOriginal = num(contrato.valor);
+    contrato.aditivos = contrato.aditivos || [];
+    const aditivo = { id: uid(), descricao, data: str(body.data, 10) || hojeIso(),
+      valorImpacto: round2(num(body.valorImpacto)), prazoDias: Math.round(num(body.prazoDias)),
+      criadoEm: now(), criadoPor: user.nome };
+    contrato.aditivos.push(aditivo);
+    contrato.valor = round2(num(contrato.valor) + aditivo.valorImpacto);
+    if (aditivo.prazoDias && dataValida(contrato.dataFim)) {
+      const d = new Date(`${contrato.dataFim}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + aditivo.prazoDias);
+      contrato.dataFim = d.toISOString().slice(0, 10);
+    }
+    audit(user, 'contratos.aditivo', `${contrato.titulo}: aditivo "${descricao}" (${aditivo.valorImpacto}, ${aditivo.prazoDias} dias).`);
+    await save();
+    return sendJson(res, 201, { item: contrato, aditivo });
   }
 
   /* Documentos da obra com arquivo (PDF/foto) */
@@ -1145,7 +1409,9 @@ async function handleApi(req, res, url) {
     if (!canAccessObra(user, obra.id)) return fail(res, 403, 'Você só acessa as obras atribuídas a você.');
     if (!str(body.titulo, 200)) return fail(res, 400, 'Informe o título do documento.');
     const arquivo = body.arquivoDataUrl ? saveDocument(body.arquivoDataUrl) : null;
-    const doc = { id: uid(), obraId: obra.id, titulo: str(body.titulo, 200), tipo: str(body.tipo, 80),
+    const doc = { id: uid(), obraId: obra.id, titulo: str(body.titulo, 200), tipo: str(body.tipo, 80) || 'outro',
+      numero: str(body.numero, 120), responsavel: str(body.responsavel, 160), validade: str(body.validade, 10),
+      statusDocumento: str(body.statusDocumento, 60) || 'vigente', revisao: str(body.revisao, 60),
       observacoes: str(body.observacoes, 2000), arquivo,
       arquivoNome: str(body.arquivoNome, 200), criadoEm: now(), criadoPor: user.nome };
     db.documentos.push(doc);
@@ -1169,6 +1435,11 @@ async function handleApi(req, res, url) {
       ...ind.porObra.map((o) => [o.obraNome, o.progresso, o.orcamento, o.receitas, o.despesas, o.resultado, o.margemPercentual ?? '', o.areaM2, o.custoM2 ?? '']),
       [], ['Propostas ganhas', ind.propostas.ganhas], ['Propostas perdidas', ind.propostas.perdidas],
       ['Taxa de conversão %', ind.propostas.taxaConversaoPercentual ?? ''],
+      ['Ticket médio propostas aprovadas', ind.empresa.ticketMedioPropostasAprovadas ?? 'sem base suficiente'],
+      ['Break-even mensal', ind.empresa.breakEven.mensal ?? 'sem base suficiente'],
+      ['Burn rate mensal', ind.empresa.burnRateMensal ?? 'sem base suficiente'],
+      ['Runway (meses)', ind.empresa.runwayMeses ?? ''],
+      ['Saldo bancário', ind.empresa.saldoBancario.saldoBancario],
       ['Etapas atrasadas', ind.cronograma.etapasAtrasadas], ['Atraso médio (dias)', ind.cronograma.atrasoMedioDias],
       ['Estoque crítico', ind.estoqueCritico], ['Contas vencidas (qtd)', ind.contasVencidas.quantidade],
       ['Contas vencidas (valor)', ind.contasVencidas.valor],
@@ -1196,8 +1467,8 @@ async function handleApi(req, res, url) {
     if (!can(user, 'financeiro')) return fail(res, 403, 'Sem permissão para o financeiro.');
     const obraNomeCsv = (id) => (db.obras.find((o) => o.id === id) || {}).nome || '';
     return sendCsv(res, 'lancamentos-j4.csv', [
-      ['Descrição', 'Tipo', 'Categoria', 'Centro de custo', 'Obra', 'Valor', 'Vencimento', 'Pago em', 'Status', 'Observações'],
-      ...db.lancamentos.map((l) => [l.descricao, l.tipo, l.categoria || '', l.centroCusto || '', obraNomeCsv(l.obraId), Math.abs(l.valor), l.vencimento || '', l.pagoEm || '', l.status, l.observacoes || '']),
+      ['Descrição', 'Tipo', 'Categoria', 'Centro de custo', 'Obra', 'Valor', 'Competência', 'Vencimento', 'Pago em', 'Status', 'OPEX/CAPEX', 'Fixo/Variável', 'Recorrente', 'Observações'],
+      ...db.lancamentos.map((l) => [l.descricao, l.tipo, l.categoria || '', l.centroCusto || '', obraNomeCsv(l.obraId), Math.abs(l.valor), l.competencia || '', l.vencimento || '', l.pagoEm || '', l.status, l.natureza || '', l.comportamento || '', l.recorrente || '', l.observacoes || '']),
     ]);
   }
 
@@ -1324,6 +1595,14 @@ async function handleApi(req, res, url) {
     if (method === 'GET') {
       if (!can(user, cfg.module)) return fail(res, 403, 'Sem permissão para este módulo.');
       let itens = parts[1] === 'obras' ? visibleObras(user) : filterByObra(user, collection);
+      if (parts[1] === 'compras') itens = itens.map(compraLeadTime);
+      if (parts[1] === 'documentos') itens = itens.map(documentoEnriquecido);
+      if (parts[1] === 'medicoes') itens = itens.map((m) => ({ ...m, ...medicaoValores(m) }));
+      if (parts[1] === 'fornecedores') {
+        const desempenho = desempenhoFornecedores();
+        itens = itens.map((f) => ({ ...f, desempenho: desempenho.find((d) => d.nome === f.nome) || null }));
+      }
+      if (parts[1] === 'contratos') itens = itens.map((c) => ({ ...c, valorOriginal: c.valorOriginal ?? c.valor, aditivos: c.aditivos || [] }));
       return sendJson(res, 200, { itens });
     }
     if (!can(user, cfg.module, 'edit')) return fail(res, 403, 'Sem permissão de edição neste módulo.');
@@ -1341,6 +1620,11 @@ async function handleApi(req, res, url) {
       if (parts[1] === 'oportunidades' && !item.etapaFunil) item.etapaFunil = 'novo_lead';
       if (parts[1] === 'contratos') { if (!item.statusAssinatura) item.statusAssinatura = 'pendente'; if (!item.status) item.status = 'vigente'; item.valor = Math.abs(num(item.valor)); }
       if (parts[1] === 'pendencias' && !item.status) item.status = 'aberta';
+      if (parts[1] === 'assistencias') { if (!item.status) item.status = 'aberta'; if (!item.dataAbertura) item.dataAbertura = hojeIso(); if (item.nps === 0 && body.nps === '') item.nps = ''; }
+      if (parts[1] === 'metas' && !item.mes) item.mes = hojeIso().slice(0, 7);
+      if (parts[1] === 'contratos') { item.valorOriginal = Math.abs(num(item.valor)); item.aditivos = []; }
+      if (parts[1] === 'medicoes') aplicarMedicaoValores(item);
+      if (parts[1] === 'rh' && item.desligamento && !item.status) item.status = 'desligado';
       if (parts[1] === 'presencas' && !item.status) item.status = 'presente';
       if (parts[1] === 'orcamento') item.valorPrevisto = orcamentoValor(item);
       if (parts[1] === 'estoque') { item.quantidade = num(item.quantidade); item.estoqueMinimo = num(item.estoqueMinimo); item.custoUnitario = Math.abs(num(item.custoUnitario)); }
@@ -1350,9 +1634,10 @@ async function handleApi(req, res, url) {
         item.valor = Math.abs(num(item.valor));
         item.status = item.status === 'pago' ? 'pago' : 'pendente';
         if (item.status === 'pago' && !item.pagoEm) item.pagoEm = hojeIso();
+        normalizarLancamento(item);
         item.conciliadoCom = null;
       }
-      const required = { propostas: 'titulo', clientes: 'nome', fornecedores: 'nome', obras: 'nome', compras: 'item', lancamentos: 'descricao', rh: 'nome', estoque: 'nome', cotacoes: 'item', tarefas: 'titulo', medicoes: 'titulo', documentos: 'titulo', orcamento: 'categoria', composicoes: 'nome', oportunidades: 'nome', contratos: 'titulo', checklists: 'titulo', pendencias: 'titulo', contasBancarias: 'banco', presencas: 'nome', rhDocumentos: 'tipo' }[parts[1]];
+      const required = { propostas: 'titulo', clientes: 'nome', fornecedores: 'nome', obras: 'nome', compras: 'item', lancamentos: 'descricao', rh: 'nome', estoque: 'nome', cotacoes: 'item', tarefas: 'titulo', medicoes: 'titulo', documentos: 'titulo', orcamento: 'categoria', composicoes: 'nome', oportunidades: 'nome', contratos: 'titulo', checklists: 'titulo', pendencias: 'titulo', contasBancarias: 'banco', presencas: 'nome', rhDocumentos: 'tipo', assistencias: 'titulo', metas: 'mes' }[parts[1]];
       if (required && !item[required]) return fail(res, 400, `Informe: ${required}.`);
       collection.push(item);
       audit(user, `${parts[1]}.criar`, `Criou "${item.nome || item.titulo || item.item || item.descricao || item.id}".`);
@@ -1369,11 +1654,42 @@ async function handleApi(req, res, url) {
         return fail(res, 403, 'Quem solicita não aprova a própria compra. Aguarde o dono/engenheiro/compras.');
       }
       Object.assign(item, changes);
+      if (parts[1] === 'compras') {
+        if (item.status === 'comprada' && !item.dataPedido) item.dataPedido = hojeIso();
+        if (item.status === 'entregue' && !item.dataEntrega) item.dataEntrega = hojeIso();
+      }
+      if (parts[1] === 'medicoes') {
+        aplicarMedicaoValores(item);
+        if (item.status === 'paga') {
+          let lanc = item.lancamentoId ? db.lancamentos.find((l) => l.id === item.lancamentoId) : null;
+          if (!lanc && item.valorLiquido > 0) {
+            const obra = db.obras.find((o) => o.id === item.obraId);
+            lanc = { id: uid(), obraId: item.obraId || '', tipo: 'receita',
+              descricao: `Medição ${item.titulo || item.periodo || ''}${obra ? ' — ' + obra.nome : ''}`.trim(),
+              categoria: 'Medição', centroCusto: obra ? obra.nome : '', valor: item.valorLiquido,
+              competencia: item.data || '', vencimento: item.data || '', pagoEm: hojeIso(), status: 'pago',
+              fornecedorId: '', clienteId: obra ? (obra.clienteId || '') : '', natureza: '', comportamento: 'variavel', recorrente: 'nao',
+              observacoes: `Bruto ${item.valorBruto}; retenção ${item.retencaoValor}; impostos ${item.impostosValor}; descontos ${item.descontosValor}; líquido ${item.valorLiquido}.`,
+              conciliadoCom: null, criadoEm: now(), criadoPor: user.nome };
+            db.lancamentos.push(lanc); item.lancamentoId = lanc.id;
+          }
+          if (lanc) { lanc.valor = item.valorLiquido; lanc.status = 'pago'; if (!lanc.pagoEm) lanc.pagoEm = hojeIso(); }
+        } else if (item.lancamentoId) {
+          const lanc = db.lancamentos.find((l) => l.id === item.lancamentoId);
+          if (lanc && lanc.status !== 'pago') lanc.valor = item.valorLiquido;
+        }
+      }
+      if (parts[1] === 'assistencias') {
+        if (item.status === 'concluida' && !item.dataConclusao) item.dataConclusao = hojeIso();
+        if (body.nps === '') item.nps = '';
+      }
+      if (parts[1] === 'rh' && item.desligamento && !changes.status) item.status = 'desligado';
       if (parts[1] === 'composicoes' && body.itens !== undefined) item.itens = normalizeComposicaoItens(body.itens);
       if (parts[1] === 'orcamento') item.valorPrevisto = orcamentoValor(item);
       if (parts[1] === 'lancamentos') {
         item.valor = Math.abs(num(item.valor));
         if (item.status === 'pago' && !item.pagoEm) item.pagoEm = hojeIso();
+        normalizarLancamento(item);
       }
       if (parts[1] === 'estoque') item.custoUnitario = Math.abs(num(item.custoUnitario));
       if (parts[1] === 'obras' && item.progresso !== undefined) item.progresso = Math.min(100, Math.max(0, num(item.progresso)));

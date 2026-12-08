@@ -7,8 +7,8 @@ let obrasCache = [];
 let obraDetalheId = null;
 const logoImg = (cls) => (window.LOGO_J4 ? `<img class="${cls}" src="${window.LOGO_J4}" alt="Logo J4 Projetos e Construções">` : '<div class="marca">J4</div>');
 
-const MODULE_ICONS = { dashboard: '▦', crm: '◎', propostas: '✎', obras: '⌂', cronograma: '▬', diario: '☰', qualidade: '✔', compras: '🛒', cotacoes: '⚖', estoque: '▤', tarefas: '✓', medicoes: '📐', documentos: '🗂', contratos: '✒', composicoes: 'Σ', orcamento: '◈', financeiro: 'R$', indicadores: '📊', clientes: '☺', fornecedores: '▣', rh: '⚑', usuarios: '⚿', auditoria: '◷' };
-const MODULE_LABELS = { dashboard: 'Painel', crm: 'Comercial / CRM', propostas: 'Propostas', obras: 'Obras', cronograma: 'Cronograma', diario: 'Diário da obra (RDO)', qualidade: 'Qualidade e segurança', compras: 'Compras', cotacoes: 'Cotações', estoque: 'Estoque', tarefas: 'Tarefas', medicoes: 'Medições', documentos: 'Documentos', contratos: 'Contratos', composicoes: 'Composições de custo', orcamento: 'Orçamento', financeiro: 'Financeiro', indicadores: 'Indicadores (BI)', clientes: 'Clientes', fornecedores: 'Fornecedores', rh: 'RH / Equipe', usuarios: 'Funcionários e acessos', auditoria: 'Auditoria' };
+const MODULE_ICONS = { dashboard: '▦', crm: '◎', propostas: '✎', obras: '⌂', cronograma: '▬', diario: '☰', qualidade: '✔', compras: '🛒', cotacoes: '⚖', estoque: '▤', tarefas: '✓', medicoes: '📐', documentos: '🗂', contratos: '✒', composicoes: 'Σ', orcamento: '◈', financeiro: 'R$', indicadores: '📊', clientes: '☺', fornecedores: '▣', posvenda: '★', rh: '⚑', usuarios: '⚿', auditoria: '◷' };
+const MODULE_LABELS = { dashboard: 'Painel', crm: 'Comercial / CRM', propostas: 'Propostas', obras: 'Obras', cronograma: 'Cronograma', diario: 'Diário da obra (RDO)', qualidade: 'Qualidade e segurança', compras: 'Compras', cotacoes: 'Cotações', estoque: 'Estoque', tarefas: 'Tarefas', medicoes: 'Medições', documentos: 'Documentos', contratos: 'Contratos', composicoes: 'Composições de custo', orcamento: 'Orçamento', financeiro: 'Financeiro', indicadores: 'Indicadores (BI)', clientes: 'Clientes', fornecedores: 'Fornecedores', posvenda: 'Pós-venda / Garantia', rh: 'RH / Equipe', usuarios: 'Funcionários e acessos', auditoria: 'Auditoria' };
 const ROLE_LABELS = { dono: 'Dono', engenheiro: 'Engenheiro', encarregado: 'Empreiteiro / Encarregado geral', financeiro: 'Financeiro', compras: 'Compras', rh: 'RH', campo: 'Equipe de campo' };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -72,6 +72,21 @@ const fontePrazo = (p) => ({
   estimativa_aberto: 'estimativa das contas em aberto',
   sem_dados: 'sem dados ainda',
 }[p.fonte] || 'estimativa');
+const buracoTexto = (b) => (b && b.faltaCaixa
+  ? { valor: brl(b.buraco), rotulo: 'buraco', detalhe: 'sai mais do que entra' }
+  : { valor: brl(Math.abs((b && b.buraco) || 0)), rotulo: 'folga de caixa', detalhe: 'sem buraco: entradas cobrem as saídas' });
+function metasHtml(m) {
+  if (!m) return '';
+  if (!m.meta) return `<div class="cartao"><h3>Metas do mês</h3><p class="muted">Sem meta cadastrada para ${esc(m.mes)}. Cadastre em Indicadores para acompanhar receita, margem, caixa e obras.</p></div>`;
+  const linha = (rotulo, atual, alvo, prog, fmt) => `<div class="barra-linha"><span>${rotulo}</span><strong>${fmt(atual)} / ${fmt(alvo)}</strong></div>
+    <div class="barra ${prog !== null && prog >= 100 ? 'verde' : ''}"><div style="width:${prog || 0}%"></div></div>`;
+  return `<div class="cartao"><h3>Metas de ${esc(m.mes)}</h3>
+    ${linha('Receita recebida', m.atual.receita, m.meta.receitaMeta, m.progresso.receita, brl)}
+    ${linha('Margem do mês', m.atual.margemPercentual, m.meta.margemMeta, m.progresso.margem, (v) => (v === null || v === undefined ? 'sem base' : `${v}%`))}
+    ${linha('Caixa (saldo bancário)', m.atual.caixa, m.meta.caixaMeta, m.progresso.caixa, brl)}
+    ${linha('Obras ativas', m.atual.obrasAtivas, m.meta.obrasMeta, m.progresso.obras, (v) => String(v ?? 0))}
+  </div>`;
+}
 function cicloCaixaHtml(c, detalhado = false) {
   if (!c) return '';
   const buraco30 = (c.buracos || []).find((b) => b.dias === 30) || { buraco: 0, faltaCaixa: false };
@@ -91,7 +106,7 @@ function cicloCaixaHtml(c, detalhado = false) {
       <div><strong>${fmtDias(c.pmr.dias)}</strong><span>para receber<br><small>${fontePrazo(c.pmr)}</small></span></div>
       <div><strong>${fmtDias(c.pmp.dias)}</strong><span>para pagar<br><small>${fontePrazo(c.pmp)}</small></span></div>
       <div><strong>${esc(estoqueTexto)}</strong><span>em estoque<br><small>${c.estoque.valor > 0 ? brl(c.estoque.valor) + ' em material' : 'cadastre o custo unitário'}</small></span></div>
-      <div class="${buraco30.faltaCaixa ? 'ciclo-ruim' : ''}"><strong>${brl(buraco30.buraco)}</strong><span>buraco em 30 dias<br><small>${buraco30.faltaCaixa ? 'sai mais do que entra' : 'entradas cobrem as saídas'}</small></span></div>
+      <div class="${buraco30.faltaCaixa ? 'ciclo-ruim' : ''}"><strong>${buracoTexto(buraco30).valor}</strong><span>${buracoTexto(buraco30).rotulo} em 30 dias<br><small>${buracoTexto(buraco30).detalhe}</small></span></div>
     </div>
     ${!detalhado && c.alertas && c.alertas.length ? `<p class="ciclo-alerta">⚠ ${esc(c.alertas[0].mensagem)}</p>` : ''}
     ${!c.incluiEstoque ? '<p class="muted">Ciclo sem o prazo de estoque: falta custo unitário completo ou base de consumo de material.</p>' : ''}
@@ -107,21 +122,32 @@ function cicloCaixaHtml(c, detalhado = false) {
       = capital preso <strong>${brl(c.capitalPreso)}</strong>.</p>
     ${c.medicoesPendentes.quantidade ? `<p class="muted">Medições aguardando aprovação: ${c.medicoesPendentes.quantidade} (${brl(c.medicoesPendentes.valor)}) — ainda não entraram no capital preso.</p>` : ''}
     ${c.tendencia ? `<p class="muted">Tendência: ciclo de ${fmtDias(c.tendencia.cicloAnteriorDias)} para ${fmtDias(c.tendencia.cicloRecenteDias)} nos últimos 90 dias.</p>` : ''}
-    <h3>Buraco projetado (inclui contas vencidas)</h3>
-    <div class="ciclo-grade">
-      ${c.buracos.map((b) => `<div class="${b.faltaCaixa ? 'ciclo-ruim' : ''}"><strong>${brl(b.buraco)}</strong>
-        <span>em ${b.dias} dias<br><small>entra ${brl(b.aReceber)} · sai ${brl(b.aPagar)}</small></span></div>`).join('')}
+    <h3>Buraco ou folga projetada (inclui contas vencidas)</h3>
+    <div class="ciclo-grade ciclo-buracos">
+      ${c.buracos.map((b) => `<div class="${b.faltaCaixa ? 'ciclo-ruim' : ''}"><strong>${buracoTexto(b).valor}</strong>
+        <span>${buracoTexto(b).rotulo} em ${b.dias} dias<br><small>entra ${brl(b.aReceber)} · sai ${brl(b.aPagar)}</small></span></div>`).join('')}
     </div>
     ${c.alertas && c.alertas.length ? `<h3>Alertas do caixa</h3>${c.alertas.map((a) => `<p class="ciclo-alerta">⚠ ${esc(a.mensagem)}</p>`).join('')}` : ''}
   </div>
   <h2>Capital preso por obra</h2>
-  <table><tr><th>Obra</th><th>A receber</th><th>Estoque</th><th>A pagar</th><th>Capital preso</th><th>Recebe em</th><th>Buraco 30d</th><th>Buraco 90d</th></tr>
-  ${c.porObra.map((o) => `<tr><td>${esc(o.obraNome)}</td><td>${brl(o.aReceber)}</td><td>${brl(o.estoqueValor)}</td>
+  <div class="grade ciclo-obras-cards">
+  ${c.porObra.map((o) => { const b30 = o.buracos.find((b) => b.dias === 30) || {}; const b90 = o.buracos.find((b) => b.dias === 90) || {};
+    return `<div class="cartao"><h3>${esc(o.obraNome)}</h3>
+    <div class="valor">${brl(o.capitalPreso)}</div><p class="muted">capital preso</p>
+    <p class="muted">A receber ${brl(o.aReceber)} · Estoque ${brl(o.estoqueValor)} · A pagar ${brl(o.aPagar)}<br>
+    Recebe em ${fmtDias(o.prazoRecebimentoDias)}<br>
+    ${buracoTexto(b30).rotulo} 30d: <strong>${buracoTexto(b30).valor}</strong> ·
+    ${buracoTexto(b90).rotulo} 90d: <strong>${buracoTexto(b90).valor}</strong></p></div>`; }).join('')}
+  </div>
+  <div class="ciclo-obras-tabela">
+  <table><tr><th>Obra</th><th>A receber</th><th>Estoque</th><th>A pagar</th><th>Capital preso</th><th>Recebe em</th><th>30 dias</th><th>90 dias</th></tr>
+  ${c.porObra.map((o) => { const b30 = o.buracos.find((b) => b.dias === 30) || {}; const b90 = o.buracos.find((b) => b.dias === 90) || {};
+    return `<tr><td>${esc(o.obraNome)}</td><td>${brl(o.aReceber)}</td><td>${brl(o.estoqueValor)}</td>
     <td>${brl(o.aPagar)}</td><td><strong>${brl(o.capitalPreso)}</strong></td>
     <td>${fmtDias(o.prazoRecebimentoDias)}</td>
-    <td>${brl((o.buracos.find((b) => b.dias === 30) || {}).buraco)}</td>
-    <td>${brl((o.buracos.find((b) => b.dias === 90) || {}).buraco)}</td></tr>`).join('')}
-  </table>
+    <td>${buracoTexto(b30).rotulo}: ${buracoTexto(b30).valor}</td>
+    <td>${buracoTexto(b90).rotulo}: ${buracoTexto(b90).valor}</td></tr>`; }).join('')}
+  </table></div>
   <p class="muted">Prazos são média ponderada por valor. Sem histórico suficiente, o sistema mostra estimativa das contas em aberto e avisa. Estoque só entra no ciclo com custo unitário cadastrado em todos os itens com saldo.</p>`;
 }
 const arquivoParaDataUrl = (file) => new Promise((resolve, reject) => {
@@ -162,7 +188,7 @@ function renderLogin() {
 // Setores agrupados: no notebook viram a sidebar; no celular, a folha dos três pontinhos.
 const MENU_GROUPS = [
   { titulo: 'Obra', modulos: ['obras', 'cronograma', 'diario', 'qualidade', 'tarefas', 'medicoes', 'documentos'] },
-  { titulo: 'Comercial', modulos: ['crm', 'propostas', 'clientes', 'contratos'] },
+  { titulo: 'Comercial', modulos: ['crm', 'propostas', 'clientes', 'contratos', 'posvenda'] },
   { titulo: 'Suprimentos', modulos: ['compras', 'cotacoes', 'estoque', 'fornecedores'] },
   { titulo: 'Financeiro', modulos: ['financeiro', 'orcamento', 'composicoes', 'indicadores'] },
   { titulo: 'Gestão', modulos: ['rh', 'usuarios', 'auditoria'] },
@@ -231,7 +257,7 @@ function renderApp() {
   const sair = async () => { fecharFolha(); await api('/api/logout', { method: 'POST', body: {} }); me = null; renderLogin(); };
   document.getElementById('sair').onclick = sair;
   document.getElementById('sair-folha').onclick = sair;
-  const views = { dashboard: vDashboard, crm: vCrm, propostas: vPropostas, obras: vObras, cronograma: vCronograma, diario: vDiario, qualidade: vQualidade, compras: vCompras, cotacoes: vCotacoes, estoque: vEstoque, tarefas: vTarefas, medicoes: vMedicoes, documentos: vDocumentos, contratos: vContratos, composicoes: vComposicoes, orcamento: vOrcamento, financeiro: vFinanceiro, indicadores: vIndicadores, clientes: () => vCadastro('clientes'), fornecedores: () => vCadastro('fornecedores'), rh: vRh, usuarios: vUsuarios, auditoria: vAuditoria, 'obra-detalhe': vObraDetalhe };
+  const views = { dashboard: vDashboard, crm: vCrm, propostas: vPropostas, obras: vObras, cronograma: vCronograma, diario: vDiario, qualidade: vQualidade, compras: vCompras, cotacoes: vCotacoes, estoque: vEstoque, tarefas: vTarefas, medicoes: vMedicoes, documentos: vDocumentos, contratos: vContratos, composicoes: vComposicoes, orcamento: vOrcamento, financeiro: vFinanceiro, indicadores: vIndicadores, clientes: () => vCadastro('clientes'), fornecedores: () => vCadastro('fornecedores'), posvenda: vPosvenda, rh: vRh, usuarios: vUsuarios, auditoria: vAuditoria, 'obra-detalhe': vObraDetalhe };
   (views[view] || vDashboard)().catch(showError);
 }
 const content = (html) => {
@@ -251,9 +277,10 @@ async function vDashboard() {
   content(`<div class="hero"><h2>Painel da J4</h2><p>Obras, propostas, compras e caixa em um só lugar.</p></div>
   ${d.cicloCaixa ? cicloCaixaHtml(d.cicloCaixa) : ''}
   <div class="grade" style="margin-top:1rem">
-    ${fc ? `<div class="cartao"><h3>Fluxo de caixa realizado</h3><div class="valor">${brl(fc.saldoRealizado)}</div>
-      <p class="muted">Entradas pagas ${brl(fc.receitasPagas)} · Saídas pagas ${brl(fc.despesasPagas)}<br>
-      A receber ${brl(fc.aReceber)} · A pagar ${brl(fc.aPagar)}<br>Previsto: <strong>${brl(fc.saldoPrevisto)}</strong></p></div>` : ''}
+    ${fc ? `<div class="cartao"><h3>Saldo bancário</h3><div class="valor">${brl(fc.saldoBancario)}</div>
+      <p class="muted">Saldo inicial das contas ${brl(fc.saldoInicial)} + movimentos pagos ${brl(fc.movimentoLancamentosPagos)}${fc.bancoSemLancamento ? ` + extrato sem lançamento ${brl(fc.bancoSemLancamento)}` : ''}<br>
+      A receber ${brl(fc.aReceber)} · A pagar ${brl(fc.aPagar)}<br>Previsto no banco: <strong>${brl(fc.saldoPrevistoBancario)}</strong></p></div>` : ''}
+    ${d.metas ? metasHtml(d.metas) : ''}
     ${d.propostas ? `<div class="cartao"><h3>Propostas</h3><div class="valor">${brl(d.propostas.valorAprovado)}</div>
       <p class="muted">${d.propostas.aprovadas} aprovadas · ${d.propostas.pendentes} pendentes · ${d.propostas.recusadas} recusadas</p></div>` : ''}
     <div class="cartao"><h3>Compras aguardando</h3><div class="valor">${d.comprasPendentes}</div>
@@ -282,7 +309,9 @@ async function vDashboard() {
     ${d.alertas.pendenciasAbertas ? `<p>${d.alertas.pendenciasAbertas} pendência(s) de qualidade aberta(s)</p>` : ''}
     ${d.alertas.followUpsVencidos ? `<p>${d.alertas.followUpsVencidos} follow-up(s) comercial(is) vencido(s)</p>` : ''}
     ${d.alertas.contratosVencendo ? `<p>${d.alertas.contratosVencendo} contrato(s) vencendo em até 30 dias</p>` : ''}
-    ${d.alertas.rhDocumentosVencendo ? `<p>${d.alertas.rhDocumentosVencendo} documento(s) de funcionário vencendo/vencido(s)</p>` : ''}</div>` : ''}
+    ${d.alertas.rhDocumentosVencendo ? `<p>${d.alertas.rhDocumentosVencendo} documento(s) de funcionário vencendo/vencido(s)</p>` : ''}
+    ${d.alertas.documentosVencendo ? `<p>${d.alertas.documentosVencendo} documento(s) legal(is) da obra vencendo/vencido(s)</p>` : ''}
+    ${d.alertas.assistenciasVencidas ? `<p>${d.alertas.assistenciasVencidas} chamado(s) de pós-venda vencido(s)</p>` : d.alertas.assistenciasAbertas ? `<p>${d.alertas.assistenciasAbertas} chamado(s) de pós-venda aberto(s)</p>` : ''}</div>` : ''}
   <h2>Obras</h2><div class="grade">
     ${d.obras.map((o) => `<div class="cartao"><h3>${esc(o.nome)}</h3>
       <p class="muted">${esc(o.clienteNome || '')} · ${esc(o.status || '')}</p>
@@ -427,22 +456,36 @@ async function vCompras() {
     <div class="linha"><label>Quantidade<input name="quantidade" type="number" step="0.01" min="0"></label>
     <label>Unidade<input name="unidade" placeholder="sacos, m³, un…"></label>
     <label>Urgência<select name="urgencia"><option>normal</option><option>alta</option><option>baixa</option></select></label></div>
+    <div class="linha"><label>Fornecedor<input name="fornecedorNome"></label>
+    <label>Data do pedido<input name="dataPedido" type="date"></label>
+    <label>Entrega prometida<input name="dataPrometida" type="date"></label></div>
     <label>Observações<textarea name="observacoes" rows="2"></textarea></label>
     <button>Enviar solicitação</button></form>` : ''}
   <div class="grade">${itens.map((c) => `<div class="cartao"><h3>${esc(c.item)}</h3>
     <p class="muted">${esc(obraNome(c.obraId))} · ${esc(c.quantidade)} ${esc(c.unidade || '')} · urgência ${esc(c.urgencia || 'normal')}<br>
-    Solicitado por ${esc(c.solicitadoPor || '')}</p><p>${esc(c.observacoes || '')}</p>
+    Solicitado por ${esc(c.solicitadoPor || '')}${c.fornecedorNome ? `<br>Fornecedor: ${esc(c.fornecedorNome)}` : ''}
+    ${c.dataPedido || c.dataPrometida || c.dataEntrega ? `<br>Pedido ${esc(c.dataPedido || '—')} · prometido ${esc(c.dataPrometida || '—')} · entregue ${esc(c.dataEntrega || '—')}` : ''}
+    ${c.leadTimeDias !== null && c.leadTimeDias !== undefined ? `<br><strong>Lead time real: ${c.leadTimeDias} dia(s)</strong>${c.atrasoEntregaDias > 0 ? ` · atraso de ${c.atrasoEntregaDias} dia(s)` : c.atrasoEntregaDias !== null && c.atrasoEntregaDias !== undefined ? ' · no prazo' : ''}` : ''}</p><p>${esc(c.observacoes || '')}</p>
     <span class="selo ${esc(c.status)}">${esc(c.status)}</span>
     ${podeAprovar && c.status === 'solicitada' ? `<div class="linha" style="margin-top:.6rem">
       <button data-id="${c.id}" data-status="aprovada">Aprovar</button>
       <button class="perigo" data-id="${c.id}" data-status="recusada">Recusar</button></div>` : ''}
     ${podeAprovar && c.status === 'aprovada' ? `<div class="linha" style="margin-top:.6rem">
-      <button data-id="${c.id}" data-status="comprada">Marcar como comprada</button></div>` : ''}
+      <button data-id="${c.id}" data-status="comprada">Marcar como comprada/pedida</button></div>` : ''}
+    ${can('compras', 'edit') && c.status === 'comprada' ? `<form class="entrega-compra" data-id="${c.id}">
+      <div class="linha"><label>Fornecedor<input name="fornecedorNome" value="${esc(c.fornecedorNome || '')}"></label>
+      <label>Data do pedido<input name="dataPedido" type="date" value="${esc(c.dataPedido || '')}"></label>
+      <label>Prometido<input name="dataPrometida" type="date" value="${esc(c.dataPrometida || '')}"></label>
+      <label>Entregue em<input name="dataEntrega" type="date"></label></div>
+      <button class="secundario">Registrar entrega</button></form>` : ''}
   </div>`).join('') || '<div class="vazio"><span class="vazio-icone">🛒</span>Nenhuma solicitação ainda.</div>'}</div>`);
   const f = document.getElementById('f');
   if (f) f.onsubmit = async (e) => { e.preventDefault(); await api('/api/compras', { method: 'POST', body: formData(f) }); vCompras(); };
   document.querySelectorAll('button[data-status]').forEach((b) => {
     b.onclick = async () => { try { await api(`/api/compras/${b.dataset.id}`, { method: 'PATCH', body: { status: b.dataset.status } }); vCompras(); } catch (err) { showError(err); } };
+  });
+  document.querySelectorAll('form.entrega-compra').forEach((form) => {
+    form.onsubmit = async (e) => { e.preventDefault(); try { await api(`/api/compras/${form.dataset.id}`, { method: 'PATCH', body: { ...formData(form), status: 'entregue' } }); showOk('Entrega registrada.'); vCompras(); } catch (err) { showError(err); } };
   });
 }
 
@@ -455,10 +498,10 @@ async function vFinanceiro() {
   const pendentes = lanc.itens.filter((l) => !l.conciliadoCom);
   content(`<h2>Financeiro e fluxo de caixa</h2>
   <div class="grade">
-    <div class="cartao"><h3>Realizado</h3><div class="valor">${brl(fc.saldoRealizado)}</div>
-      <p class="muted">Entradas ${brl(fc.receitasPagas)} · Saídas ${brl(fc.despesasPagas)}</p></div>
-    <div class="cartao"><h3>Previsto</h3><div class="valor">${brl(fc.saldoPrevisto)}</div>
-      <p class="muted">A receber ${brl(fc.aReceber)} · A pagar ${brl(fc.aPagar)}</p></div>
+    <div class="cartao"><h3>Saldo bancário atual</h3><div class="valor">${brl(fc.saldoBancario)}</div>
+      <p class="muted">Saldo inicial ${brl(fc.saldoInicial)} + movimentos pagos ${brl(fc.movimentoLancamentosPagos)}${fc.bancoSemLancamento ? `<br>Extrato sem lançamento: ${brl(fc.bancoSemLancamento)}` : ''}</p></div>
+    <div class="cartao"><h3>Previsto no banco</h3><div class="valor">${brl(fc.saldoPrevistoBancario)}</div>
+      <p class="muted">A receber ${brl(fc.aReceber)} · A pagar ${brl(fc.aPagar)}<br>Movimento realizado sem saldo inicial: ${brl(fc.saldoRealizado)}</p></div>
     ${resumo.porObra.map((o) => `<div class="cartao"><h3>${esc(o.obraNome)}</h3>
       <p class="muted">Receitas ${brl(o.receitas)} · Despesas ${brl(o.despesas)}<br>
       Orçamento previsto ${brl(o.orcamento)} · Saldo do orçamento <strong>${brl(o.saldoOrcamento)}</strong></p>
@@ -470,15 +513,25 @@ async function vFinanceiro() {
   </div>
   ${resumo.cicloCaixa ? `<div style="margin-top:1rem">${cicloCaixaHtml(resumo.cicloCaixa, true)}</div>` : ''}
   <div class="grade" style="margin-top:1rem">
-    ${resumo.dre ? `<div class="cartao"><h3>DRE (geral)</h3>
-      <p class="muted">Receitas ${brl(resumo.dre.totalReceitas)} · Despesas ${brl(resumo.dre.totalDespesas)}${resumo.dre.margemPercentual !== null ? ` · Margem ${resumo.dre.margemPercentual}%` : ''}</p>
+    ${resumo.dre ? `<div class="cartao"><h3>${esc(resumo.dre.nome)}</h3>
+      <p class="muted">${esc(resumo.dre.nota)}</p>
+      <div class="barra-linha"><span>Receita bruta</span><strong>${brl(resumo.dre.receitaBruta)}</strong></div>
+      <div class="barra-linha"><span>Impostos</span><strong>− ${brl(resumo.dre.impostos)}</strong></div>
+      <div class="barra-linha"><span>Custo direto</span><strong>− ${brl(resumo.dre.custoDireto)}</strong></div>
+      <div class="barra-linha"><span>Lucro bruto${resumo.dre.margemBrutaPercentual !== null ? ` (${resumo.dre.margemBrutaPercentual}%)` : ''}</span><strong>${brl(resumo.dre.lucroBruto)}</strong></div>
+      <div class="barra-linha"><span>Despesas operacionais (OPEX)</span><strong>− ${brl(resumo.dre.despesasOperacionais)}</strong></div>
+      <div class="barra-linha"><span>Resultado operacional</span><strong>${brl(resumo.dre.resultadoOperacional)}</strong></div>
+      <div class="barra-linha"><span>CAPEX</span><strong>− ${brl(resumo.dre.capex)}</strong></div>
       <div class="valor">${brl(resumo.dre.resultado)}</div>
-      ${resumo.dre.despesas.slice(0, 5).map((x) => `<p class="muted">${esc(x.categoria)}: ${brl(x.valor)}</p>`).join('')}
+      <p class="muted">Resultado líquido simplificado${resumo.dre.margemLiquidaPercentual !== null ? ` · margem líquida ${resumo.dre.margemLiquidaPercentual}%` : ''}<br>
+      Realizado: entradas ${brl(resumo.dre.realizado.receitas)} · saídas ${brl(resumo.dre.realizado.despesas)}<br>
+      Em aberto: a receber ${brl(resumo.dre.previstoAberto.receitas)} · a pagar ${brl(resumo.dre.previstoAberto.despesas)}</p>
       ${resumo.dre.centrosCusto.length ? `<p class="muted"><strong>Centros de custo:</strong><br>${resumo.dre.centrosCusto.map((c) => `${esc(c.centroCusto)}: ${brl(c.resultado)}`).join('<br>')}</p>` : ''}</div>` : ''}
     ${resumo.fluxoProjetado ? `<div class="cartao"><h3>Fluxo de caixa projetado</h3>
-      ${resumo.fluxoProjetado.map((m) => `<div class="barra-linha"><span>${mesLabel(m.mes)}</span><span class="muted">+${brl(m.entradas)} / −${brl(m.saidas)}</span><strong>${brl(m.saldoProjetado)}</strong></div>`).join('')}</div>` : ''}
+      <p class="muted">Parte do saldo bancário atual e inclui contas vencidas/sem vencimento já no primeiro mês.</p>
+      ${resumo.fluxoProjetado.map((m) => `<div class="barra-linha"><span>${mesLabel(m.mes)}</span><span class="muted">+${brl(m.entradas)} / −${brl(m.saidas)}${m.vencidosSaidas || m.vencidosEntradas ? `<br>inclui vencidos +${brl(m.vencidosEntradas)} / −${brl(m.vencidosSaidas)}` : ''}</span><strong>${brl(m.saldoProjetado)}</strong></div>`).join('')}</div>` : ''}
     <div class="cartao"><h3>Contas bancárias</h3>
-      ${(resumo.contasBancarias || []).map((c) => `<p>${esc(c.banco)}${c.agencia ? ' · ag. ' + esc(c.agencia) : ''}${c.conta ? ' · conta ' + esc(c.conta) : ''}<br><span class="muted">Saldo inicial ${brl(c.saldoInicial)}</span></p>`).join('') || '<p class="muted">Nenhuma conta cadastrada (ex.: Santander Empresas).</p>'}
+      ${(resumo.contasBancarias || []).map((c) => `<p>${esc(c.banco)}${c.agencia ? ' · ag. ' + esc(c.agencia) : ''}${c.conta ? ' · conta ' + esc(c.conta) : ''}<br><span class="muted">Saldo inicial ${brl(c.saldoInicial)} · saldo atual vinculado <strong>${brl(c.saldoAtual)}</strong></span></p>`).join('') || '<p class="muted">Nenhuma conta cadastrada (ex.: Santander Empresas).</p>'}
       <p><a class="btn" href="/api/financeiro/exportar.csv">Exportar lançamentos (CSV)</a></p></div>
   </div>
   ${can('financeiro', 'edit') ? `<form class="cartao" id="fconta"><h3>Cadastrar conta bancária</h3>
@@ -499,6 +552,10 @@ async function vFinanceiro() {
     <p class="muted">Competência e data de pagamento alimentam o ciclo de caixa: quanto tempo o dinheiro fica preso.</p>
     <div class="linha"><label>Categoria<input name="categoria" placeholder="Material, mão de obra, medição…"></label>
     <label>Centro de custo<input name="centroCusto" placeholder="Obra, escritório, frota…"></label></div>
+    <div class="linha"><label>Classificação<select name="natureza"><option value="opex">OPEX — despesa operacional</option><option value="capex">CAPEX — investimento/ativo</option></select></label>
+    <label>Comportamento<select name="comportamento"><option value="">Não classificar</option><option value="fixo">Fixo</option><option value="variavel">Variável</option></select></label>
+    <label>Recorrente?<select name="recorrente"><option value="nao">Não</option><option value="sim">Sim, todo mês</option></select></label></div>
+    <p class="muted">OPEX/CAPEX e fixo/variável alimentam DRE simplificado, break-even e burn rate.</p>
     <button>Salvar lançamento</button></form>
   <div class="cartao"><h3>Conciliação Santander Empresas (extrato OFX)</h3>
     <p class="muted">Baixe o extrato em formato OFX no internet banking do Santander Empresas e importe aqui.
@@ -601,6 +658,8 @@ async function vCotacoes() {
     <div class="grade">${ordenado.map((c, idx) => `<div class="cartao ${c.status === 'escolhida' ? 'destaque' : ''}">
       <h3>${esc(c.fornecedorNome || 'Fornecedor')} ${idx === 0 && grupo.length > 1 ? '<span class="selo aprovada">menor preço</span>' : ''}</h3>
       <div class="valor">${brl(c.valor)}</div>
+    <p class="muted">Valor original ${brl(c.valorOriginal ?? c.valor)}${(c.aditivos || []).length ? ` · ${c.aditivos.length} aditivo(s)` : ''}${c.garantiaAte ? `<br>Garantia até ${esc(c.garantiaAte)}` : c.garantiaMeses ? `<br>Garantia de ${esc(c.garantiaMeses)} mês(es)` : ''}</p>
+    ${(c.aditivos || []).map((a) => `<p class="muted">Aditivo ${esc(a.data)}: ${esc(a.descricao)} · ${brl(a.valorImpacto)} · ${esc(a.prazoDias)} dia(s)</p>`).join('')}
       <p class="muted">Prazo ${esc(c.prazoDias || '—')} dias · ${esc(c.condicoes || '')}</p>
       <span class="selo ${esc(c.status)}">${esc(c.status)}</span>
       ${can('cotacoes', 'edit') && c.status !== 'escolhida' ? `<div style="margin-top:.6rem"><button data-escolher="${c.id}">Escolher esta</button></div>` : ''}
@@ -650,14 +709,24 @@ async function vMedicoes() {
     <label>Obra<select name="obraId" required>${obraOptions()}</select></label>
     <div class="linha"><label>Título<input name="titulo" required placeholder="Ex.: Medição 03 — estrutura"></label>
     <label>Período<input name="periodo" placeholder="Ex.: dez/2026"></label></div>
-    <div class="linha"><label>Valor (R$)<input name="valor" type="number" step="0.01" min="0" required></label>
+    <div class="linha"><label>Valor bruto (R$)<input name="valor" type="number" step="0.01" min="0" required></label>
     <label>Executado (%)<input name="percentual" type="number" min="0" max="100"></label>
     <label>Vencimento<input name="data" type="date"></label></div>
+    <div class="linha"><label>Retenção técnica (%)<input name="retencaoPercentual" type="number" step="0.01" min="0"></label>
+    <label>ou retenção (R$)<input name="retencaoValor" type="number" step="0.01" min="0"></label>
+    <label>Impostos (R$)<input name="impostosValor" type="number" step="0.01" min="0"></label>
+    <label>Descontos (R$)<input name="descontosValor" type="number" step="0.01" min="0"></label></div>
+    <div class="linha"><label>Garantia (meses)<input name="garantiaMeses" type="number" min="0"></label>
+    <label>Garantia até<input name="garantiaAte" type="date"></label></div>
+    <p class="muted">A conta a receber nasce pelo valor líquido: bruto − retenção − impostos − descontos.</p>
     <label>Observações<textarea name="observacoes" rows="2"></textarea></label>
     <button>Salvar medição</button></form>` : ''}
   <div class="grade">${itens.map((m) => `<div class="cartao"><h3>${esc(m.titulo)}</h3>
     <p class="muted">${esc(obraNome(m.obraId))} · ${esc(m.periodo || '')} · ${esc(m.percentual || 0)}% executado</p>
-    <div class="valor">${brl(m.valor)}</div><p>${esc(m.observacoes || '')}</p>
+    <div class="valor">${brl(m.valorLiquido ?? m.valor)}</div>
+    <p class="muted">Bruto ${brl(m.valorBruto ?? m.valor)} · retenção ${brl(m.retencaoValor)} · impostos ${brl(m.impostosValor)} · descontos ${brl(m.descontosValor)}<br>
+    <strong>Líquido a receber: ${brl(m.valorLiquido ?? m.valor)}</strong>${m.garantiaAte ? `<br>Garantia até ${esc(m.garantiaAte)}` : m.garantiaMeses ? `<br>Garantia de ${esc(m.garantiaMeses)} mês(es)` : ''}</p>
+    <p>${esc(m.observacoes || '')}</p>
     <span class="selo ${m.status === 'aprovada' ? 'aprovada' : m.status === 'paga' ? 'pago' : 'pendente'}">${esc(m.status)}</span>
     ${can('medicoes', 'edit') && m.status === 'pendente' ? `<div style="margin-top:.6rem"><button data-aprovar="${m.id}">Aprovar e gerar a receber</button></div>` : ''}
     ${can('medicoes', 'edit') && m.status === 'aprovada' ? `<div style="margin-top:.6rem"><button class="secundario" data-paga="${m.id}">Marcar como paga</button></div>` : ''}
@@ -678,13 +747,27 @@ async function vDocumentos() {
   content(`<h2>Documentos da obra</h2>
   ${can('documentos', 'edit') ? `<form class="cartao" id="f"><h3>Enviar documento</h3>
     <label>Obra<select name="obraId" required>${obraOptions()}</select></label>
-    <div class="linha"><label>Título<input name="titulo" required placeholder="Ex.: contrato assinado"></label>
-    <label>Tipo<input name="tipo" placeholder="Contrato, projeto, ART, foto…"></label></div>
+    <div class="linha"><label>Título<input name="titulo" required placeholder="Ex.: alvará da obra"></label>
+    <label>Tipo<select name="tipo">
+      <option value="alvara">Alvará</option><option value="art_rrt">ART/RRT</option>
+      <option value="habite_se">Habite-se</option><option value="memorial_descritivo">Memorial descritivo</option>
+      <option value="projeto_executivo">Projeto executivo</option><option value="as_built">As Built</option>
+      <option value="licenca_certificado">Licença/certificado</option><option value="contrato">Contrato</option>
+      <option value="outro">Outro</option></select></label></div>
+    <div class="linha"><label>Número<input name="numero" placeholder="Nº do alvará/ART…"></label>
+    <label>Responsável<input name="responsavel"></label>
+    <label>Validade<input name="validade" type="date"></label></div>
+    <div class="linha"><label>Status<select name="statusDocumento"><option value="vigente">Vigente</option><option value="em_analise">Em análise</option><option value="aprovado">Aprovado</option><option value="vencido">Vencido</option><option value="substituido">Substituído</option></select></label>
+    <label>Revisão<input name="revisao" placeholder="R00, R01…"></label></div>
     <label>Arquivo (PDF ou foto, até 5 MB)<input name="arquivo" type="file" accept="application/pdf,image/jpeg,image/png,image/webp"></label>
     <label>Observações<textarea name="observacoes" rows="2"></textarea></label>
     <button>Enviar documento</button></form>` : ''}
-  <div class="grade">${itens.map((d) => `<div class="cartao"><h3>${esc(d.titulo)}</h3>
-    <p class="muted">${esc(obraNome(d.obraId))} · ${esc(d.tipo || '')}<br>Enviado por ${esc(d.criadoPor || '')}</p>
+  ${itens.some((d) => d.vencido || d.vencendo) ? `<div class="cartao alerta"><h3>⚠ Documentos legais vencendo/vencidos</h3>
+    ${itens.filter((d) => d.vencido || d.vencendo).map((d) => `<p>${esc(d.titulo)} — validade <strong>${esc(d.validade)}</strong>${d.vencido ? ' (vencido)' : ` (em ${d.diasParaVencer} dia(s))`}</p>`).join('')}</div>` : ''}
+  <div class="grade">${itens.map((d) => `<div class="cartao ${d.vencido || d.vencendo ? 'alerta' : ''}"><h3>${esc(d.titulo)}</h3>
+    <p class="muted">${esc(obraNome(d.obraId))} · ${esc(String(d.tipo || '').replaceAll('_', ' '))}${d.numero ? ` · nº ${esc(d.numero)}` : ''}<br>
+    ${d.responsavel ? `Responsável: ${esc(d.responsavel)}<br>` : ''}${d.validade ? `Validade: <strong>${esc(d.validade)}</strong>${d.vencido ? ' ⚠ vencido' : d.vencendo ? ` ⚠ vence em ${d.diasParaVencer} dia(s)` : ''}<br>` : ''}
+    Status: ${esc(String(d.statusDocumento || 'vigente').replaceAll('_', ' '))}${d.revisao ? ` · revisão ${esc(d.revisao)}` : ''}<br>Enviado por ${esc(d.criadoPor || '')}</p>
     <p>${esc(d.observacoes || '')}</p>
     ${d.arquivo ? `<a class="btn" href="/uploads/${esc(d.arquivo)}" target="_blank" rel="noopener">Abrir arquivo</a>` : '<span class="muted">Sem arquivo anexado.</span>'}
   </div>`).join('') || '<div class="vazio"><span class="vazio-icone">🗂</span>Nenhum documento ainda.</div>'}</div>`);
@@ -703,7 +786,7 @@ async function vDocumentos() {
 
 async function vOrcamento() {
   await loadObras();
-  const [{ itens }, comps, abc] = await Promise.all([
+  const [{ itens, resumoPorObra }, comps, abc] = await Promise.all([
     api('/api/orcamento'),
     can('composicoes') ? api('/api/composicoes').catch(() => ({ itens: [] })) : Promise.resolve({ itens: [] }),
     api('/api/orcamento/curva-abc').catch(() => ({ itens: [] })),
@@ -711,7 +794,7 @@ async function vOrcamento() {
   const porObra = {};
   for (const i of itens) (porObra[i.obraId] = porObra[i.obraId] || []).push(i);
   content(`<h2>Orçamento — previsto × realizado</h2>
-  <p class="muted">O realizado soma as despesas do financeiro com a mesma categoria e obra. Use a mesma categoria nos lançamentos (ex.: Material, Mão de obra).</p>
+  <p class="muted">O realizado da categoria é rateado entre os itens da mesma categoria, sem duplicar despesa. O orçamento geral da obra e a soma dos itens são mostrados lado a lado para conferir divergência.</p>
   ${can('orcamento', 'edit') ? `<form class="cartao" id="f"><h3>Item do orçamento</h3>
     <label>Obra<select name="obraId" required>${obraOptions()}</select></label>
     <div class="linha"><label>Categoria<input name="categoria" required placeholder="Material, mão de obra…"></label>
@@ -738,13 +821,17 @@ async function vOrcamento() {
   ${Object.entries(porObra).map(([obraId, lista]) => {
     const previsto = lista.reduce((a, i) => a + Number(i.valorPrevisto || 0), 0);
     const realizado = lista.reduce((a, i) => a + Number(i.realizado || 0), 0);
+    const resumo = (resumoPorObra || []).find((o) => o.obraId === obraId);
     return `<h2>${esc(obraNome(obraId))}</h2>
-    <div class="cartao"><div class="barra-linha"><span>Previsto</span><strong>${brl(previsto)}</strong></div>
+    ${resumo ? `<div class="cartao"><div class="barra-linha"><span>Orçamento geral da obra</span><strong>${brl(resumo.orcamentoGeral)}</strong></div>
+      <div class="barra-linha"><span>Soma dos itens detalhados</span><strong>${brl(resumo.somaItens)}</strong></div>
+      <div class="barra-linha"><span>Diferença geral × itens</span><strong>${brl(resumo.diferencaGeralItens)}</strong></div></div>` : ''}
+    <div class="cartao"><div class="barra-linha"><span>Previsto (itens)</span><strong>${brl(previsto)}</strong></div>
       <div class="barra-linha"><span>Realizado</span><strong>${brl(realizado)}</strong></div>
       <div class="barra-linha"><span>Saldo</span><strong>${brl(previsto - realizado)}</strong></div>
       <div class="barra ${realizado > previsto ? 'vermelha' : ''}"><div style="width:${previsto ? Math.min(100, Math.round((realizado / previsto) * 100)) : 0}%"></div></div></div>
     <table><tr><th>Categoria</th><th>Previsto</th><th>Realizado</th><th>Diferença</th><th>Consumido</th></tr>
-    ${lista.map((i) => `<tr><td>${esc(i.categoria)}<br><span class="muted">${esc(i.descricao || '')}</span></td>
+    ${lista.map((i) => `<tr><td>${esc(i.categoria)}<br><span class="muted">${esc(i.descricao || '')}${i.rateado ? `<br>realizado rateado da categoria (${brl(i.realizadoCategoria)})` : ''}</span></td>
       <td>${brl(i.valorPrevisto)}</td><td>${brl(i.realizado)}</td>
       <td>${brl(i.diferenca)}</td><td>${esc(i.percentualConsumido)}%</td></tr>`).join('')}</table>`;
   }).join('') || '<div class="vazio"><span class="vazio-icone">◈</span>Nenhum item de orçamento ainda.</div>'}`);
@@ -947,6 +1034,8 @@ async function vContratos() {
     <div class="linha"><label>Valor (R$)<input name="valor" type="number" step="0.01" min="0"></label>
     <label>Início<input name="dataInicio" type="date"></label><label>Vencimento<input name="dataFim" type="date"></label></div>
     <label>Status da assinatura<select name="statusAssinatura"><option value="pendente">Pendente</option><option value="enviado">Enviado para assinatura</option><option value="assinado">Assinado</option></select></label>
+    <div class="linha"><label>Garantia (meses)<input name="garantiaMeses" type="number" min="0"></label>
+    <label>Garantia até<input name="garantiaAte" type="date"></label></div>
     <button>Salvar contrato</button></form>` : ''}
   <div class="grade">${itens.map((c) => { const vencendo = c.dataFim && c.dataFim >= hoje && c.dataFim <= em30;
     const vencido = c.dataFim && c.dataFim < hoje;
@@ -954,14 +1043,25 @@ async function vContratos() {
     <p class="muted">${esc(c.parteNome || '')} · ${esc(c.tipo || '')} · ${esc(c.obraId ? obraNome(c.obraId) : 'Empresa')}<br>
     Vigência ${esc(c.dataInicio || '—')} → <strong>${esc(c.dataFim || '—')}</strong>${vencido ? ' ⚠ vencido' : vencendo ? ' ⚠ vence em até 30 dias' : ''}</p>
     <div class="valor">${brl(c.valor)}</div>
+    <p class="muted">Valor original ${brl(c.valorOriginal ?? c.valor)}${(c.aditivos || []).length ? ` · ${c.aditivos.length} aditivo(s)` : ''}${c.garantiaAte ? `<br>Garantia até ${esc(c.garantiaAte)}` : c.garantiaMeses ? `<br>Garantia de ${esc(c.garantiaMeses)} mês(es)` : ''}</p>
+    ${(c.aditivos || []).map((a) => `<p class="muted">Aditivo ${esc(a.data)}: ${esc(a.descricao)} · ${brl(a.valorImpacto)} · ${esc(a.prazoDias)} dia(s)</p>`).join('')}
     <span class="selo ${c.statusAssinatura === 'assinado' ? 'aprovada' : 'pendente'}">assinatura: ${esc(c.statusAssinatura || 'pendente')}</span>
     ${can('contratos', 'edit') ? `<div class="linha" style="margin-top:.6rem"><select data-assinatura="${c.id}">
-      ${['pendente', 'enviado', 'assinado'].map((v) => `<option value="${v}" ${v === c.statusAssinatura ? 'selected' : ''}>${v}</option>`).join('')}</select></div>` : ''}
+      ${['pendente', 'enviado', 'assinado'].map((v) => `<option value="${v}" ${v === c.statusAssinatura ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+    <form class="aditivo" data-id="${c.id}"><h3>Aditivo de escopo/valor/prazo</h3>
+      <label>Descrição<input name="descricao" required placeholder="Ex.: incluiu pintura da fachada"></label>
+      <div class="linha"><label>Impacto no valor (R$)<input name="valorImpacto" type="number" step="0.01"></label>
+      <label>Impacto no prazo (dias)<input name="prazoDias" type="number"></label>
+      <label>Data<input name="data" type="date"></label></div>
+      <button class="secundario">Registrar aditivo</button></form>` : ''}
   </div>`; }).join('') || '<div class="vazio"><span class="vazio-icone">✒</span>Nenhum contrato ainda.</div>'}</div>`);
   const f = document.getElementById('f');
   if (f) f.onsubmit = async (e) => { e.preventDefault(); await api('/api/contratos', { method: 'POST', body: formData(f) }); vContratos(); };
   document.querySelectorAll('select[data-assinatura]').forEach((sel) => {
     sel.onchange = async () => { await api(`/api/contratos/${sel.dataset.assinatura}`, { method: 'PATCH', body: { statusAssinatura: sel.value } }); vContratos(); };
+  });
+  document.querySelectorAll('form.aditivo').forEach((form) => {
+    form.onsubmit = async (e) => { e.preventDefault(); try { await api(`/api/contratos/${form.dataset.id}/aditivos`, { method: 'POST', body: formData(form) }); showOk('Aditivo registrado.'); vContratos(); } catch (err) { showError(err); } };
   });
 }
 
@@ -1008,8 +1108,32 @@ async function vComposicoes() {
 
 async function vIndicadores() {
   const d = await api('/api/indicadores');
+  const emp = d.empresa || {};
+  const semBase = '<span class="muted">sem base suficiente</span>';
   content(`<h2>Indicadores (BI)</h2>
   <div class="grade">
+    <div class="cartao"><h3>Saldo bancário</h3><div class="valor">${brl(emp.saldoBancario ? emp.saldoBancario.saldoBancario : 0)}</div>
+      <p class="muted">Saldo inicial + movimentos pagos/conciliados.</p></div>
+    <div class="cartao"><h3>Break-even mensal</h3><div class="valor">${emp.breakEven && emp.breakEven.mensal !== null ? brl(emp.breakEven.mensal) : '—'}</div>
+      <p class="muted">${emp.breakEven && emp.breakEven.mensal !== null ? `Faturar/receber isso por mês cobre fixos de ${brl(emp.breakEven.custoFixoMensal)} com variáveis de ${emp.breakEven.razaoVariavelPercentual}%.` : 'Sem base suficiente: classifique lançamentos como fixo/variável e recorrente.'}</p></div>
+    <div class="cartao"><h3>Burn rate / runway</h3><div class="valor">${emp.burnRateMensal === null || emp.burnRateMensal === undefined ? '—' : brl(emp.burnRateMensal) + '/mês'}</div>
+      <p class="muted">${emp.burnRateMensal === null || emp.burnRateMensal === undefined ? 'Sem base suficiente de pagos nos últimos 90 dias.' : emp.runwaySemQueima ? 'Sem queima líquida nos últimos 90 dias.' : `Runway: <strong>${emp.runwayMeses} mês(es)</strong> com o saldo bancário atual.`}</p></div>
+    <div class="cartao"><h3>Ticket médio</h3><div class="valor">${emp.ticketMedioPropostasAprovadas === null || emp.ticketMedioPropostasAprovadas === undefined ? '—' : brl(emp.ticketMedioPropostasAprovadas)}</div>
+      <p class="muted">Propostas aprovadas${emp.ticketMedioObras ? ` · obras: ${brl(emp.ticketMedioObras)}` : ''}</p></div>
+    <div class="cartao"><h3>Pós-venda / NPS</h3><div class="valor">${emp.posvenda && emp.posvenda.npsMedio !== null ? emp.posvenda.npsMedio : '—'}</div>
+      <p class="muted">${emp.posvenda ? `${emp.posvenda.abertas} chamado(s) aberto(s) · ${emp.posvenda.vencidas} vencido(s) · ${emp.posvenda.npsRespostas} resposta(s) de NPS` : ''}</p></div>
+    <div class="cartao"><h3>Turnover (12 meses)</h3><div class="valor">${emp.rh && emp.rh.turnover12MesesPercentual !== null ? emp.rh.turnover12MesesPercentual + '%' : '—'}</div>
+      <p class="muted">${emp.rh ? `${emp.rh.ativos} ativo(s) · ${emp.rh.desligados12Meses} desligamento(s) em 12 meses` : ''}</p></div>
+    ${emp.metas ? metasHtml(emp.metas) : ''}
+  </div>
+  ${can('financeiro', 'edit') ? `<form class="cartao" id="fmeta" style="margin-top:1rem"><h3>Meta mensal simples</h3>
+    <div class="linha"><label>Mês<input name="mes" type="month" value="${esc(emp.metas ? emp.metas.mes : '')}" required></label>
+    <label>Receita recebida (R$)<input name="receitaMeta" type="number" step="0.01" min="0"></label>
+    <label>Margem (%)<input name="margemMeta" type="number" step="0.01"></label></div>
+    <div class="linha"><label>Caixa/saldo (R$)<input name="caixaMeta" type="number" step="0.01"></label>
+    <label>Obras ativas<input name="obrasMeta" type="number" min="0"></label></div>
+    <button>Salvar meta do mês</button></form>` : ''}
+  <div class="grade" style="margin-top:1rem">
     <div class="cartao"><h3>Propostas</h3><div class="valor">${d.propostas.taxaConversaoPercentual === null ? '—' : d.propostas.taxaConversaoPercentual + '%'}</div>
       <p class="muted">Taxa de conversão · ${d.propostas.ganhas} ganhas (${brl(d.propostas.valorGanho)}) · ${d.propostas.perdidas} perdidas (${brl(d.propostas.valorPerdido)}) · ${d.propostas.pendentes} pendentes</p></div>
     <div class="cartao"><h3>Cronograma</h3><div class="valor">${d.cronograma.etapasAtrasadas}</div>
@@ -1025,12 +1149,31 @@ async function vIndicadores() {
   </div>
   ${d.cicloCaixa ? `<div style="margin-top:1rem">${cicloCaixaHtml(d.cicloCaixa, true)}</div>` : ''}
   <h2>Margem e custo por obra</h2>
-  <table><tr><th>Obra</th><th>Progresso</th><th>Receitas</th><th>Despesas</th><th>Resultado</th><th>Margem</th><th>Custo/m²</th></tr>
-  ${d.porObra.map((o) => `<tr><td>${esc(o.obraNome)}</td><td>${o.progresso}%</td><td>${brl(o.receitas)}</td>
-    <td>${brl(o.despesas)}</td><td><strong>${brl(o.resultado)}</strong></td>
-    <td>${o.margemPercentual === null ? '—' : o.margemPercentual + '%'}</td>
+  <p class="muted">Realizado usa só pago/recebido. Previsto inclui contas em aberto. Margem bruta desconta custo direto e impostos; líquida desconta tudo.</p>
+  <table><tr><th>Obra</th><th>Progresso</th><th>Recebido / a receber</th><th>Pago / a pagar</th><th>Resultado realizado</th><th>Margem bruta realizada</th><th>Margem líquida realizada</th><th>Margem líquida prevista</th><th>Custo/m² realizado</th></tr>
+  ${d.porObra.map((o) => `<tr><td>${esc(o.obraNome)}</td><td>${o.progresso}%</td>
+    <td>${brl(o.receitasPagas)}<br><span class="muted">aberto ${brl(o.receitasAbertas)}</span></td>
+    <td>${brl(o.despesasPagas)}<br><span class="muted">aberto ${brl(o.despesasAbertas)}</span></td>
+    <td><strong>${brl(o.resultadoRealizado)}</strong></td>
+    <td>${o.margemBrutaRealizadaPercentual === null ? 'sem base' : o.margemBrutaRealizadaPercentual + '%'}</td>
+    <td>${o.margemLiquidaRealizadaPercentual === null ? 'sem base' : o.margemLiquidaRealizadaPercentual + '%'}</td>
+    <td>${o.margemLiquidaPercentual === null ? 'sem base' : o.margemLiquidaPercentual + '%'}</td>
     <td>${o.custoM2 === null ? 'informe a área da obra' : brl(o.custoM2)}</td></tr>`).join('')}</table>
+  <h2>Receita e margem acumuladas por cliente</h2>
+  <table><tr><th>Cliente</th><th>Recebido</th><th>Despesas das obras</th><th>Margem acumulada</th><th>Margem %</th><th>Propostas aprovadas</th></tr>
+  ${(emp.porCliente || []).map((c) => `<tr><td>${esc(c.clienteNome)}</td><td>${brl(c.receitaRecebida)}</td>
+    <td>${brl(c.despesasObras)}</td><td><strong>${brl(c.margemAcumulada)}</strong></td>
+    <td>${c.margemPercentual === null ? 'sem base' : c.margemPercentual + '%'}</td>
+    <td>${c.propostasAprovadas} (${brl(c.valorAprovado)})</td></tr>`).join('') || '<tr><td colspan="6">Sem base suficiente ainda.</td></tr>'}</table>
+  <h2>Lead time de fornecedores</h2>
+  <table><tr><th>Fornecedor</th><th>Entregas</th><th>Lead time médio</th><th>Atraso médio</th><th>No prazo</th></tr>
+  ${(d.fornecedoresDesempenho || []).map((f) => `<tr><td>${esc(f.nome)}</td><td>${f.entregues}/${f.compras}</td>
+    <td>${f.leadTimeMedioDias === null ? 'sem entrega registrada' : f.leadTimeMedioDias + ' dia(s)'}</td>
+    <td>${f.atrasoMedioDias === null ? '—' : f.atrasoMedioDias + ' dia(s)'}</td>
+    <td>${f.entregasNoPrazoPercentual === null ? '—' : f.entregasNoPrazoPercentual + '%'}</td></tr>`).join('') || '<tr><td colspan="5">Registre pedido, promessa e entrega em Compras.</td></tr>'}</table>
   <p style="margin-top:1rem"><a class="btn" href="/api/indicadores/exportar.csv">Exportar indicadores (CSV)</a></p>`);
+  const fmeta = document.getElementById('fmeta');
+  if (fmeta) fmeta.onsubmit = async (e) => { e.preventDefault(); await api('/api/metas', { method: 'POST', body: formData(fmeta) }); showOk('Meta salva.'); vIndicadores(); };
 }
 
 async function vCadastro(tipo) {
@@ -1045,10 +1188,47 @@ async function vCadastro(tipo) {
     ${tipo === 'fornecedores' ? '<label>Categoria<input name="categoria" placeholder="Material, locação, mão de obra…"></label>' : '<label>Endereço<input name="endereco"></label>'}
     <button>Salvar</button></form>` : ''}
   <div class="grade">${itens.map((i) => `<div class="cartao"><h3>${esc(i.nome)}</h3>
-    <p class="muted">${esc(i.telefone || '')}<br>${esc(i.email || '')}<br>${esc(i.categoria || i.endereco || '')}</p></div>`).join('')
+    <p class="muted">${esc(i.telefone || '')}<br>${esc(i.email || '')}<br>${esc(i.categoria || i.endereco || '')}
+    ${i.desempenho ? `<br><strong>Lead time médio: ${i.desempenho.leadTimeMedioDias === null ? 'sem entrega registrada' : i.desempenho.leadTimeMedioDias + ' dia(s)'}</strong>
+      ${i.desempenho.atrasoMedioDias !== null ? `<br>Atraso médio ${i.desempenho.atrasoMedioDias} dia(s) · no prazo ${i.desempenho.entregasNoPrazoPercentual}%` : ''}` : ''}</p></div>`).join('')
     || '<div class="vazio"><span class="vazio-icone">▣</span>Nenhum cadastro ainda.</div>'}</div>`);
   const f = document.getElementById('f');
   if (f) f.onsubmit = async (e) => { e.preventDefault(); await api(`/api/${tipo}`, { method: 'POST', body: formData(f) }); vCadastro(tipo); };
+}
+
+async function vPosvenda() {
+  await loadObras();
+  const { itens } = await api('/api/assistencias');
+  const hoje = new Date().toISOString().slice(0, 10);
+  const nps = itens.filter((i) => i.nps !== '' && i.nps !== null && i.nps !== undefined);
+  content(`<h2>Pós-venda, garantia e assistência técnica</h2>
+  <p class="muted">${itens.filter((i) => i.status !== 'concluida').length} chamado(s) aberto(s)${nps.length ? ` · NPS médio ${(nps.reduce((a, i) => a + Number(i.nps), 0) / nps.length).toFixed(1)} (${nps.length} resposta(s))` : ''}</p>
+  ${can('posvenda', 'edit') ? `<form class="cartao" id="f"><h3>Novo chamado</h3>
+    <label>Chamado<input name="titulo" required placeholder="Ex.: vazamento no banheiro entregue"></label>
+    <div class="linha"><label>Obra<select name="obraId"><option value="">Empresa (geral)</option>${obraOptions()}</select></label>
+    <label>Cliente<input name="clienteNome"></label>
+    <label>Tipo<select name="tipo"><option value="garantia">Garantia</option><option value="assistencia">Assistência técnica</option><option value="vistoria">Vistoria de entrega</option><option value="reclamacao">Reclamação</option></select></label></div>
+    <div class="linha"><label>Responsável<input name="responsavel"></label>
+    <label>Prazo/SLA<input name="prazo" type="date"></label>
+    <label>SLA (horas)<input name="slaHoras" type="number" min="0"></label></div>
+    <label>Descrição<textarea name="descricao" rows="2"></textarea></label>
+    <button>Abrir chamado</button></form>` : ''}
+  <div class="grade">${itens.map((i) => `<div class="cartao ${i.status !== 'concluida' && i.prazo && i.prazo < hoje ? 'alerta' : ''}">
+    <h3>${esc(i.titulo)}</h3>
+    <p class="muted">${esc(i.obraId ? obraNome(i.obraId) : 'Empresa')} · ${esc(i.clienteNome || '')} · ${esc(i.tipo || '')}<br>
+    Responsável: ${esc(i.responsavel || '—')} · prazo ${esc(i.prazo || '—')}${i.slaHoras ? ` · SLA ${esc(i.slaHoras)}h` : ''}${i.status !== 'concluida' && i.prazo && i.prazo < hoje ? ' ⚠ vencido' : ''}</p>
+    <p>${esc(i.descricao || '')}</p>
+    <span class="selo ${i.status === 'concluida' ? 'aprovada' : 'pendente'}">${esc(i.status)}</span>
+    ${i.nps !== '' && i.nps !== null && i.nps !== undefined ? ` <span class="selo aprovada">NPS ${esc(i.nps)}</span>` : ''}
+    ${can('posvenda', 'edit') && i.status !== 'concluida' ? `<form class="concluir-assistencia" data-id="${i.id}">
+      <label>NPS após entrega (0 a 10, opcional)<input name="nps" type="number" min="0" max="10"></label>
+      <button>Concluir chamado</button></form>` : ''}
+  </div>`).join('') || '<div class="vazio"><span class="vazio-icone">★</span>Nenhum chamado de pós-venda ainda.</div>'}</div>`);
+  const f = document.getElementById('f');
+  if (f) f.onsubmit = async (e) => { e.preventDefault(); await api('/api/assistencias', { method: 'POST', body: formData(f) }); vPosvenda(); };
+  document.querySelectorAll('form.concluir-assistencia').forEach((form) => {
+    form.onsubmit = async (e) => { e.preventDefault(); await api(`/api/assistencias/${form.dataset.id}`, { method: 'PATCH', body: { ...formData(form), status: 'concluida' } }); vPosvenda(); };
+  });
 }
 
 async function vRh() {
@@ -1066,6 +1246,8 @@ async function vRh() {
     <label>Obra atual<select name="obraId"><option value="">—</option>${obraOptions()}</select></label></div>
     <div class="linha"><label>Telefone<input name="telefone"></label>
     <label>Admissão<input name="admissao" type="date"></label></div>
+    <div class="linha"><label>Desligamento<input name="desligamento" type="date"></label>
+    <label>Motivo do desligamento<input name="motivoDesligamento" placeholder="Pedido, término de obra…"></label></div>
     <div class="linha"><label>ASO vence em<input name="asoVencimento" type="date"></label>
     <label>Treinamento NR vence em<input name="nrVencimento" type="date"></label></div>
     <label>Avaliação<textarea name="avaliacao" rows="2" placeholder="Execução, entendimento das tarefas, pontualidade…"></textarea></label>
@@ -1090,10 +1272,14 @@ async function vRh() {
       <span class="selo ${x.status === 'presente' ? 'aprovada' : x.status === 'falta' ? 'recusada' : 'pendente'}">${esc(x.status)}</span></div>`).join('')}</div>` : ''}
   <h2>Fichas da equipe</h2>
   <div class="grade">${itens.map((i) => `<div class="cartao"><h3>${esc(i.nome)}</h3>
-    <p class="muted">${esc(i.cargo || '')} · ${esc(i.obraId ? obraNome(i.obraId) : 'sem obra')}<br>${esc(i.telefone || '')}</p>
+    <p class="muted">${esc(i.cargo || '')} · ${esc(i.obraId ? obraNome(i.obraId) : 'sem obra')}<br>${esc(i.telefone || '')}
+    ${i.desligamento ? `<br><strong>Desligado em ${esc(i.desligamento)}</strong>${i.motivoDesligamento ? ` — ${esc(i.motivoDesligamento)}` : ''}` : ''}</p>
     ${i.asoVencimento || i.nrVencimento ? `<p class="muted">${i.asoVencimento ? `ASO vence ${esc(i.asoVencimento)}` : ''}${i.nrVencimento ? ` · NR vence ${esc(i.nrVencimento)}` : ''}</p>` : ''}
     ${i.avaliacao ? `<p><strong>Avaliação:</strong> ${esc(i.avaliacao)}</p>` : ''}
-    ${can('rh', 'edit') ? `<form class="avaliar" data-id="${i.id}"><label>Atualizar avaliação<textarea name="avaliacao" rows="2">${esc(i.avaliacao || '')}</textarea></label><button class="secundario">Salvar avaliação</button></form>` : ''}
+    ${can('rh', 'edit') ? `<form class="avaliar" data-id="${i.id}"><label>Atualizar avaliação<textarea name="avaliacao" rows="2">${esc(i.avaliacao || '')}</textarea></label>
+      <div class="linha"><label>Desligamento<input name="desligamento" type="date" value="${esc(i.desligamento || '')}"></label>
+      <label>Motivo<input name="motivoDesligamento" value="${esc(i.motivoDesligamento || '')}"></label></div>
+      <button class="secundario">Salvar ficha</button></form>` : ''}
   </div>`).join('') || '<div class="vazio"><span class="vazio-icone">⚑</span>Nenhuma ficha ainda.</div>'}</div>`);
   const f = document.getElementById('f');
   if (f) f.onsubmit = async (e) => { e.preventDefault(); await api('/api/rh', { method: 'POST', body: formData(f) }); vRh(); };

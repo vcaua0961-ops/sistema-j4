@@ -29,12 +29,16 @@ permissões por módulo e obras de cada um.
 - **Estoque de insumos:** quantidade, unidade, estoque mínimo e custo
   unitário opcional, com alerta de estoque baixo no painel e no módulo.
 - **Tarefas da equipe:** responsável, obra, prazo, prioridade e status.
-- **Medições da obra:** valor e % executado; ao aprovar, gera a conta a
-  receber no financeiro (uma única vez).
-- **Documentos da obra:** envio de PDF/foto (até 5 MB) por obra, com acesso
-  restrito às obras atribuídas.
+- **Medições da obra:** bruto, retenção técnica, impostos e descontos; ao
+  aprovar, gera a conta a receber pelo **valor líquido** (uma única vez) e,
+  ao marcar paga, sincroniza o lançamento sem duplicar.
+- **Documentos da obra:** PDF/foto (até 5 MB) com tipo legal estruturado
+  (alvará, ART/RRT, habite-se, memorial, projeto executivo, As Built,
+  licença/certificado), número, responsável, validade, status, revisão e
+  alerta de vencimento.
 - **Orçamento previsto × realizado:** itens por obra/categoria; o realizado
-  soma as despesas do financeiro da mesma obra e categoria.
+  da categoria é **rateado** entre itens da mesma categoria, sem duplicar
+  despesa, e a tela reconcilia orçamento geral da obra × soma dos itens.
 - **Painel visual:** gráfico de fluxo de caixa dos últimos 6 meses, propostas
   por status, despesas por categoria e por obra, alertas de estoque/tarefas/
   medições e detalhe da obra (etapas/cronograma, diário/fotos, documentos,
@@ -57,20 +61,30 @@ permissões por módulo e obras de cada um.
   × preço; orçamento detalhado com quantidade, BDI e curva ABC; importação
   CSV de composições e itens (preparado para tabelas tipo SINAPI/TCPO que a
   J4 importar — a base licenciada não vem embutida).
-- **Financeiro avançado:** DRE por período/obra, centros de custo, contas
-  bancárias cadastradas, fluxo projetado de 6 meses e exportação CSV.
+- **Financeiro avançado:** lançamentos com **OPEX/CAPEX, fixo/variável e
+  recorrente**; **DRE simplificado por competência** (não é DRE contábil
+  formal) separando receita, impostos, custo direto, lucro/margem bruta,
+  despesas operacionais, CAPEX e resultado/margem líquida; saldo bancário
+  com saldo inicial + movimentos pagos/conciliados; forecast de 6 meses
+  incluindo contas vencidas no primeiro mês; centros de custo e CSV.
 - **Ciclo de conversão de caixa:** destaque no painel e detalhe no
   Financeiro/Indicadores com prazo médio de recebimento/pagamento, prazo de
   estoque (quando há custo unitário), capital preso, buraco projetado de
   30/60/90 dias, quebra por obra/Empresa e alertas. Sem histórico ou sem
   custo de estoque, o sistema marca a estimativa em vez de inventar precisão.
-- **Indicadores (BI):** margem por obra, custo por m², conversão de
-  propostas, atraso médio, estoque crítico, contas vencidas e exportação CSV.
-- **Contratos:** valor, vigência com alerta de vencimento e status de
-  assinatura (a assinatura jurídica é na plataforma externa; aqui fica o
-  status).
-- **RH ampliado:** presença/faltas, documentos do funcionário com validade
-  (ASO, NR) e alerta de vencimento.
+- **Indicadores (BI):** margem bruta/líquida realizada e prevista por obra,
+  custo por m², conversão, **break-even mensal, burn rate, runway, ticket
+  médio, receita/margem acumuladas por cliente, metas mensais** (receita,
+  margem, caixa e obras), atraso, estoque crítico, contas vencidas e CSV.
+  Sem classificação/histórico suficiente, mostra “sem base suficiente”.
+- **Compras/fornecedores:** data do pedido, entrega prometida e entrega real;
+  lead time real, atraso e avaliação do fornecedor por prazo.
+- **Contratos:** valor original, vigência, garantia, status de assinatura e
+  **aditivos** com impacto em valor/prazo e histórico.
+- **Pós-venda/garantia:** chamados de assistência com obra/cliente,
+  responsável, prazo/SLA, status e NPS opcional após a entrega.
+- **RH ampliado:** presença/faltas, documentos com validade (ASO, NR),
+  desligamento/motivo e turnover de 12 meses.
 - **Matriz de cobertura:** ver `COBERTURA.md` — o que o J4 cobre das
   plataformas de referência e o que depende de integração externa/base
   licenciada (SINAPI/TCPO, BIM, assinatura digital, fiscal, Open Finance).
@@ -116,8 +130,9 @@ importação OFX com conciliação, acesso negado sem permissão, desativação 
 novos setores (estoque/alerta, cotações, tarefas, medições, documentos,
 orçamento previsto × realizado, gráficos do painel e a expansão master:
 composições/BDI/curva ABC/CSV, cronograma Gantt, RDO, checklists/pendências,
-DRE/centros de custo/contas/exportações, CRM, indicadores, contratos e RH
-ampliado, com 403 nos novos módulos) — 88 testes.
+DRE simplificado/classificação/saldo/forecast, CRM, indicadores empresariais,
+contratos/aditivos, pós-venda, RH/turnover e metas, com 403 nos módulos
+sem permissão) — 139 testes.
 
 ## Publicar para os funcionários (link compartilhável)
 

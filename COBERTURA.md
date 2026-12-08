@@ -82,8 +82,15 @@ SafetyCulture)
 - ✅ Contas a pagar/receber por obra, fluxo de caixa realizado e previsto
 - ✅ Ciclo de conversão de caixa: PMR/PMP ponderados, estoque com custo
   unitário, capital preso, buraco 30/60/90 dias e quebra por obra/Empresa
-- ✅ Fluxo de caixa projetado (6 meses) a partir dos vencimentos
-- ✅ DRE simples por período e por obra, com margem
+- ✅ Fluxo de caixa projetado (6 meses) a partir do saldo bancário,
+  incluindo contas vencidas/sem vencimento no primeiro mês
+- ✅ Lançamentos classificados em OPEX/CAPEX, fixo/variável e recorrente
+- ✅ DRE simplificado por competência (não contábil formal): receita,
+  impostos, custo direto, margem bruta, OPEX, CAPEX e margem líquida,
+  separando realizado e em aberto
+- ✅ Saldo bancário = saldo inicial + movimentos pagos/conciliados
+- ✅ Orçamento realizado rateado por categoria, sem duplicar despesa;
+  orçamento geral × soma dos itens reconciliados na tela
 - ✅ Centros de custo nos lançamentos e no DRE
 - ✅ Contas bancárias cadastradas (ex.: Santander Empresas)
 - ✅ Conciliação com extrato Santander via arquivo OFX (automática por
@@ -110,9 +117,14 @@ SafetyCulture)
 ## 7. Indicadores e inteligência empresarial
 (Power BI, Looker Studio, Tableau, Metabase)
 
-- ✅ Tela de indicadores: margem por obra, custo por m² (com área da obra),
-  propostas ganhas/perdidas e taxa de conversão, atraso médio, estoque
-  crítico, contas vencidas, funil comercial, contratos vencendo, pendências
+- ✅ Tela de indicadores: margem bruta/líquida realizada e prevista por
+  obra, custo por m², conversão, atraso médio, estoque crítico, contas
+  vencidas, funil, contratos vencendo e pendências
+- ✅ Break-even mensal, burn rate, runway, ticket médio, receita/margem
+  acumuladas por cliente e metas mensais com progresso; sem classificação
+  ou histórico suficiente, o indicador fica como “sem base suficiente”
+- ✅ Lead time real de compra/fornecedor, atraso de entrega e avaliação
+  por prazo; pós-venda/garantia com SLA e NPS; turnover de 12 meses
 - ✅ Gráficos no painel: fluxo de 6 meses, propostas por status, despesas
   por categoria e por obra
 - ✅ Exportação CSV de indicadores e de lançamentos (abre em Excel/Sheets e
@@ -122,9 +134,13 @@ SafetyCulture)
 ## 8. Gestão de documentos e contratos
 (Clicksign, ZapSign, Docusign, Google Workspace, Microsoft 365)
 
-- ✅ Documentos por obra (PDF/foto) com acesso restrito às obras atribuídas
-- ✅ Contratos por obra/cliente/fornecedor: valor, vigência, alerta de
-  vencimento e status de assinatura (pendente/enviado/assinado)
+- ✅ Documentos legais tipados por obra (alvará, ART/RRT, habite-se,
+  memorial, projeto executivo, As Built, licença/certificado) com número,
+  responsável, validade/status/revisão e alerta de vencimento
+- ✅ Contratos com valor original, vigência, garantia, status de assinatura
+  e aditivos de escopo com impacto em valor/prazo
+- ✅ Medições com retenção técnica, impostos, descontos e valor líquido;
+  pagamento sincronizado com o lançamento financeiro
 - 🟡 Status de assinatura registrado no J4
 - 🔌 Assinatura digital com validade jurídica (Clicksign/ZapSign/Docusign):
   é feita na plataforma externa; o J4 registra o status, sem fingir que
@@ -137,7 +153,8 @@ SafetyCulture)
 O J4 cobre internamente o núcleo de gestão que essas plataformas oferecem
 para uma construtora do porte da J4: obras, orçamento com composições e BDI,
 cronograma Gantt, RDO, qualidade, compras/cotações, estoque, medições,
-financeiro com DRE e conciliação OFX, CRM, indicadores, contratos, RH e
+financeiro com DRE simplificado e conciliação OFX, CRM, indicadores
+empresariais, contratos/aditivos, pós-venda, RH/turnover, metas e
 permissões por funcionário. O que continua dependendo de fora está marcado
 acima: bases de custo licenciadas (SINAPI/TCPO/PINI), BIM, assinatura digital
 jurídica, emissão fiscal, folha/eSocial, Open Finance e captação automática

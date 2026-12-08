@@ -344,6 +344,128 @@ for (const rota of ['/api/oportunidades', '/api/indicadores', '/api/contratos', 
 r = await dono('/api/dashboard');
 check('dashboard traz alertas da expansão', !!r.data.alertas && r.data.alertas.cronogramaAtrasadas >= 1 && r.data.alertas.pendenciasAbertas >= 1);
 
+// 9d) Glossário: classificação, DRE honesto, saldo bancário, margem, orçamento sem duplicar,
+// lead time, documentos legais, aditivos, medição líquida, pós-venda, turnover e metas
+r = await dono('/api/clientes');
+const clienteTeste = r.data.itens.find((c) => c.nome === 'Cliente Teste');
+r = await dono('/api/obras', { method: 'POST', body: { nome: 'Obra Glossário', clienteId: clienteTeste.id, clienteNome: 'Cliente Teste', orcamento: 100000, areaM2: 100 } });
+check('obra do glossário criada', r.status === 201);
+const obraG = r.data.item;
+const lancG = async (body) => dono('/api/lancamentos', { method: 'POST', body: { obraId: obraG.id, competencia: hoje, vencimento: hoje, pagoEm: hoje, status: 'pago', ...body } });
+r = await lancG({ tipo: 'receita', descricao: 'Receita glossário', categoria: 'Medição', valor: 50000, clienteId: clienteTeste.id, comportamento: 'variavel' });
+check('receita classificada criada', r.status === 201 && r.data.item.comportamento === 'variavel');
+r = await lancG({ tipo: 'despesa', descricao: 'Material glossário', categoria: 'Material', valor: 20000, natureza: 'opex', comportamento: 'variavel' });
+check('OPEX variável salvo', r.status === 201 && r.data.item.natureza === 'opex' && r.data.item.comportamento === 'variavel');
+r = await lancG({ tipo: 'despesa', descricao: 'ISS glossário', categoria: 'Imposto ISS', valor: 5000, natureza: 'opex', comportamento: 'variavel' });
+check('imposto classificado criado', r.status === 201);
+r = await lancG({ tipo: 'despesa', descricao: 'Administração glossário', categoria: 'Administração', valor: 5000, natureza: 'opex', comportamento: 'fixo', recorrente: 'sim' });
+check('custo fixo recorrente salvo', r.status === 201 && r.data.item.recorrente === 'sim');
+r = await lancG({ tipo: 'despesa', descricao: 'Betoneira glossário', categoria: 'Equipamento', valor: 10000, natureza: 'capex', comportamento: 'fixo' });
+check('CAPEX salvo', r.status === 201 && r.data.item.natureza === 'capex');
+r = await dono('/api/financeiro/dre?obraId=' + obraG.id);
+check('DRE simplificado separa imposto, custo direto, OPEX, CAPEX e margens',
+  r.data.nome.includes('simplificado') && r.data.receitaBruta === 50000 && r.data.impostos === 5000
+  && r.data.custoDireto === 20000 && r.data.lucroBruto === 25000 && r.data.margemBrutaPercentual === 50
+  && r.data.despesasOperacionais === 5000 && r.data.capex === 10000 && r.data.resultado === 10000
+  && r.data.margemLiquidaPercentual === 20 && r.data.realizado.receitas === 50000,
+  JSON.stringify(r.data));
+r = await dono('/api/indicadores');
+const indG = r.data.porObra.find((o) => o.obraId === obraG.id);
+check('margem bruta/líquida realizada da obra separadas',
+  indG.margemBrutaRealizadaPercentual === 60 && indG.margemLiquidaRealizadaPercentual === 20
+  && indG.resultadoRealizado === 10000 && indG.custoM2 === 400, JSON.stringify(indG));
+check('indicadores empresariais com ticket, cliente e saldo bancário',
+  r.data.empresa.ticketMedioPropostasAprovadas > 0
+  && r.data.empresa.porCliente.some((c) => c.clienteNome === 'Cliente Teste' && c.receitaRecebida >= 50000)
+  && typeof r.data.empresa.saldoBancario.saldoBancario === 'number'
+  && 'breakEven' in r.data.empresa && 'burnRateMensal' in r.data.empresa && 'runwayMeses' in r.data.empresa,
+  JSON.stringify(r.data.empresa));
+r = await dono('/api/financeiro/resumo');
+check('saldo bancário inclui saldo inicial e forecast inclui vencidos no 1º mês',
+  r.data.saldoBancario.saldoInicial === 5000
+  && r.data.fluxoCaixa.saldoBancario === r.data.saldoBancario.saldoBancario
+  && r.data.fluxoProjetado[0].vencidosSaidas >= 1800, JSON.stringify(r.data.fluxoProjetado[0]));
+
+r = await dono('/api/orcamento', { method: 'POST', body: { obraId: obraG.id, categoria: 'Material', descricao: 'Item material 1', valorPrevisto: 30000 } });
+check('item orçamento glossário 1', r.status === 201);
+r = await dono('/api/orcamento', { method: 'POST', body: { obraId: obraG.id, categoria: 'Material', descricao: 'Item material 2', valorPrevisto: 10000 } });
+check('item orçamento glossário 2', r.status === 201);
+r = await dono('/api/orcamento');
+const itensG = r.data.itens.filter((i) => i.obraId === obraG.id);
+check('orçamento realizado rateado sem duplicar despesa da categoria',
+  itensG.length === 2 && itensG.reduce((a, i) => a + i.realizado, 0) === 20000
+  && itensG[0].realizado === 15000 && itensG[1].realizado === 5000 && itensG.every((i) => i.rateado),
+  JSON.stringify(itensG));
+const resumoG = r.data.resumoPorObra.find((o) => o.obraId === obraG.id);
+check('orçamento geral × soma dos itens reconciliado na tela',
+  resumoG.orcamentoGeral === 100000 && resumoG.somaItens === 40000 && resumoG.diferencaGeralItens === 60000,
+  JSON.stringify(resumoG));
+
+r = await dono('/api/compras', { method: 'POST', body: { obraId: obraG.id, item: 'Esquadria glossário', quantidade: 1, fornecedorNome: 'Fornecedor Teste', dataPedido: dataRel(-10), dataPrometida: dataRel(-2) } });
+check('compra com pedido/promessa criada', r.status === 201);
+const compraG = r.data.item.id;
+r = await dono(`/api/compras/${compraG}`, { method: 'PATCH', body: { status: 'entregue', dataEntrega: hoje } });
+check('entrega registrada', r.status === 200 && r.data.item.status === 'entregue');
+r = await dono('/api/compras');
+const compraLead = r.data.itens.find((c) => c.id === compraG);
+check('lead time real e atraso calculados', compraLead.leadTimeDias === 10 && compraLead.atrasoEntregaDias === 2, JSON.stringify(compraLead));
+r = await dono('/api/fornecedores');
+check('avaliação do fornecedor por prazo', r.data.itens.find((f) => f.nome === 'Fornecedor Teste').desempenho.leadTimeMedioDias === 10);
+
+r = await dono('/api/documentos', { method: 'POST', body: { obraId: obraG.id, titulo: 'Alvará glossário', tipo: 'alvara', numero: 'ALV-123', responsavel: 'Engenheiro Teste', validade: em10dias, statusDocumento: 'vigente', revisao: 'R01' } });
+check('documento legal tipado criado', r.status === 201 && r.data.item.tipo === 'alvara' && r.data.item.numero === 'ALV-123');
+r = await dono('/api/documentos');
+const docG = r.data.itens.find((d) => d.titulo === 'Alvará glossário');
+check('alerta de vencimento do documento legal', docG.vencendo === true && docG.diasParaVencer === 10, JSON.stringify(docG));
+
+r = await dono('/api/contratos', { method: 'POST', body: { obraId: obraG.id, titulo: 'Contrato glossário', parteNome: 'Cliente Teste', valor: 100000, dataInicio: hoje, dataFim: em10dias, garantiaMeses: 60, garantiaAte: dataRel(365) } });
+check('contrato com garantia criado', r.status === 201 && r.data.item.valorOriginal === 100000);
+const contratoG = r.data.item.id;
+r = await dono(`/api/contratos/${contratoG}/aditivos`, { method: 'POST', body: { descricao: 'Escopo extra glossário', valorImpacto: 15000, prazoDias: 20, data: hoje } });
+check('aditivo impacta valor e prazo', r.status === 201 && r.data.item.valor === 115000 && r.data.item.aditivos.length === 1
+  && r.data.item.dataFim === dataRel(30), JSON.stringify(r.data.item));
+
+r = await dono('/api/medicoes', { method: 'POST', body: { obraId: obraG.id, titulo: 'Medição glossário', valor: 10000, retencaoPercentual: 5, impostosValor: 300, descontosValor: 200, garantiaMeses: 12, data: hoje } });
+check('medição calcula líquido com retenção/impostos/descontos',
+  r.status === 201 && r.data.item.retencaoValor === 500 && r.data.item.valorLiquido === 9000, JSON.stringify(r.data.item));
+const medG = r.data.item.id;
+r = await dono(`/api/medicoes/${medG}/aprovar`, { method: 'POST', body: {} });
+check('medição aprovada gera recebível líquido', r.status === 200 && !!r.data.item.lancamentoId);
+r = await dono(`/api/medicoes/${medG}`, { method: 'PATCH', body: { status: 'paga' } });
+check('medição paga sincroniza lançamento', r.status === 200 && r.data.item.status === 'paga');
+r = await dono('/api/lancamentos');
+const lancMedG = r.data.itens.filter((l) => l.descricao.startsWith('Medição Medição glossário'));
+check('lançamento da medição líquida pago sem duplicar',
+  lancMedG.length === 1 && lancMedG[0].valor === 9000 && lancMedG[0].status === 'pago' && !!lancMedG[0].pagoEm,
+  JSON.stringify(lancMedG));
+
+r = await dono('/api/assistencias', { method: 'POST', body: { obraId: obraG.id, clienteNome: 'Cliente Teste', titulo: 'Garantia glossário', tipo: 'garantia', responsavel: 'Equipe Teste', prazo: ontem, slaHoras: 48 } });
+check('chamado de pós-venda criado', r.status === 201 && r.data.item.status === 'aberta');
+const assistG = r.data.item.id;
+r = await dono(`/api/assistencias/${assistG}`, { method: 'PATCH', body: { status: 'concluida', nps: 9 } });
+check('pós-venda concluído com NPS', r.status === 200 && r.data.item.status === 'concluida' && r.data.item.nps === 9 && !!r.data.item.dataConclusao);
+r = await encarregado('/api/assistencias');
+check('encarregado só vê pós-venda das obras dele', r.status === 200 && r.data.itens.every((i) => !i.obraId || i.obraId === obraA.id));
+r = await encarregado('/api/metas');
+check('encarregado sem acesso a metas/financeiro (403)', r.status === 403);
+
+r = await dono('/api/rh', { method: 'POST', body: { nome: 'Desligado Teste', cargo: 'Ajudante', admissao: dataRel(-300), desligamento: hoje, motivoDesligamento: 'Término de obra' } });
+check('desligamento com motivo registrado', r.status === 201 && r.data.item.status === 'desligado');
+r = await dono('/api/metas', { method: 'POST', body: { mes: hoje.slice(0, 7), receitaMeta: 100000, margemMeta: 20, caixaMeta: 50000, obrasMeta: 3 } });
+check('meta mensal criada', r.status === 201);
+r = await dono('/api/indicadores');
+check('turnover, NPS e metas calculados',
+  r.data.empresa.rh.desligados12Meses >= 1 && r.data.empresa.rh.turnover12MesesPercentual > 0
+  && r.data.empresa.posvenda.npsMedio === 9
+  && r.data.empresa.metas.meta.receitaMeta === 100000 && r.data.empresa.metas.progresso.receita !== null,
+  JSON.stringify(r.data.empresa));
+r = await dono('/api/dashboard');
+check('dashboard traz metas e alertas legais/pós-venda sem expor ao encarregado',
+  !!r.data.metas && r.data.alertas.documentosVencendo >= 1);
+r = await encarregado('/api/dashboard');
+check('encarregado não vê metas nem saldo no painel', r.data.metas === null && r.data.fluxoCaixa === null && r.data.cicloCaixa === null);
+
+
 // 10) Desativar funcionário corta o acesso
 r = await dono('/api/usuarios');
 const encId = r.data.itens.find((u) => u.email === 'enc@teste.local').id;
