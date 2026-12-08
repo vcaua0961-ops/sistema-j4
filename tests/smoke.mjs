@@ -1,6 +1,10 @@
 // Roteiro automatizado de ponta a ponta. Uso:
 //   PORT=34567 DATA_DIR=/tmp/j4-test node server.js &
-//   BASE=http://localhost:34567 node tests/smoke.mjs
+//   BASE=http://localhost:34567 DATA_DIR=/tmp/j4-test node tests/smoke.mjs
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 const BASE = process.env.BASE || 'http://localhost:34567';
 let passed = 0;
 function check(name, cond, extra = '') {
@@ -8,10 +12,10 @@ function check(name, cond, extra = '') {
   passed += 1;
   console.log(`ok ${passed} - ${name}`);
 }
-function client() {
+function client(base = BASE) {
   let cookie = '';
   return async (path, { method = 'GET', body } = {}) => {
-    const resp = await fetch(BASE + path, {
+    const resp = await fetch(base + path, {
       method,
       headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch', ...(cookie ? { Cookie: cookie } : {}) },
       body: body ? JSON.stringify(body) : undefined,
@@ -32,6 +36,38 @@ r = await dono('/api/setup', { method: 'POST', body: { nome: 'Dono Teste', email
 check('setup cria dono e loga', r.status === 201 && r.data.user.cargo === 'dono', JSON.stringify(r.data));
 r = await dono('/api/setup', { method: 'POST', body: { nome: 'Outro', email: 'outro@teste.local', senha: 'senha-outro-123' } });
 check('segundo setup é recusado', r.status === 409);
+
+// 1b) Carga inicial migrada do Painel da Construtora já está lá após o setup
+r = await dono('/api/clientes');
+const irinas = r.data.itens.filter((c) => c.nome === 'Irina');
+check('seed: cliente Irina cadastrada uma vez', irinas.length === 1, JSON.stringify(r.data.itens));
+r = await dono('/api/obras');
+const obrasSeed = r.data.itens.filter((o) => o.nome === 'Perdizes - Manutenção Predial');
+check('seed: obra Perdizes cadastrada uma vez', obrasSeed.length === 1, JSON.stringify(r.data.itens.map((o) => o.nome)));
+const obraSeed = obrasSeed[0];
+check('seed: obra com cliente, endereço, orçamento, progresso, responsável e observações exatos',
+  obraSeed.clienteId === irinas[0].id && obraSeed.clienteNome === 'Irina'
+  && obraSeed.endereco === 'Rua Apinajés, 931 - Perdizes, São Paulo - SP, 05017-000'
+  && obraSeed.dataInicio === '2026-10-01' && obraSeed.orcamento === 20000 && obraSeed.progresso === 60
+  && obraSeed.responsavel === 'Breno' && obraSeed.status === 'em andamento'
+  && obraSeed.observacoes === 'Falta depósito, instalação de drenagem subsolo, pintura, grelha e pastilhas ducha.',
+  JSON.stringify(obraSeed));
+const etapasSeed = (obraSeed.etapas || []).filter((e) => e.nome === 'Depósito');
+check('seed: etapa Depósito com datas, progresso e status exatos',
+  etapasSeed.length === 1 && etapasSeed[0].dataInicio === '2026-12-01' && etapasSeed[0].dataFim === '2026-12-11'
+  && etapasSeed[0].percentual === 45 && etapasSeed[0].status === 'em andamento',
+  JSON.stringify(obraSeed.etapas));
+r = await dono('/api/lancamentos');
+const lancSeed = r.data.itens.filter((l) => l.descricao === 'Weverton-Pintor');
+check('seed: despesa Weverton-Pintor uma vez, exata e sem obra vinculada',
+  lancSeed.length === 1 && lancSeed[0].tipo === 'despesa' && lancSeed[0].categoria === 'Mão de obra'
+  && lancSeed[0].valor === 1800 && lancSeed[0].vencimento === '2026-10-20' && lancSeed[0].status === 'pendente'
+  && !lancSeed[0].obraId
+  && lancSeed[0].observacoes === 'Serviço no Santander de pintura\nOrçamento passado errado',
+  JSON.stringify(lancSeed));
+r = await dono('/api/dashboard');
+const obraSeedDash = r.data.obras.find((o) => o.id === obraSeed.id);
+check('seed: dashboard mostra a obra com progresso de 60%', !!obraSeedDash && obraSeedDash.progresso === 60);
 
 // 2) Obra + etapa pelo dono; segunda obra sem atribuição
 r = await dono('/api/obras', { method: 'POST', body: { nome: 'Obra Teste A', clienteNome: 'Cliente Teste', orcamento: 100000, etapas: [{ nome: 'Fundação', percentual: 0 }, { nome: 'Estrutura', percentual: 0 }] } });
@@ -100,7 +136,7 @@ check('OFX importado e 1 conciliada automaticamente', r.status === 200 && r.data
 r = await dono('/api/financeiro/ofx', { method: 'POST', body: { conteudo: ofx } });
 check('reimportar mesmo OFX não duplica', r.data.novas === 0 && r.data.duplicadas === 2);
 r = await dono('/api/financeiro/resumo');
-check('fluxo de caixa calculado dos lançamentos', r.data.fluxoCaixa.despesasPagas === 1500 && r.data.porObra[0].despesas === 1500, JSON.stringify(r.data.fluxoCaixa));
+check('fluxo de caixa calculado dos lançamentos', r.data.fluxoCaixa.despesasPagas === 1500 && r.data.porObra.find((o) => o.obraId === obraA.id).despesas === 1500, JSON.stringify(r.data.fluxoCaixa));
 
 // 9) Auditoria registra quem fez o quê
 r = await dono('/api/auditoria');
@@ -166,5 +202,40 @@ r = await dono(`/api/usuarios/${encId}`, { method: 'PATCH', body: { ativo: false
 check('dono desativa funcionário', r.status === 200 && r.data.item.ativo === false);
 r = await encarregado('/api/me');
 check('sessão do desativado cai na hora', r.status === 401);
+
+// 11) Reiniciar o servidor com o mesmo banco não duplica a carga inicial
+const dataDir = process.env.DATA_DIR || '/tmp/j4-test';
+if (fs.existsSync(path.join(dataDir, 'db.json'))) {
+  const porta2 = Number(new URL(BASE).port || 34567) + 1;
+  const serverJs = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'server.js');
+  const filho = spawn(process.execPath, [serverJs], {
+    env: { ...process.env, PORT: String(porta2), DATA_DIR: dataDir },
+    stdio: 'ignore',
+  });
+  try {
+    const dono2 = client(`http://localhost:${porta2}`);
+    let pronto = false;
+    for (let i = 0; i < 50 && !pronto; i += 1) {
+      try { r = await dono2('/api/status'); pronto = r.status === 200; } catch { /* ainda subindo */ }
+      if (!pronto) await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    check('servidor reiniciado responde com o mesmo banco', pronto && r.data.needsSetup === false);
+    r = await dono2('/api/login', { method: 'POST', body: { email: 'dono@teste.local', senha: 'senha-dono-123' } });
+    check('dono loga após reiniciar', r.status === 200);
+    r = await dono2('/api/obras');
+    check('reiniciar não duplica a obra do seed',
+      r.data.itens.filter((o) => o.nome === 'Perdizes - Manutenção Predial').length === 1);
+    r = await dono2('/api/clientes');
+    check('reiniciar não duplica a cliente Irina',
+      r.data.itens.filter((c) => c.nome === 'Irina').length === 1);
+    r = await dono2('/api/lancamentos');
+    check('reiniciar não duplica a despesa Weverton-Pintor',
+      r.data.itens.filter((l) => l.descricao === 'Weverton-Pintor').length === 1);
+  } finally {
+    filho.kill();
+  }
+} else {
+  console.log(`(reinicialização não testada: ${dataDir}/db.json não encontrado; rode com DATA_DIR igual ao do servidor)`);
+}
 
 console.log(`\nTODOS OS ${passed} TESTES PASSARAM`);

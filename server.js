@@ -45,6 +45,7 @@ function emptyDb() {
   return {
     users: [], sessions: [], propostas: [], obras: [], clientes: [], fornecedores: [],
     compras: [], cotacoes: [], estoque: [], tarefas: [], medicoes: [], documentos: [], orcamento: [], lancamentos: [], diario: [], rh: [], transacoesBanco: [], auditoria: [],
+    seedPainelMuseV1: false,
   };
 }
 let db = emptyDb();
@@ -86,6 +87,64 @@ function audit(user, acao, detalhe) {
   db.auditoria.unshift({ id: uid(), em: now(), usuarioId: user ? user.id : null, usuarioNome: user ? user.nome : 'sistema', acao, detalhe });
   db.auditoria = db.auditoria.slice(0, 2000);
 }
+
+/*
+ * Carga inicial migrada do Painel da Construtora interno do Muse.
+ * Roda uma única vez por banco (flag seedPainelMuseV1): no Render free o
+ * banco é efêmero, então ao reiniciar/recriar a conta do dono os dados
+ * voltam; com banco existente não duplica nem recria o que o dono excluir.
+ */
+function seedInitialData() {
+  if (db.seedPainelMuseV1) return false;
+  let cliente = db.clientes.find((c) => c.seedId === 'cliente-irina')
+    || db.clientes.find((c) => String(c.nome || '').trim().toLowerCase() === 'irina');
+  if (!cliente) {
+    cliente = {
+      id: uid(), seedId: 'cliente-irina', nome: 'Irina', documento: '', telefone: '', email: '',
+      endereco: '', observacoes: '', criadoEm: now(), criadoPor: 'sistema',
+    };
+    db.clientes.push(cliente);
+  }
+  const etapaDeposito = () => ({
+    id: uid(), seedId: 'etapa-deposito', nome: 'Depósito', percentual: 45, responsavel: '',
+    dataInicio: '2026-12-01', dataFim: '2026-12-11', status: 'em andamento',
+  });
+  let obra = db.obras.find((o) => o.seedId === 'obra-perdizes-manutencao-predial')
+    || db.obras.find((o) => o.nome === 'Perdizes - Manutenção Predial');
+  if (!obra) {
+    obra = {
+      id: uid(), seedId: 'obra-perdizes-manutencao-predial',
+      nome: 'Perdizes - Manutenção Predial', clienteId: cliente.id, clienteNome: 'Irina',
+      endereco: 'Rua Apinajés, 931 - Perdizes, São Paulo - SP, 05017-000',
+      responsavel: 'Breno', status: 'em andamento', dataInicio: '2026-10-01', dataPrevisao: '',
+      orcamento: 20000, progresso: 60,
+      observacoes: 'Falta depósito, instalação de drenagem subsolo, pintura, grelha e pastilhas ducha.',
+      etapas: [etapaDeposito()], criadoEm: now(), criadoPor: 'sistema',
+    };
+    db.obras.push(obra);
+  } else {
+    if (!obra.clienteId) obra.clienteId = cliente.id;
+    obra.etapas = obra.etapas || [];
+    if (!obra.etapas.some((e) => e.seedId === 'etapa-deposito' || e.nome === 'Depósito')) {
+      obra.etapas.push(etapaDeposito());
+    }
+  }
+  const lancamento = db.lancamentos.find((l) => l.seedId === 'lancamento-weverton-pintor')
+    || db.lancamentos.find((l) => l.descricao === 'Weverton-Pintor' && Math.abs(Number(l.valor)) === 1800 && l.vencimento === '2026-10-20');
+  if (!lancamento) {
+    db.lancamentos.push({
+      id: uid(), seedId: 'lancamento-weverton-pintor', obraId: '', tipo: 'despesa',
+      descricao: 'Weverton-Pintor', categoria: 'Mão de obra', valor: 1800,
+      vencimento: '2026-10-20', pagoEm: '', status: 'pendente', fornecedorId: '', clienteId: '',
+      observacoes: 'Serviço no Santander de pintura\nOrçamento passado errado',
+      conciliadoCom: null, criadoEm: now(), criadoPor: 'sistema',
+    });
+  }
+  db.seedPainelMuseV1 = true;
+  audit(null, 'seed.painel', 'Carga inicial do Painel da Construtora: obra "Perdizes - Manutenção Predial" (cliente Irina, etapa Depósito) e despesa "Weverton-Pintor".');
+  return true;
+}
+if (seedInitialData()) save();
 
 function publicUser(u) {
   if (!u) return null;
@@ -185,9 +244,9 @@ const COLLECTIONS = {
   propostas: { module: 'propostas', fields: ['clienteId', 'clienteNome', 'titulo', 'descricao', 'valor', 'status', 'validade'], numbers: ['valor'] },
   clientes: { module: 'clientes', fields: ['nome', 'documento', 'telefone', 'email', 'endereco', 'observacoes'], numbers: [] },
   fornecedores: { module: 'fornecedores', fields: ['nome', 'documento', 'telefone', 'email', 'categoria', 'observacoes'], numbers: [] },
-  obras: { module: 'obras', fields: ['nome', 'clienteId', 'clienteNome', 'endereco', 'responsavel', 'status', 'dataInicio', 'dataPrevisao', 'orcamento', 'observacoes'], numbers: ['orcamento'] },
+  obras: { module: 'obras', fields: ['nome', 'clienteId', 'clienteNome', 'endereco', 'responsavel', 'status', 'dataInicio', 'dataPrevisao', 'orcamento', 'progresso', 'observacoes'], numbers: ['orcamento', 'progresso'] },
   compras: { module: 'compras', fields: ['obraId', 'etapa', 'item', 'quantidade', 'unidade', 'urgencia', 'observacoes', 'status', 'fornecedorId', 'valorEstimado'], numbers: ['quantidade', 'valorEstimado'] },
-  lancamentos: { module: 'financeiro', fields: ['obraId', 'tipo', 'descricao', 'categoria', 'valor', 'vencimento', 'pagoEm', 'status', 'fornecedorId', 'clienteId'], numbers: ['valor'] },
+  lancamentos: { module: 'financeiro', fields: ['obraId', 'tipo', 'descricao', 'categoria', 'valor', 'vencimento', 'pagoEm', 'status', 'fornecedorId', 'clienteId', 'observacoes'], numbers: ['valor'] },
   rh: { module: 'rh', fields: ['nome', 'cargo', 'obraId', 'telefone', 'documento', 'admissao', 'status', 'avaliacao', 'observacoes'], numbers: [] },
   estoque: { module: 'estoque', fields: ['nome', 'categoria', 'unidade', 'quantidade', 'estoqueMinimo', 'obraId', 'local', 'observacoes'], numbers: ['quantidade', 'estoqueMinimo'] },
   cotacoes: { module: 'cotacoes', fields: ['obraId', 'compraId', 'item', 'fornecedorId', 'fornecedorNome', 'valor', 'prazoDias', 'condicoes', 'status', 'observacoes'], numbers: ['valor', 'prazoDias'] },
@@ -281,6 +340,20 @@ function tryAutoReconcile(tx) {
   return true;
 }
 
+function obraProgresso(o) {
+  if (o.progresso !== undefined && o.progresso !== null && o.progresso !== '') {
+    return Math.min(100, Math.max(0, Math.round(num(o.progresso))));
+  }
+  return o.etapas && o.etapas.length
+    ? Math.round(o.etapas.reduce((a, e) => a + num(e.percentual), 0) / o.etapas.length)
+    : 0;
+}
+function syncObraProgresso(obra) {
+  if (obra.etapas && obra.etapas.length) {
+    obra.progresso = Math.round(obra.etapas.reduce((a, e) => a + num(e.percentual), 0) / obra.etapas.length);
+  }
+}
+
 function dashboardData(user) {
   const obras = visibleObras(user);
   const obraIds = new Set(obras.map((o) => o.id));
@@ -321,9 +394,7 @@ function dashboardData(user) {
     medicoesPendentes: filterByObra(user, db.medicoes).filter((m) => m.status === 'pendente').length,
     obras: obras.map((o) => ({
       ...o,
-      progresso: o.etapas && o.etapas.length
-        ? Math.round(o.etapas.reduce((a, e) => a + num(e.percentual), 0) / o.etapas.length)
-        : 0,
+      progresso: obraProgresso(o),
       ultimoDiario: db.diario.filter((d) => d.obraId === o.id).sort((a, b) => b.criadoEm.localeCompare(a.criadoEm))[0] || null,
     })),
     propostas: {
@@ -358,6 +429,7 @@ async function handleApi(req, res, url) {
     const nome = str(body.nome, 120); const email = str(body.email, 160).toLowerCase(); const senha = String(body.senha || '');
     if (!nome || !validEmail(email)) return fail(res, 400, 'Informe nome e um e-mail válido.');
     if (senha.length < 8) return fail(res, 400, 'A senha precisa ter pelo menos 8 caracteres.');
+    seedInitialData();
     const dono = { id: uid(), nome, email, senhaHash: hashPassword(senha), cargo: 'dono', permissoes: normalizePerms(null, 'dono'), obraIds: [], ativo: true, criadoEm: now() };
     db.users.push(dono);
     audit(dono, 'setup', 'Conta do dono criada na configuração inicial.');
@@ -454,9 +526,10 @@ async function handleApi(req, res, url) {
     if (!obra) return fail(res, 404, 'Obra não encontrada.');
     obra.etapas = obra.etapas || [];
     if (method === 'POST') {
-      const etapa = { id: uid(), nome: str(body.nome, 160), percentual: Math.min(100, Math.max(0, num(body.percentual))), responsavel: str(body.responsavel, 120), dataInicio: str(body.dataInicio, 10), dataFim: str(body.dataFim, 10) };
+      const etapa = { id: uid(), nome: str(body.nome, 160), percentual: Math.min(100, Math.max(0, num(body.percentual))), responsavel: str(body.responsavel, 120), dataInicio: str(body.dataInicio, 10), dataFim: str(body.dataFim, 10), status: str(body.status, 60) || 'em andamento' };
       if (!etapa.nome) return fail(res, 400, 'Informe o nome da etapa/escopo.');
       obra.etapas.push(etapa);
+      syncObraProgresso(obra);
       audit(user, 'obra.etapa.criar', `${obra.nome}: etapa "${etapa.nome}".`);
       await save();
       return sendJson(res, 201, { item: etapa, obra });
@@ -469,6 +542,8 @@ async function handleApi(req, res, url) {
       if (body.responsavel !== undefined) etapa.responsavel = str(body.responsavel, 120);
       if (body.dataInicio !== undefined) etapa.dataInicio = str(body.dataInicio, 10);
       if (body.dataFim !== undefined) etapa.dataFim = str(body.dataFim, 10);
+      if (body.status !== undefined) etapa.status = str(body.status, 60);
+      syncObraProgresso(obra);
       audit(user, 'obra.etapa.alterar', `${obra.nome}: etapa "${etapa.nome}" em ${etapa.percentual}%.`);
       await save();
       return sendJson(res, 200, { item: etapa, obra });
@@ -500,7 +575,7 @@ async function handleApi(req, res, url) {
       if (!entrada.concluidoHoje && !foto) return fail(res, 400, 'Descreva o concluído do dia ou envie uma foto.');
       if (entrada.etapaId && entrada.percentualEtapa !== null) {
         const etapa = (obra.etapas || []).find((e) => e.id === entrada.etapaId);
-        if (etapa) { etapa.percentual = entrada.percentualEtapa; entrada.etapaNome = etapa.nome; }
+        if (etapa) { etapa.percentual = entrada.percentualEtapa; entrada.etapaNome = etapa.nome; syncObraProgresso(obra); }
       }
       db.diario.push(entrada);
       audit(user, 'diario.criar', `${obra.nome}: diário de ${entrada.data}${foto ? ' com foto' : ''}.`);
@@ -644,7 +719,7 @@ async function handleApi(req, res, url) {
     if (method === 'POST') {
       const item = { id: uid(), ...pickFields(cfg, body), criadoEm: now(), criadoPor: user.nome };
       if (parts[1] === 'obras') item.etapas = Array.isArray(body.etapas)
-        ? body.etapas.filter((e) => e && e.nome).map((e) => ({ id: uid(), nome: str(e.nome, 160), percentual: Math.min(100, Math.max(0, num(e.percentual))), responsavel: str(e.responsavel, 120), dataInicio: str(e.dataInicio, 10), dataFim: str(e.dataFim, 10) }))
+        ? body.etapas.filter((e) => e && e.nome).map((e) => ({ id: uid(), nome: str(e.nome, 160), percentual: Math.min(100, Math.max(0, num(e.percentual))), responsavel: str(e.responsavel, 120), dataInicio: str(e.dataInicio, 10), dataFim: str(e.dataFim, 10), status: str(e.status, 60) || 'em andamento' }))
         : [];
       if (item.obraId && !canAccessObra(user, item.obraId)) return fail(res, 403, 'Você só acessa as obras atribuídas a você.');
       if (parts[1] === 'compras') { item.status = 'solicitada'; item.solicitadoPor = user.nome; }
@@ -652,6 +727,7 @@ async function handleApi(req, res, url) {
       if (parts[1] === 'tarefas' && !item.status) item.status = 'pendente';
       if (parts[1] === 'medicoes' && !item.status) item.status = 'pendente';
       if (parts[1] === 'estoque') { item.quantidade = num(item.quantidade); item.estoqueMinimo = num(item.estoqueMinimo); }
+      if (parts[1] === 'obras' && item.progresso !== undefined) item.progresso = Math.min(100, Math.max(0, num(item.progresso)));
       if (parts[1] === 'lancamentos') {
         item.tipo = item.tipo === 'receita' ? 'receita' : 'despesa';
         item.valor = Math.abs(num(item.valor));
@@ -676,6 +752,7 @@ async function handleApi(req, res, url) {
       }
       Object.assign(item, changes);
       if (parts[1] === 'lancamentos') item.valor = Math.abs(num(item.valor));
+      if (parts[1] === 'obras' && item.progresso !== undefined) item.progresso = Math.min(100, Math.max(0, num(item.progresso)));
       item.alteradoEm = now(); item.alteradoPor = user.nome;
       audit(user, `${parts[1]}.alterar`, `Alterou "${item.nome || item.titulo || item.item || item.descricao || item.id}"${changes.status ? ` → ${changes.status}` : ''}.`);
       await save();

@@ -200,9 +200,9 @@ async function vObras() {
     <label>Etapas do escopo (uma por linha)<textarea name="etapasTexto" rows="4" placeholder="Fundação&#10;Estrutura&#10;Alvenaria&#10;Acabamento"></textarea></label>
     <button>Criar obra</button></form>` : ''}
   <div class="grade">${obrasCache.map((o) => {
-    const prog = o.etapas && o.etapas.length ? Math.round(o.etapas.reduce((a, e) => a + Number(e.percentual || 0), 0) / o.etapas.length) : 0;
+    const prog = o.progresso !== undefined && o.progresso !== null && o.progresso !== '' ? Number(o.progresso) : (o.etapas && o.etapas.length ? Math.round(o.etapas.reduce((a, e) => a + Number(e.percentual || 0), 0) / o.etapas.length) : 0);
     return `<div class="cartao"><h3>${esc(o.nome)}</h3>
-    <p class="muted">${esc(o.clienteNome || '')} · ${esc(o.endereco || '')}<br>Orçamento: ${brl(o.orcamento)}</p>
+    <p class="muted">${esc(o.clienteNome || '')} · ${esc(o.endereco || '')}<br>Orçamento: ${brl(o.orcamento)}${o.responsavel ? `<br>Responsável: ${esc(o.responsavel)}` : ''}${o.observacoes ? `<br>${esc(o.observacoes)}` : ''}</p>
     <div class="barra"><div style="width:${prog}%"></div></div><p><strong>${prog}%</strong></p>
     ${(o.etapas || []).map((e) => `<div class="linha"><span>${esc(e.nome)} — <strong>${e.percentual}%</strong>${e.dataInicio || e.dataFim ? `<br><span class="muted">${esc(e.dataInicio || '')} → ${esc(e.dataFim || '')}</span>` : ''}</span>
       ${can('obras', 'edit') ? `<input type="range" min="0" max="100" value="${e.percentual}" data-etapa="${e.id}" data-obra="${o.id}">` : ''}</div>`).join('')}
@@ -341,7 +341,7 @@ async function vFinanceiro() {
     <button id="importar">Importar e conciliar</button></div>` : ''}
   <h2>Lançamentos</h2>
   <table><tr><th>Descrição</th><th>Obra</th><th>Valor</th><th>Vencimento</th><th>Situação</th></tr>
-  ${lanc.itens.map((l) => `<tr><td>${esc(l.descricao)}<br><span class="muted">${esc(l.categoria || '')}</span></td>
+  ${lanc.itens.map((l) => `<tr><td>${esc(l.descricao)}<br><span class="muted">${esc(l.categoria || '')}${l.observacoes ? `<br>${esc(l.observacoes).replaceAll('\n', '<br>')}` : ''}</span></td>
     <td>${esc(l.obraId ? obraNome(l.obraId) : 'Empresa')}</td>
     <td>${l.tipo === 'receita' ? '+' : '−'} ${brl(l.valor)}</td><td>${esc(l.vencimento || '')}</td>
     <td><span class="selo ${esc(l.status)}">${esc(l.status)}</span>${l.conciliadoCom ? ' <span class="selo aprovada">conciliado</span>' : ''}</td></tr>`).join('')}
@@ -565,7 +565,7 @@ async function vObraDetalhe() {
   await loadObras();
   const obra = obrasCache.find((o) => o.id === obraDetalheId) || obrasCache[0];
   if (!obra) { content('<div class="vazio">Nenhuma obra cadastrada.</div>'); return; }
-  const prog = obra.etapas && obra.etapas.length ? Math.round(obra.etapas.reduce((a, e) => a + Number(e.percentual || 0), 0) / obra.etapas.length) : 0;
+  const prog = obra.progresso !== undefined && obra.progresso !== null && obra.progresso !== '' ? Number(obra.progresso) : (obra.etapas && obra.etapas.length ? Math.round(obra.etapas.reduce((a, e) => a + Number(e.percentual || 0), 0) / obra.etapas.length) : 0);
   const [diario, documentos, medicoes, tarefas, orcamento, resumo] = await Promise.all([
     can('diario') ? api(`/api/diario?obraId=${obra.id}`).catch(() => ({ itens: [] })) : { itens: [] },
     can('documentos') ? api('/api/documentos').catch(() => ({ itens: [] })) : { itens: [] },
@@ -578,7 +578,8 @@ async function vObraDetalhe() {
   const orc = orcamento.itens.filter((i) => i.obraId === obra.id);
   content(`<button class="secundario" id="voltar">← Obras</button>
   <div class="hero" style="margin-top:1rem"><h2>${esc(obra.nome)}</h2>
-    <p>${esc(obra.clienteNome || '')} · ${esc(obra.endereco || '')} · ${esc(obra.status || '')}</p></div>
+    <p>${esc(obra.clienteNome || '')} · ${esc(obra.endereco || '')} · ${esc(obra.status || '')}${obra.responsavel ? ` · Responsável: ${esc(obra.responsavel)}` : ''}${obra.dataInicio ? ` · Início: ${esc(obra.dataInicio)}` : ''}</p>
+    ${obra.observacoes ? `<p>${esc(obra.observacoes)}</p>` : ''}</div>
   <div class="grade">
     <div class="cartao"><h3>Progresso do escopo</h3><div class="barra"><div style="width:${prog}%"></div></div>
       <div class="valor">${prog}%</div></div>
@@ -589,7 +590,7 @@ async function vObraDetalhe() {
   <h2>Etapas e cronograma</h2><div class="grade">
     ${(obra.etapas || []).map((e) => `<div class="cartao"><h3>${esc(e.nome)}</h3>
       <div class="barra"><div style="width:${e.percentual}%"></div></div>
-      <p><strong>${e.percentual}%</strong>${e.responsavel ? ' · ' + esc(e.responsavel) : ''}</p>
+      <p><strong>${e.percentual}%</strong>${e.responsavel ? ' · ' + esc(e.responsavel) : ''}${e.status ? ' · ' + esc(e.status) : ''}</p>
       <p class="muted">${e.dataInicio || e.dataFim ? `${esc(e.dataInicio || '')} → ${esc(e.dataFim || '')}` : 'Sem datas no cronograma.'}</p></div>`).join('')
       || '<div class="vazio">Nenhuma etapa cadastrada.</div>'}
   </div>

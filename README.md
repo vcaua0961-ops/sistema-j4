@@ -7,6 +7,11 @@ permissões por módulo e obras de cada um.
 ## O que já funciona
 
 - **Primeiro acesso:** tela de configuração inicial cria a conta do dono.
+- **Carga inicial:** os dados reais do Painel da Construtora interno (obra
+  "Perdizes - Manutenção Predial" da cliente Irina, etapa Depósito e a despesa
+  "Weverton-Pintor") já vêm cadastrados. A carga roda uma vez por banco: se o
+  banco reiniciar (Render free), os dados voltam ao recriar a conta do dono;
+  com banco existente, não duplica nem recria o que o dono excluir.
 - **Funcionários e acessos:** dono cria logins com cargo (dono, engenheiro,
   empreiteiro/encarregado geral, financeiro, compras, RH, equipe de campo),
   permissões ver/editar por módulo (checkboxes) e obras atribuídas. Pode desativar
