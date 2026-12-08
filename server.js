@@ -46,6 +46,7 @@ function emptyDb() {
     users: [], sessions: [], propostas: [], obras: [], clientes: [], fornecedores: [],
     compras: [], cotacoes: [], estoque: [], tarefas: [], medicoes: [], documentos: [], orcamento: [], composicoes: [], oportunidades: [], contratos: [], checklists: [], pendencias: [], contasBancarias: [], presencas: [], rhDocumentos: [], assistencias: [], metas: [], lancamentos: [], diario: [], rh: [], transacoesBanco: [], auditoria: [],
     seedPainelMuseV1: false,
+    seedPropostasICloudV1: false,
   };
 }
 let db = emptyDb();
@@ -144,7 +145,85 @@ function seedInitialData() {
   audit(null, 'seed.painel', 'Carga inicial do Painel da Construtora: obra "Perdizes - Manutenção Predial" (cliente Irina, etapa Depósito) e despesa "Weverton-Pintor".');
   return true;
 }
-if (seedInitialData()) save();
+/*
+ * Propostas inventariadas no iCloud Drive do dono em 2026-12-08.
+ * Roda uma única vez por banco (flag seedPropostasICloudV1), sem duplicar em
+ * reinícios e sem recriar registros excluídos depois em banco existente.
+ * Regra do dono: somente Perdizes está fechada/aprovada; todas as demais
+ * propostas do iCloud entram como não aprovadas (status recusada).
+ */
+function seedPropostasICloud() {
+  if (db.seedPropostasICloudV1) return false;
+  const registros = [
+    // [seedId, título, cliente, valor, data do arquivo, observação extra, validade]
+    ['proposta-perdizes-manutencao-predial', 'Perdizes - Manutenção Predial', 'Irina', 20000, '', 'Única proposta realmente fechada, conforme o dono em 2026-12-08. Arquivo não localizado no iCloud Drive web; valor do orçamento da obra já migrada.', ''],
+    ['proposta-icloud-vivaz-joao-de-lucca', 'VIVAZ João de Lucca Prime Executivo', 'VIVAZ João de Lucca Prime Executivo', 7909.80, '2026-10-29', '', ''],
+    ['proposta-icloud-fusp', 'Fundação de Apoio à Universidade de São Paulo - FUSP', 'Fundação de Apoio à Universidade de São Paulo - FUSP', 0, '2026-05-29', '', ''],
+    ['proposta-icloud-rua-helena', 'Rua Helena', '', 0, '2026-01-05', '', ''],
+    ['proposta-icloud-sergio-halmarin', 'Sergio Halmarin', 'Sergio Halmarin', 0, '2026-01-07', '', ''],
+    ['proposta-icloud-usp', 'Universidade de São Paulo - USP', 'Universidade de São Paulo - USP', 0, '2025-12-23', '', ''],
+    ['proposta-icloud-anderson-oficina', 'Anderson Oficina', 'Anderson Oficina', 0, '2026-08-27', '', ''],
+    ['proposta-icloud-cintia-barueri', 'Cintia - Barueri', 'Cintia', 0, '2026-04-12', '', ''],
+    ['proposta-icloud-quantica-inovacao-saude', 'Quântica Inovação Saúde', 'Quântica Inovação Saúde', 0, '2026-04-12', '', ''],
+    ['proposta-icloud-vanderlei-galpao-industrial', 'Vanderlei - Galpão Industrial', 'Vanderlei', 0, '2026-04-12', '', ''],
+    ['proposta-icloud-nicolas-eletroduto', 'Nicolas - Instalação de Eletroduto', 'Nicolas', 0, '2026-04-29', 'Registro deduplicado das versões/cópias do mesmo cliente/escopo encontradas no iCloud.', ''],
+    ['proposta-icloud-casacbh-manutencao', 'CasaCBH Manutenção', 'CasaCBH', 0, '2026-07-13', '', ''],
+    ['proposta-icloud-eduardo-galpao', 'Eduardo Galpão', 'Eduardo', 0, '2026-04-29', '', ''],
+    ['proposta-icloud-marcos-e-blas', 'Marcos e Blas', 'Marcos e Blas', 0, '2026-04-29', '', ''],
+    ['proposta-icloud-piso-piratininga', 'Piso - Piratininga', '', 0, '2026-04-12', '', ''],
+    ['proposta-icloud-rafael-girotto', 'Rafael Girotto', 'Rafael Girotto', 0, '2026-04-29', '', ''],
+    ['proposta-icloud-felipe-valentim-lavador', 'Felipe Valentim - Lavador', 'Felipe Valentim', 0, '2026-01-22', '', ''],
+    ['proposta-icloud-samantha', 'Samantha', 'Samantha', 0, '2026-04-29', '', ''],
+    ['proposta-icloud-celebration-condominios', 'Celebration Condomínios', 'Celebration Condomínios', 10215212.80, '2026-07-13', 'Proposta de 23/04/2026. Valor do Celebration; consolidado dos 4 empreendimentos: R$ 23.781.969,41. Validade de 30 dias corridos da emissão; medição mensal.', '2026-05-23'],
+    ['proposta-icloud-condominio-chrome-morumbi-cobertura', 'Condomínio Chrome Morumbi - Cobertura', 'Condomínio Chrome Morumbi', 0, '', 'Arquivo na pasta Arquivo do iCloud Drive; data não informada.', ''],
+    ['proposta-icloud-shopee-hub-les-15-serra-es', 'Shopee HUB-LES-15-SERRA-ES', 'Shopee', 0, '', 'Arquivo na pasta Arquivo do iCloud Drive; data não informada.', ''],
+    ['proposta-icloud-cyda', 'Cyda', 'Cyda', 0, '', 'Arquivo na pasta Arquivo do iCloud Drive; data não informada.', ''],
+  ];
+  const garantirCliente = (nome, seedId) => {
+    if (!nome) return null;
+    let cliente = db.clientes.find((c) => c.seedId === seedId)
+      || db.clientes.find((c) => String(c.nome || '').trim().toLowerCase() === nome.toLowerCase());
+    if (!cliente) {
+      cliente = {
+        id: uid(), seedId, nome, documento: '', telefone: '', email: '', endereco: '',
+        observacoes: 'Cliente cadastrado a partir do inventário de propostas do iCloud Drive em 2026-12-08.',
+        criadoEm: now(), criadoPor: 'sistema',
+      };
+      db.clientes.push(cliente);
+    }
+    return cliente;
+  };
+  let criadas = 0;
+  for (const [seedId, titulo, clienteNome, valor, dataArquivo, extra, validade] of registros) {
+    const existente = db.propostas.find((p) => p.seedId === seedId)
+      || db.propostas.find((p) => String(p.titulo || '').trim().toLowerCase() === titulo.toLowerCase());
+    if (existente) continue;
+    const cliente = garantirCliente(clienteNome, seedId.replace('proposta-', 'cliente-'));
+    const aprovada = seedId === 'proposta-perdizes-manutencao-predial';
+    const partes = [
+      aprovada
+        ? 'Fonte: obra/proposta de Perdizes já migrada; arquivo não localizado no iCloud Drive web.'
+        : `Fonte: arquivo de proposta no iCloud Drive${dataArquivo ? `, data do arquivo ${dataArquivo.split('-').reverse().join('/')}` : ''}.`,
+      aprovada ? 'Status confirmado pelo dono: fechada/aprovada.' : 'Status confirmado pelo dono: não aprovada.',
+    ];
+    if (!aprovada && valor === 0) partes.push('Valor não extraído do PDF no iCloud; conferir no arquivo.');
+    if (extra) partes.push(extra);
+    const observacoes = partes.join(' ');
+    db.propostas.push({
+      id: uid(), seedId, clienteId: cliente ? cliente.id : '', clienteNome,
+      titulo, descricao: observacoes, observacoes, valor,
+      status: aprovada ? 'aprovada' : 'recusada', validade,
+      dataArquivoICloud: dataArquivo, criadoEm: now(), criadoPor: 'sistema',
+    });
+    criadas += 1;
+  }
+  db.seedPropostasICloudV1 = true;
+  audit(null, 'seed.propostas-icloud', `Inventário do iCloud Drive: ${criadas} proposta(s) cadastrada(s); somente Perdizes aprovada e as demais não aprovadas.`);
+  return true;
+}
+const seedPainelAplicado = seedInitialData();
+const seedPropostasAplicado = seedPropostasICloud();
+if (seedPainelAplicado || seedPropostasAplicado) save();
 
 function publicUser(u) {
   if (!u) return null;
@@ -1071,6 +1150,7 @@ async function handleApi(req, res, url) {
     if (!nome || !validEmail(email)) return fail(res, 400, 'Informe nome e um e-mail válido.');
     if (senha.length < 8) return fail(res, 400, 'A senha precisa ter pelo menos 8 caracteres.');
     seedInitialData();
+    seedPropostasICloud();
     const dono = { id: uid(), nome, email, senhaHash: hashPassword(senha), cargo: 'dono', permissoes: normalizePerms(null, 'dono'), obraIds: [], ativo: true, criadoEm: now() };
     db.users.push(dono);
     audit(dono, 'setup', 'Conta do dono criada na configuração inicial.');

@@ -68,6 +68,29 @@ check('seed: despesa Weverton-Pintor uma vez, exata e sem obra vinculada',
 r = await dono('/api/dashboard');
 const obraSeedDash = r.data.obras.find((o) => o.id === obraSeed.id);
 check('seed: dashboard mostra a obra com progresso de 60%', !!obraSeedDash && obraSeedDash.progresso === 60);
+r = await dono('/api/propostas');
+const propostasSeed = r.data.itens.filter((p) => p.seedId && (p.seedId.startsWith('proposta-icloud-') || p.seedId === 'proposta-perdizes-manutencao-predial'));
+const aprovadasSeed = propostasSeed.filter((p) => p.status === 'aprovada');
+const naoAprovadasSeed = propostasSeed.filter((p) => p.status === 'recusada');
+check('seed iCloud: 22 propostas cadastradas uma vez', propostasSeed.length === 22 && new Set(propostasSeed.map((p) => p.seedId)).size === 22,
+  JSON.stringify(propostasSeed.map((p) => [p.titulo, p.status, p.valor])));
+check('seed iCloud: somente Perdizes aprovada, com valor da obra migrada',
+  aprovadasSeed.length === 1 && aprovadasSeed[0].titulo === 'Perdizes - Manutenção Predial'
+  && aprovadasSeed[0].clienteNome === 'Irina' && aprovadasSeed[0].valor === 20000,
+  JSON.stringify(aprovadasSeed));
+check('seed iCloud: todas as outras 21 propostas não aprovadas/recusadas',
+  naoAprovadasSeed.length === 21 && propostasSeed.every((p) => p.titulo === 'Perdizes - Manutenção Predial' || p.status === 'recusada'),
+  JSON.stringify(propostasSeed.map((p) => [p.titulo, p.status])));
+const vivazSeed = propostasSeed.find((p) => p.titulo === 'VIVAZ João de Lucca Prime Executivo');
+const celebrationSeed = propostasSeed.find((p) => p.titulo === 'Celebration Condomínios');
+check('seed iCloud: valores conhecidos preservados',
+  vivazSeed && vivazSeed.valor === 7909.80 && celebrationSeed && celebrationSeed.valor === 10215212.80
+  && celebrationSeed.descricao.includes('R$ 23.781.969,41'),
+  JSON.stringify([vivazSeed, celebrationSeed]));
+check('seed iCloud: valor não extraído fica zerado e sinalizado, sem virar aprovada',
+  propostasSeed.filter((p) => p.status === 'recusada' && p.valor === 0)
+    .every((p) => p.descricao.includes('Valor não extraído do PDF no iCloud; conferir no arquivo.'))
+  && propostasSeed.filter((p) => p.status === 'recusada' && p.valor === 0).length === 19);
 
 // 2) Obra + etapa pelo dono; segunda obra sem atribuição
 r = await dono('/api/obras', { method: 'POST', body: { nome: 'Obra Teste A', clienteNome: 'Cliente Teste', orcamento: 100000, etapas: [{ nome: 'Fundação', percentual: 0 }, { nome: 'Estrutura', percentual: 0 }] } });
@@ -502,6 +525,14 @@ if (fs.existsSync(path.join(dataDir, 'db.json'))) {
     r = await dono2('/api/lancamentos');
     check('reiniciar não duplica a despesa Weverton-Pintor',
       r.data.itens.filter((l) => l.descricao === 'Weverton-Pintor').length === 1);
+    r = await dono2('/api/propostas');
+    const propostasReinicio = r.data.itens.filter((p) => p.seedId && (p.seedId.startsWith('proposta-icloud-') || p.seedId === 'proposta-perdizes-manutencao-predial'));
+    check('reiniciar não duplica propostas do iCloud e mantém só Perdizes aprovada',
+      propostasReinicio.length === 22
+      && propostasReinicio.filter((p) => p.status === 'aprovada').length === 1
+      && propostasReinicio.find((p) => p.status === 'aprovada').titulo === 'Perdizes - Manutenção Predial'
+      && propostasReinicio.filter((p) => p.status === 'recusada').length === 21,
+      JSON.stringify(propostasReinicio.map((p) => [p.titulo, p.status])));
   } finally {
     filho.kill();
   }

@@ -148,6 +148,18 @@ SafetyCulture)
 - 🔌 Edição colaborativa de documentos (Google Workspace/Microsoft 365):
   os arquivos ficam guardados no J4; edição é nas ferramentas externas.
 
+## Dados importados do iCloud Drive
+
+- ✅ Propostas inventariadas no iCloud Drive do dono foram cadastradas de
+  forma idempotente. Somente Perdizes consta como fechada/aprovada; todas as
+  outras propostas dessa carga constam como não aprovadas, conforme o dono.
+  Valores não extraídos dos PDFs ficaram zerados e sinalizados para conferência
+  no arquivo, sem invenção de valor.
+- 🟡 O inventário também encontrou orçamentos em planilha, contratos e 192
+  fotos/vídeos de obra sem nome de cliente. Nesta rodada foram cadastradas as
+  propostas; fotos sem identificação e contratos sem dados suficientes não
+  foram importados.
+
 ## Resumo honesto
 
 O J4 cobre internamente o núcleo de gestão que essas plataformas oferecem
