@@ -445,11 +445,147 @@ async function vDiario() {
   };
 }
 
+const MAPA_CATEGORIAS = [
+  'Depósito de construção',
+  'Loja de material de construção',
+  'Serralheria',
+  'Vidraçaria',
+  'Elétrica',
+  'Hidráulica',
+  'Locação de equipamentos',
+  'Mão de obra/pedreiro',
+];
+const enderecosObra = (obra) => {
+  const lista = Array.isArray(obra && obra.enderecos) ? obra.enderecos : [];
+  const enderecos = lista.map((e) => String(e || '').trim()).filter(Boolean);
+  if (enderecos.length) return [...new Set(enderecos)];
+  const endereco = String((obra && obra.endereco) || '').trim();
+  return endereco ? [endereco] : [];
+};
+const mapaBusca = (termo, endereco) => `${String(termo || '').trim()} perto de ${String(endereco || '').trim()}`.trim();
+const mapaEmbedUrl = (termo, endereco) => `https://www.google.com/maps?q=${encodeURIComponent(mapaBusca(termo, endereco))}&output=embed`;
+const mapaExternoUrl = (termo, endereco) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapaBusca(termo, endereco))}`;
+
+function pertoDaObraHtml() {
+  const obraInicial = obrasCache.find((o) => enderecosObra(o).length) || obrasCache[0] || null;
+  const enderecosIniciais = enderecosObra(obraInicial);
+  const enderecoInicial = enderecosIniciais[0] || '';
+  const termoInicial = MAPA_CATEGORIAS[0];
+  return `<section class="cartao perto-obra" aria-labelledby="perto-obra-titulo">
+    <h3 id="perto-obra-titulo">📍 Perto da obra</h3>
+    <p class="muted">Encontre depósitos, lojas e serviços perto do endereço da obra. O mapa mostra localização; estoque e preço precisam ser confirmados com a loja.</p>
+    <div class="linha mapa-seletores">
+      <label>Obra<select id="mapa-obra" ${obrasCache.length ? '' : 'disabled'}>
+        ${obrasCache.length ? obrasCache.map((o) => `<option value="${esc(o.id)}" ${obraInicial && o.id === obraInicial.id ? 'selected' : ''}>${esc(o.nome)}</option>`).join('') : '<option value="">Nenhuma obra visível</option>'}
+      </select></label>
+      <label id="mapa-endereco-wrap" ${enderecosIniciais.length > 1 ? '' : 'hidden'}>Endereço da obra<select id="mapa-endereco">
+        ${enderecosIniciais.map((e) => `<option value="${esc(e)}">${esc(e)}</option>`).join('')}
+      </select></label>
+    </div>
+    <p class="muted" id="mapa-endereco-atual">${enderecoInicial ? `Buscando perto de: <strong>${esc(enderecoInicial)}</strong>` : ''}</p>
+    <div id="mapa-sem-endereco" ${enderecoInicial ? 'hidden' : ''}>
+      <p class="mapa-aviso">Esta obra ainda não tem endereço cadastrado. Digite um endereço ou bairro só para buscar no mapa; ele não será salvo automaticamente.</p>
+      <div class="linha mapa-manual">
+        <label>Endereço ou bairro<input id="mapa-endereco-manual" placeholder="Ex.: Perdizes, São Paulo - SP" autocomplete="street-address"></label>
+        <button type="button" class="secundario" id="mapa-usar-endereco">Usar no mapa</button>
+      </div>
+    </div>
+    <div class="mapa-categorias" aria-label="Categorias perto da obra">
+      ${MAPA_CATEGORIAS.map((categoria, i) => `<button type="button" class="secundario mapa-categoria ${i === 0 ? 'ativo' : ''}" data-mapa-termo="${esc(categoria)}" aria-pressed="${i === 0}">${esc(categoria)}</button>`).join('')}
+    </div>
+    <form id="mapa-busca-livre" class="linha mapa-busca-livre">
+      <label>O que você procura perto da obra?<input id="mapa-busca" placeholder="Ex.: massa corrida, Bianco, cimento queimado"></label>
+      <button type="submit">Buscar no mapa</button>
+    </form>
+    <div class="mapa-frame-wrap" id="mapa-frame-wrap" ${enderecoInicial ? '' : 'hidden'}>
+      <iframe id="mapa-frame" title="Mapa de lojas e serviços perto da obra" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen
+        src="${enderecoInicial ? esc(mapaEmbedUrl(termoInicial, enderecoInicial)) : ''}"></iframe>
+    </div>
+    <a class="btn mapa-abrir" id="mapa-abrir" href="${enderecoInicial ? esc(mapaExternoUrl(termoInicial, enderecoInicial)) : '#'}" target="_blank" rel="noopener noreferrer" ${enderecoInicial ? '' : 'hidden'}>Abrir no Google Maps</a>
+  </section>`;
+}
+
+function ligarMapaPertoDaObra() {
+  const obraSel = document.getElementById('mapa-obra');
+  if (!obraSel) return;
+  const enderecoWrap = document.getElementById('mapa-endereco-wrap');
+  const enderecoSel = document.getElementById('mapa-endereco');
+  const enderecoAtual = document.getElementById('mapa-endereco-atual');
+  const semEndereco = document.getElementById('mapa-sem-endereco');
+  const enderecoManual = document.getElementById('mapa-endereco-manual');
+  const usarEndereco = document.getElementById('mapa-usar-endereco');
+  const buscaLivre = document.getElementById('mapa-busca-livre');
+  const buscaInput = document.getElementById('mapa-busca');
+  const frameWrap = document.getElementById('mapa-frame-wrap');
+  const frame = document.getElementById('mapa-frame');
+  const abrir = document.getElementById('mapa-abrir');
+  let termoAtual = MAPA_CATEGORIAS[0];
+  let enderecoBusca = '';
+
+  const atualizarMapa = () => {
+    const temEndereco = !!enderecoBusca;
+    frameWrap.hidden = !temEndereco;
+    abrir.hidden = !temEndereco;
+    semEndereco.hidden = temEndereco;
+    enderecoAtual.innerHTML = temEndereco
+      ? `Buscando <strong>${esc(termoAtual)}</strong> perto de: <strong>${esc(enderecoBusca)}</strong>`
+      : '';
+    if (!temEndereco) {
+      frame.removeAttribute('src');
+      abrir.href = '#';
+      return;
+    }
+    frame.src = mapaEmbedUrl(termoAtual, enderecoBusca);
+    abrir.href = mapaExternoUrl(termoAtual, enderecoBusca);
+  };
+  const selecionarObra = () => {
+    const obra = obrasCache.find((o) => o.id === obraSel.value) || null;
+    const enderecos = enderecosObra(obra);
+    enderecoSel.innerHTML = enderecos.map((e) => `<option value="${esc(e)}">${esc(e)}</option>`).join('');
+    enderecoWrap.hidden = enderecos.length <= 1;
+    enderecoBusca = enderecos[0] || '';
+    if (!enderecoBusca) enderecoManual.value = '';
+    atualizarMapa();
+  };
+
+  obraSel.onchange = selecionarObra;
+  enderecoSel.onchange = () => { enderecoBusca = enderecoSel.value; atualizarMapa(); };
+  usarEndereco.onclick = () => {
+    enderecoBusca = enderecoManual.value.trim();
+    atualizarMapa();
+    if (!enderecoBusca) enderecoManual.focus();
+  };
+  document.querySelectorAll('button[data-mapa-termo]').forEach((botao) => {
+    botao.onclick = () => {
+      termoAtual = botao.dataset.mapaTermo;
+      document.querySelectorAll('button[data-mapa-termo]').forEach((b) => {
+        const ativo = b === botao;
+        b.classList.toggle('ativo', ativo);
+        b.setAttribute('aria-pressed', String(ativo));
+      });
+      atualizarMapa();
+    };
+  });
+  buscaLivre.onsubmit = (e) => {
+    e.preventDefault();
+    const termo = buscaInput.value.trim();
+    if (!termo) { buscaInput.focus(); return; }
+    termoAtual = termo;
+    document.querySelectorAll('button[data-mapa-termo]').forEach((b) => {
+      b.classList.remove('ativo');
+      b.setAttribute('aria-pressed', 'false');
+    });
+    atualizarMapa();
+  };
+  selecionarObra();
+}
+
 async function vCompras() {
   await loadObras();
   const { itens } = await api('/api/compras');
   const podeAprovar = can('compras', 'edit') && !['encarregado', 'campo'].includes(me.cargo);
   content(`<h2>Compras</h2>
+  ${pertoDaObraHtml()}
   ${can('compras', 'edit') ? `<form class="cartao" id="f"><h3>Solicitar compra / lista de materiais</h3>
     <label>Obra<select name="obraId" required>${obraOptions()}</select></label>
     <label>Item<input name="item" required placeholder="Ex.: cimento CP-II 50kg"></label>
@@ -479,6 +615,7 @@ async function vCompras() {
       <label>Entregue em<input name="dataEntrega" type="date"></label></div>
       <button class="secundario">Registrar entrega</button></form>` : ''}
   </div>`).join('') || '<div class="vazio"><span class="vazio-icone">🛒</span>Nenhuma solicitação ainda.</div>'}</div>`);
+  ligarMapaPertoDaObra();
   const f = document.getElementById('f');
   if (f) f.onsubmit = async (e) => { e.preventDefault(); await api('/api/compras', { method: 'POST', body: formData(f) }); vCompras(); };
   document.querySelectorAll('button[data-status]').forEach((b) => {

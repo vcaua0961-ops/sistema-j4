@@ -23,6 +23,11 @@ ObraFlow, MFObra)
 - ✅ Propostas comerciais (aprovada/recusada/pendente, valores)
 - ✅ Clientes, fornecedores, equipe/RH
 - ✅ Compras (solicitação do campo + aprovação) e cotações comparadas
+- ✅ Mapa “Perto da obra” em Suprimentos/Compras: Google Maps incorporado
+  pelo endereço da obra visível/atribuída, categorias de depósito/loja de
+  material e serviços (serralheria, vidraçaria, elétrica, hidráulica,
+  locação, mão de obra/pedreiro), busca livre e abertura no Google Maps;
+  localização apenas, sem prometer estoque/preço da loja
 - ✅ Estoque de insumos com alerta de estoque mínimo
 - ✅ Medições que geram conta a receber
 - ✅ Financeiro por obra e da empresa, fluxo de caixa
@@ -156,23 +161,24 @@ SafetyCulture)
   aprovadas, conforme o dono. A proposta arquivada como “Rua Helena” foi
   corrigida: reforma geral de dois apartamentos do Calimerio Botos de
   Carvalho, Rua Doutor Rodrigues Alceu, 291 e Rua Inhambu, 666, valor
-  proposto de R$ 102.112,50 e R$ 28.515,50 recebidos por Pix (diferença
+  proposto de R$ 102.112,50 e R$ 36.515,50 recebidos vinculados
+  (Calimerio R$ 28.515,50 + Marielle, esposa do Calimerio, R$ 8.000,00; diferença
   proposta × recebido a confirmar). A proposta do Piso Piratininga foi
   reclassificada como cotação de fornecedor de concreto/bomba, fora dos
   indicadores de propostas comerciais.
 - ✅ Notas fiscais cadastradas como documentos e lançamentos: Perdizes
-  (cliente formal Edifício Spotlight Perdizes, contato Irina) com
+  (cliente formal Edifício Spotlight Perdizes; Irina como contato/responsável do condomínio) com
   R$ 14.601,50 faturados e recebidos/conciliados, e COOPERPAC com
   R$ 14.556,00 faturados e recebimento a confirmar. Faturamento formal
   total das notas enviadas: **R$ 29.157,50**, sem retenções destacadas,
   exibido no Financeiro e nos Indicadores.
 - ✅ Receita de obra sem nota confirmada pelo dono, separada do
-  faturamento formal: Calimerio R$ 28.515,50 vinculado à obra dos dois
+  faturamento formal: Calimerio/Marielle R$ 36.515,50 vinculados à obra dos dois
   apartamentos e parceria empresarial Co-Braind com a MR Construções
   R$ 37.723,77, várias obras diferentes a detalhar depois (registro
   guarda-chuva da parceria, não obra única). Demais entradas
   PJ sem identificação seguem como “obra indireta / a identificar”
-  (inclui Marielle, R$ 8.000,00) e transferências do sócio como aporte a
+  e transferências do sócio como aporte a
   classificar.
 - ✅ Documentação da empresa e registros reutilizáveis inventariados em
   Documentos/Contratos: societário/fiscal (acesso restrito a

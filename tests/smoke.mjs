@@ -40,13 +40,18 @@ check('segundo setup é recusado', r.status === 409);
 // 1b) Carga inicial migrada do Painel da Construtora já está lá após o setup
 r = await dono('/api/clientes');
 const irinas = r.data.itens.filter((c) => c.nome === 'Irina');
-check('seed: cliente Irina cadastrada uma vez', irinas.length === 1, JSON.stringify(r.data.itens));
+check('seed: Irina cadastrada uma vez como contato/responsável do condomínio Spotlight',
+  irinas.length === 1 && irinas[0].observacoes.includes('Contato/responsável do condomínio Edifício Spotlight')
+  && !irinas[0].observacoes.includes('papel a confirmar'), JSON.stringify(irinas));
 r = await dono('/api/obras');
 const obrasSeed = r.data.itens.filter((o) => o.nome === 'Perdizes - Manutenção Predial');
 check('seed: obra Perdizes cadastrada uma vez', obrasSeed.length === 1, JSON.stringify(r.data.itens.map((o) => o.nome)));
 const obraSeed = obrasSeed[0];
 check('seed: obra com cliente formal, endereço, orçamento, progresso e responsável',
-  obraSeed.clienteNome === 'Edifício Spotlight Perdizes' && obraSeed.observacoes.includes('Contato: Irina')
+  obraSeed.clienteNome === 'Edifício Spotlight Perdizes' && obraSeed.contatoNome === 'Irina'
+  && obraSeed.contatoDescricao === 'Contato/responsável do condomínio Edifício Spotlight'
+  && obraSeed.observacoes.includes('Irina é contato/responsável do condomínio Edifício Spotlight')
+  && !obraSeed.observacoes.includes('papel a confirmar')
   && obraSeed.endereco === 'Rua Apinajés, 931 - Perdizes, São Paulo - SP, 05017-000'
   && obraSeed.dataInicio === '2026-10-01' && obraSeed.orcamento === 20000 && obraSeed.progresso === 60
   && obraSeed.responsavel === 'Breno' && obraSeed.status === 'em andamento'
@@ -149,8 +154,10 @@ check('MR como parceria Co-Braind guarda-chuva de várias obras',
     && o.status.includes('várias obras a detalhar')
     && o.observacoes.includes('não uma obra única')));
 r = await dono('/api/clientes');
-check('clientes Calimerio e MR cadastrados uma vez',
+check('clientes Calimerio, Marielle e MR cadastrados uma vez',
   r.data.itens.filter((c) => c.nome === 'Calimerio Botos de Carvalho').length === 1
+  && r.data.itens.filter((c) => c.nome === 'Marielle Gonçalves Paiva'
+    && c.observacoes.includes('Esposa do Calimerio')).length === 1
   && r.data.itens.filter((c) => c.nome === 'MR Construções Ltda').length === 1);
 r = await dono('/api/lancamentos');
 const lancCalimerio = r.data.itens.filter((l) => l.seedId === 'lancamento-entrada-indireta-calimerio');
@@ -169,25 +176,30 @@ check('Pix MR vinculados à parceria Co-Braind como receita confirmada',
   && lancMr[0].descricao.includes('Co-Braind')
   && lancMr[0].observacoes.includes('várias obras diferentes'),
   JSON.stringify(lancMr));
-check('Marielle permanece a identificar',
+check('Marielle, esposa do Calimerio, vinculada à obra dos dois apartamentos',
   lancMarielle.length === 1 && lancMarielle[0].valor === 8000
-  && lancMarielle[0].categoria === 'Obra indireta / a identificar');
+  && lancMarielle[0].obraId === obraCalimerio.id
+  && lancMarielle[0].categoria === 'Receita de obra sem nota — confirmada pelo dono'
+  && lancMarielle[0].descricao.includes('Calimerio / Marielle Gonçalves Paiva (esposa)')
+  && lancMarielle[0].observacoes.includes('Marielle é esposa do Calimerio')
+  && obraCalimerio.observacoes.includes('Recebido vinculado total: R$ 36.515,50'),
+  JSON.stringify(lancMarielle));
 r = await dono('/api/financeiro/resumo');
 check('faturamento formal separado de receita sem nota confirmada, indiretas e aportes',
   r.data.faturamento.totalFormal === 29157.50
   && r.data.faturamento.perdizes.recebido === 14601.50
   && r.data.faturamento.perdizes.saldoAConfirmar === 5398.50
   && r.data.faturamento.cooperpac.faturado === 14556
-  && r.data.faturamento.receitaObraSemNotaConfirmada === 66239.27
-  && r.data.faturamento.receitaSemNotaCalimerio === 28515.50
+  && r.data.faturamento.receitaObraSemNotaConfirmada === 74239.27
+  && r.data.faturamento.receitaSemNotaCalimerio === 36515.50
   && r.data.faturamento.receitaSemNotaMr === 37723.77
-  && r.data.faturamento.entradasIndiretas === 18387.62
+  && r.data.faturamento.entradasIndiretas === 10387.62
   && r.data.faturamento.aportes === 9294.32,
   JSON.stringify(r.data.faturamento));
 r = await dono('/api/indicadores');
 check('indicadores mostram faturamento formal e receita sem nota confirmada separados',
   r.data.faturamento.totalFormal === 29157.50 && r.data.faturamento.perdizes.recebido === 14601.50
-  && r.data.faturamento.receitaObraSemNotaConfirmada === 66239.27);
+  && r.data.faturamento.receitaObraSemNotaConfirmada === 74239.27);
 
 // 2) Obra + etapa pelo dono; segunda obra sem atribuição
 r = await dono('/api/obras', { method: 'POST', body: { nome: 'Obra Teste A', clienteNome: 'Cliente Teste', orcamento: 100000, etapas: [{ nome: 'Fundação', percentual: 0 }, { nome: 'Estrutura', percentual: 0 }] } });
@@ -231,6 +243,33 @@ r = await encarregado(`/api/compras/${compraId}`, { method: 'PATCH', body: { sta
 check('encarregado não aprova a própria compra (403)', r.status === 403);
 r = await dono(`/api/compras/${compraId}`, { method: 'PATCH', body: { status: 'aprovada' } });
 check('dono aprova a compra', r.status === 200 && r.data.item.status === 'aprovada');
+
+// 6b) Mapa "Perto da obra" em Compras/Suprimentos
+const appJsMapa = await (await fetch(`${BASE}/app.js`)).text();
+const categoriasMapa = ['Depósito de construção', 'Loja de material de construção', 'Serralheria',
+  'Vidraçaria', 'Elétrica', 'Hidráulica', 'Locação de equipamentos', 'Mão de obra/pedreiro'];
+check('mapa perto da obra: bloco, seletor de obra/endereço e busca livre no front-end',
+  appJsMapa.includes('Perto da obra') && appJsMapa.includes('id="mapa-obra"')
+  && appJsMapa.includes('id="mapa-endereco"') && appJsMapa.includes('O que você procura perto da obra?')
+  && appJsMapa.includes('não será salvo automaticamente')
+  && appJsMapa.includes('estoque e preço precisam ser confirmados com a loja'));
+check('mapa perto da obra: categorias rápidas completas',
+  categoriasMapa.every((categoria) => appJsMapa.includes(`'${categoria}'`)));
+check('mapa perto da obra: embed e abertura externa do Google Maps com busca codificada',
+  appJsMapa.includes('https://www.google.com/maps?q=${encodeURIComponent(mapaBusca(termo, endereco))}&output=embed')
+  && appJsMapa.includes('https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapaBusca(termo, endereco))}')
+  && appJsMapa.includes('perto de ${String(endereco'));
+r = await encarregado('/api/obras');
+check('mapa perto da obra: encarregado só recebe obra atribuída para o seletor',
+  r.status === 200 && r.data.itens.length === 1 && r.data.itens[0].id === obraA.id
+  && !r.data.itens.some((o) => o.id === obraB.id));
+r = await dono('/api/usuarios', { method: 'POST', body: { nome: 'Campo Sem Compras', email: 'campo@teste.local', senha: 'senha-campo-123', cargo: 'campo', obraIds: [obraA.id] } });
+check('usuário de campo sem Compras criado para testar permissão do mapa', r.status === 201);
+const campoSemCompras = client();
+r = await campoSemCompras('/api/login', { method: 'POST', body: { email: 'campo@teste.local', senha: 'senha-campo-123' } });
+check('campo sem Compras loga', r.status === 200);
+r = await campoSemCompras('/api/compras');
+check('quem não tem Compras/Suprimentos não acessa a tela do mapa (403)', r.status === 403);
 
 // 7) Proposta, cliente, fornecedor, RH
 r = await dono('/api/propostas', { method: 'POST', body: { titulo: 'Proposta teste', clienteNome: 'Cliente Teste', valor: 50000, status: 'aprovada' } });
@@ -603,14 +642,25 @@ if (fs.existsSync(path.join(dataDir, 'db.json'))) {
   const dbAntigo = JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8'));
   dbAntigo.seedRegistrosReaisV2 = false;
   dbAntigo.seedConfirmacaoPixV3 = false;
+  dbAntigo.seedConfirmacoesDonoV4 = false;
   dbAntigo.obras = dbAntigo.obras.filter((o) => !['obra-calimerio-reforma-dois-apartamentos', 'obra-mr-construcoes-subcontratacao'].includes(o.seedId));
   for (const p of dbAntigo.propostas) {
     if (p.seedId === 'proposta-icloud-rua-helena') { p.titulo = 'Rua Helena'; p.status = 'recusada'; p.clienteNome = 'Calimerio'; }
   }
   for (const l of dbAntigo.lancamentos) {
-    if (['lancamento-entrada-indireta-calimerio', 'lancamento-entrada-indireta-mr-construcoes'].includes(l.seedId)) {
+    if (['lancamento-entrada-indireta-calimerio', 'lancamento-entrada-indireta-mr-construcoes', 'lancamento-entrada-indireta-marielle'].includes(l.seedId)) {
       l.obraId = ''; l.categoria = 'Obra indireta / a identificar';
       l.descricao = 'Obra indireta / a identificar — pagador';
+    }
+  }
+  dbAntigo.clientes = dbAntigo.clientes.filter((c) => c.seedId !== 'cliente-marielle-goncalves-paiva');
+  for (const c of dbAntigo.clientes) {
+    if (c.seedId === 'cliente-irina') c.observacoes = 'Contato registrado: Irina (papel a confirmar pelo dono).';
+  }
+  for (const o of dbAntigo.obras) {
+    if (o.seedId === 'obra-perdizes-manutencao-predial') {
+      delete o.contatoNome; delete o.contatoDescricao;
+      o.observacoes = `${o.observacoes || ''} Contato: Irina (papel a confirmar).`;
     }
   }
   for (const p of dbAntigo.propostas) {
@@ -664,15 +714,27 @@ if (fs.existsSync(path.join(dataDir, 'db.json'))) {
       r.data.itens.filter((o) => o.seedId === 'obra-calimerio-reforma-dois-apartamentos').length === 1
       && r.data.itens.filter((o) => o.seedId === 'obra-mr-construcoes-subcontratacao').length === 1);
     r = await dono2('/api/lancamentos');
-    check('migração V3 vincula Pix sem duplicar lançamentos',
+    check('migrações V3+V4 vinculam Pix e Marielle sem duplicar lançamentos',
       r.data.itens.filter((l) => l.seedId === 'lancamento-entrada-indireta-calimerio').length === 1
       && r.data.itens.filter((l) => l.seedId === 'lancamento-entrada-indireta-mr-construcoes').length === 1
-      && r.data.itens.filter((l) => l.categoria === 'Receita de obra sem nota — confirmada pelo dono').length === 2);
+      && r.data.itens.filter((l) => l.seedId === 'lancamento-entrada-indireta-marielle'
+        && l.categoria === 'Receita de obra sem nota — confirmada pelo dono'
+        && l.descricao.includes('Marielle Gonçalves Paiva (esposa)')).length === 1
+      && r.data.itens.filter((l) => l.categoria === 'Receita de obra sem nota — confirmada pelo dono').length === 3);
+    r = await dono2('/api/obras');
+    const perdizesReinicio = r.data.itens.find((o) => o.seedId === 'obra-perdizes-manutencao-predial');
+    const calimerioReinicio = r.data.itens.find((o) => o.seedId === 'obra-calimerio-reforma-dois-apartamentos');
+    check('migração V4 registra Irina/Spotlight e total Calimerio+Marielle sem duplicar',
+      !!perdizesReinicio && perdizesReinicio.clienteNome === 'Edifício Spotlight Perdizes'
+      && perdizesReinicio.contatoNome === 'Irina'
+      && perdizesReinicio.contatoDescricao === 'Contato/responsável do condomínio Edifício Spotlight'
+      && !perdizesReinicio.observacoes.includes('papel a confirmar')
+      && !!calimerioReinicio && calimerioReinicio.observacoes.includes('Recebido vinculado total: R$ 36.515,50'));
     r = await dono2('/api/financeiro/resumo');
     check('reiniciar não duplica notas/faturamento formal nem receita sem nota',
       r.data.faturamento.totalFormal === 29157.50 && r.data.faturamento.perdizes.recebido === 14601.50
-      && r.data.faturamento.receitaObraSemNotaConfirmada === 66239.27
-      && r.data.faturamento.entradasIndiretas === 18387.62);
+      && r.data.faturamento.receitaObraSemNotaConfirmada === 74239.27
+      && r.data.faturamento.entradasIndiretas === 10387.62);
     r = await dono2('/api/documentos');
     check('reiniciar não duplica documentos da empresa',
       r.data.itens.filter((d) => d.seedId === 'documento-empresa-quadro-societario').length === 1

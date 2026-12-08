@@ -298,3 +298,25 @@ a.btn{display:inline-block;text-decoration:none;text-align:center}
   .ciclo-obras-tabela{display:none}
 }
 .grafico-mes{min-width:0}.grafico-mes small{max-width:100%;overflow-wrap:anywhere;text-align:center}
+
+/* ---------- Mapa em Suprimentos: perto da obra ---------- */
+.perto-obra{margin-bottom:1.2rem;overflow:hidden}
+.perto-obra [hidden]{display:none!important}
+.mapa-seletores{align-items:flex-start}
+.mapa-aviso{background:#fff7e0;border:1px solid #efd48a;color:#6b5200;border-radius:12px;padding:.75rem .9rem;font-weight:650}
+.mapa-manual{align-items:flex-end}
+.mapa-manual button{margin-bottom:.9rem}
+.mapa-categorias{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.55rem;margin:.4rem 0 1rem}
+.mapa-categorias button{min-height:52px;padding:.65rem .7rem;line-height:1.2}
+.mapa-categorias button.ativo{background:linear-gradient(180deg,var(--marinho-claro),var(--marinho));color:#fff;box-shadow:0 6px 16px rgba(10,42,94,.25)}
+.mapa-busca-livre{align-items:flex-end}
+.mapa-busca-livre button{margin-bottom:.9rem}
+.mapa-frame-wrap{border:1px solid var(--borda);border-radius:16px;overflow:hidden;background:var(--prata-clara);box-shadow:inset 0 0 0 1px rgba(255,255,255,.6)}
+.mapa-frame-wrap iframe{display:block;width:100%;height:360px;border:0}
+.mapa-abrir{display:block;margin-top:.8rem;padding:.8rem 1rem}
+@media(max-width:860px){
+  .mapa-categorias{grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
+  .mapa-categorias button{min-height:54px;font-size:.92rem}
+  .mapa-manual button,.mapa-busca-livre button{margin-bottom:.35rem}
+  .mapa-frame-wrap iframe{height:320px}
+}

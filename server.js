@@ -49,6 +49,7 @@ function emptyDb() {
     seedPropostasICloudV1: false,
     seedRegistrosReaisV2: false,
     seedConfirmacaoPixV3: false,
+    seedConfirmacoesDonoV4: false,
   };
 }
 let db = emptyDb();
@@ -659,11 +660,189 @@ function seedConfirmacaoPixV3() {
   return true;
 }
 
+/*
+ * Confirmações adicionais do dono em 2026-12-08:
+ * - Marielle Gonçalves Paiva é esposa do Calimerio; os R$ 8.000,00 dela
+ *   pertencem à mesma reforma geral dos dois apartamentos.
+ * - COOPERPAC segue apenas como NF formal de R$ 14.556,00, sem recebimento
+ *   inventado.
+ * - Irina é contato/responsável do condomínio Edifício Spotlight na obra
+ *   de Perdizes, mantendo o cliente formal.
+ * Migração versionada (flag seedConfirmacoesDonoV4), idempotente.
+ */
+function seedConfirmacoesDonoV4() {
+  if (db.seedConfirmacoesDonoV4) return false;
+  const appendObs = (obj, texto) => {
+    if (!obj || !texto) return;
+    const atual = String(obj.observacoes || '');
+    if (!atual.includes(texto)) obj.observacoes = atual ? `${atual} ${texto}` : texto;
+  };
+  const garantirCliente = (nome, seedId, observacoes) => {
+    let cliente = db.clientes.find((c) => c.seedId === seedId)
+      || db.clientes.find((c) => String(c.nome || '').trim().toLowerCase() === nome.toLowerCase());
+    if (!cliente) {
+      cliente = { id: uid(), seedId, nome, documento: '', telefone: '', email: '', endereco: '',
+        observacoes: observacoes || '', criadoEm: now(), criadoPor: 'sistema' };
+      db.clientes.push(cliente);
+    }
+    return cliente;
+  };
+  const atualizarTextoRecebidoCalimerio = (obj) => {
+    if (!obj) return;
+    for (const campo of ['descricao', 'observacoes']) {
+      if (typeof obj[campo] !== 'string') continue;
+      obj[campo] = obj[campo]
+        .replaceAll('Recebido por Pix identificados no extrato PJ: R$ 28.515,50.',
+          'Recebido vinculado à obra: R$ 36.515,50 (Calimerio R$ 28.515,50 + Marielle, esposa do Calimerio, R$ 8.000,00).')
+        .replaceAll('Recebido confirmado por Pix: R$ 28.515,50.',
+          'Recebido vinculado confirmado: R$ 36.515,50 (inclui Marielle, esposa do Calimerio, R$ 8.000,00).')
+        .replaceAll('Diferença proposta × recebido de R$ 73.597,00',
+          'Diferença proposta × recebido de R$ 65.597,00');
+    }
+  };
+
+  /* Marielle vinculada ao Calimerio, sem duplicar o lançamento da V2. */
+  const clienteCalimerio = garantirCliente('Calimerio Botos de Carvalho', 'cliente-icloud-rua-helena',
+    'Cliente confirmado pelo dono: reforma geral de dois apartamentos.');
+  const clienteMarielle = garantirCliente('Marielle Gonçalves Paiva', 'cliente-marielle-goncalves-paiva',
+    'Esposa do Calimerio, conforme confirmação do dono em 2026-12-08. Pagamentos vinculados à reforma geral dos dois apartamentos.');
+  clienteMarielle.nome = 'Marielle Gonçalves Paiva';
+  appendObs(clienteMarielle, 'Esposa do Calimerio. R$ 8.000,00 recebidos vinculados à obra '
+    + '“Calimerio - Reforma geral de dois apartamentos”.');
+  appendObs(clienteCalimerio, 'Marielle Gonçalves Paiva é esposa do Calimerio; os R$ 8.000,00 dela '
+    + 'foram incluídos junto aos recebimentos desta obra, totalizando R$ 36.515,50 vinculados.');
+  let obraCalimerio = db.obras.find((o) => o.seedId === 'obra-calimerio-reforma-dois-apartamentos')
+    || db.obras.find((o) => String(o.nome || '').trim().toLowerCase() === 'calimerio - reforma geral de dois apartamentos');
+  if (!obraCalimerio) {
+    obraCalimerio = { id: uid(), seedId: 'obra-calimerio-reforma-dois-apartamentos',
+      nome: 'Calimerio - Reforma geral de dois apartamentos', clienteId: clienteCalimerio.id,
+      clienteNome: 'Calimerio Botos de Carvalho',
+      endereco: 'Rua Doutor Rodrigues Alceu, 291 e Rua Inhambu, 666',
+      enderecos: ['Rua Doutor Rodrigues Alceu, 291', 'Rua Inhambu, 666'],
+      responsavel: '', status: 'em andamento', dataInicio: '', dataPrevisao: '',
+      orcamento: 102112.50, progresso: 0, etapas: [],
+      observacoes: 'Reforma geral de dois apartamentos. Recebido vinculado: R$ 36.515,50 '
+        + '(Calimerio R$ 28.515,50 + Marielle, esposa do Calimerio, R$ 8.000,00). '
+        + 'Diferença proposta × recebido de R$ 65.597,00 a confirmar (não é saldo a receber certo).',
+      criadoEm: now(), criadoPor: 'sistema' };
+    db.obras.push(obraCalimerio);
+  }
+  atualizarTextoRecebidoCalimerio(obraCalimerio);
+  appendObs(obraCalimerio, 'Marielle Gonçalves Paiva, esposa do Calimerio, incluída junto: '
+    + 'R$ 8.000,00 dela vinculados a esta obra. Recebido vinculado total: R$ 36.515,50. '
+    + 'Diferença proposta × recebido de R$ 65.597,00 a confirmar (não é saldo a receber certo).');
+  const propostaCalimerio = db.propostas.find((p) => p.seedId === 'proposta-icloud-rua-helena');
+  if (propostaCalimerio) {
+    propostaCalimerio.obraId = obraCalimerio.id;
+    atualizarTextoRecebidoCalimerio(propostaCalimerio);
+    appendObs(propostaCalimerio, 'Marielle Gonçalves Paiva, esposa do Calimerio, incluída junto: '
+      + 'R$ 8.000,00 dela vinculados a esta obra. Recebido vinculado total: R$ 36.515,50. '
+      + 'Diferença proposta × recebido de R$ 65.597,00 a confirmar (não é saldo a receber certo).');
+    if (typeof propostaCalimerio.descricao === 'string'
+      && !propostaCalimerio.descricao.includes('Marielle Gonçalves Paiva, esposa do Calimerio')) {
+      propostaCalimerio.descricao = `${propostaCalimerio.descricao} Marielle Gonçalves Paiva, esposa do Calimerio, `
+        + 'incluída junto: R$ 8.000,00 dela vinculados a esta obra. Recebido vinculado total: R$ 36.515,50.';
+    }
+  }
+  let lancMarielle = db.lancamentos.find((l) => l.seedId === 'lancamento-entrada-indireta-marielle');
+  if (!lancMarielle) {
+    lancMarielle = { id: uid(), seedId: 'lancamento-entrada-indireta-marielle', centroCusto: '',
+      contaBancariaId: '', competencia: '', vencimento: '', pagoEm: '', fornecedorId: '',
+      natureza: '', comportamento: 'variavel', recorrente: 'nao', conciliadoCom: null,
+      criadoEm: now(), criadoPor: 'sistema' };
+    db.lancamentos.push(lancMarielle);
+  }
+  Object.assign(lancMarielle, {
+    obraId: obraCalimerio.id, clienteId: clienteMarielle.id, tipo: 'receita',
+    descricao: 'Receita de obra sem nota (confirmada) — Calimerio / Marielle Gonçalves Paiva (esposa)',
+    categoria: 'Receita de obra sem nota — confirmada pelo dono',
+    centroCusto: 'Calimerio - Reforma geral de dois apartamentos',
+    valor: 8000, status: 'pago',
+    observacoes: 'Pix recebidos de Marielle Gonçalves Paiva identificados no extrato PJ. '
+      + 'O dono confirmou em 2026-12-08 que Marielle é esposa do Calimerio e que os R$ 8.000,00 '
+      + 'pertencem à reforma geral dos dois apartamentos (Rua Doutor Rodrigues Alceu, 291 e Rua Inhambu, 666). '
+      + 'Receita de obra sem nota fiscal conciliada: não entra no faturamento formal.',
+  });
+
+  /* COOPERPAC: somente NF formal já registrada; nenhum recebimento inventado. */
+  const documentoCooperpac = db.documentos.find((d) => d.seedId === 'documento-nota-cooperpac-nfse-municipal-1');
+  if (documentoCooperpac) {
+    documentoCooperpac.valor = 14556;
+    documentoCooperpac.faturamentoFormal = true;
+    if (!documentoCooperpac.recebidoEm) documentoCooperpac.statusDocumento = 'emitida_recebimento_a_confirmar';
+    appendObs(documentoCooperpac, 'Confirmação do dono em 2026-12-08: COOPERPAC é esta NF de R$ 14.556,00, '
+      + 'mantida como faturamento formal. Recebimento não evidenciado no extrato; não registrar como recebido sem evidência.');
+  }
+  const lancCooperpac = db.lancamentos.find((l) => l.seedId === 'lancamento-nota-cooperpac-nfse-municipal-1');
+  if (lancCooperpac && lancCooperpac.status !== 'pago') {
+    lancCooperpac.valor = 14556;
+    lancCooperpac.categoria = 'Nota fiscal — faturamento formal';
+    lancCooperpac.status = 'pendente';
+    lancCooperpac.pagoEm = '';
+    appendObs(lancCooperpac, 'NF formal de R$ 14.556,00 confirmada pelo dono; recebimento sem evidência no extrato.');
+  }
+
+  /* Irina: contato/responsável do condomínio, cliente formal preservado. */
+  const clienteIrina = garantirCliente('Irina', 'cliente-irina',
+    'Contato/responsável do condomínio Edifício Spotlight, na obra de Perdizes.');
+  clienteIrina.nome = 'Irina';
+  clienteIrina.observacoes = String(clienteIrina.observacoes || '')
+    .replaceAll('papel a confirmar pelo dono', 'contato/responsável do condomínio Edifício Spotlight')
+    .replaceAll('papel a confirmar', 'contato/responsável do condomínio Edifício Spotlight');
+  appendObs(clienteIrina, 'Contato/responsável do condomínio Edifício Spotlight, na obra de Perdizes, '
+    + 'conforme confirmação do dono em 2026-12-08. Cliente formal: Edifício Spotlight Perdizes.');
+  const clienteSpotlight = garantirCliente('Edifício Spotlight Perdizes', 'cliente-edificio-spotlight-perdizes',
+    'Cliente formal das notas fiscais de Perdizes. Contato/responsável do condomínio: Irina.');
+  clienteSpotlight.observacoes = String(clienteSpotlight.observacoes || '')
+    .replaceAll('Contato registrado: Irina (papel a confirmar pelo dono).',
+      'Contato/responsável do condomínio: Irina.')
+    .replaceAll('papel a confirmar pelo dono', 'contato/responsável do condomínio');
+  appendObs(clienteSpotlight, 'Contato/responsável do condomínio: Irina, conforme confirmação do dono em 2026-12-08.');
+  const obraPerdizes = db.obras.find((o) => o.seedId === 'obra-perdizes-manutencao-predial')
+    || db.obras.find((o) => o.nome === 'Perdizes - Manutenção Predial');
+  if (obraPerdizes) {
+    obraPerdizes.clienteId = clienteSpotlight.id;
+    obraPerdizes.clienteNome = 'Edifício Spotlight Perdizes';
+    obraPerdizes.contatoNome = 'Irina';
+    obraPerdizes.contatoDescricao = 'Contato/responsável do condomínio Edifício Spotlight';
+    obraPerdizes.observacoes = String(obraPerdizes.observacoes || '')
+      .replaceAll('Contato: Irina (papel a confirmar).',
+        'Contato/responsável do condomínio: Irina.')
+      .replaceAll('papel a confirmar', 'contato/responsável do condomínio');
+    appendObs(obraPerdizes, 'Irina é contato/responsável do condomínio Edifício Spotlight nesta obra, '
+      + 'conforme confirmação do dono em 2026-12-08. Cliente formal mantido: Edifício Spotlight Perdizes.');
+  }
+  const propostaPerdizes = db.propostas.find((p) => p.seedId === 'proposta-perdizes-manutencao-predial');
+  if (propostaPerdizes) {
+    propostaPerdizes.clienteId = clienteSpotlight.id;
+    propostaPerdizes.clienteNome = 'Edifício Spotlight Perdizes';
+    propostaPerdizes.contatoNome = 'Irina';
+    propostaPerdizes.contatoDescricao = 'Contato/responsável do condomínio Edifício Spotlight';
+    for (const campo of ['descricao', 'observacoes']) {
+      if (typeof propostaPerdizes[campo] === 'string') {
+        propostaPerdizes[campo] = propostaPerdizes[campo]
+          .replaceAll('contato Irina.', 'contato/responsável do condomínio: Irina.')
+          .replaceAll('papel a confirmar', 'contato/responsável do condomínio');
+      }
+    }
+    appendObs(propostaPerdizes, 'Irina é contato/responsável do condomínio Edifício Spotlight; '
+      + 'cliente formal mantido: Edifício Spotlight Perdizes.');
+  }
+
+  db.seedConfirmacoesDonoV4 = true;
+  audit(null, 'seed.confirmacoes-dono-v4',
+    'Marielle (esposa do Calimerio) vinculada à reforma dos dois apartamentos, total recebido vinculado '
+    + 'R$ 36.515,50; COOPERPAC mantida como NF formal de R$ 14.556,00 sem recebimento inventado; '
+    + 'Irina registrada como contato/responsável do condomínio Edifício Spotlight em Perdizes.');
+  return true;
+}
+
 const seedPainelAplicado = seedInitialData();
 const seedPropostasAplicado = seedPropostasICloud();
 const seedRegistrosAplicado = seedRegistrosReaisV2();
 const seedPixAplicado = seedConfirmacaoPixV3();
-if (seedPainelAplicado || seedPropostasAplicado || seedRegistrosAplicado || seedPixAplicado) save();
+const seedConfirmacoesAplicado = seedConfirmacoesDonoV4();
+if (seedPainelAplicado || seedPropostasAplicado || seedRegistrosAplicado || seedPixAplicado || seedConfirmacoesAplicado) save();
 
 function publicUser(u) {
   if (!u) return null;
@@ -1090,7 +1269,7 @@ function faturamentoData() {
     receitaSemNotaCalimerio: somaSemNota('calimerio'),
     receitaSemNotaMr: somaSemNota('mr constru'),
     aportes: round2(aportes.reduce((a, l) => a + valorAbs(l), 0)),
-    nota: 'Faturamento formal = notas fiscais emitidas. Receita de obra sem nota confirmada pelo dono (Calimerio e parceria Co-Braind/MR Construções) é separada e não entra no faturamento formal; o restante sem identificação segue como obra indireta/a identificar.',
+    nota: 'Faturamento formal = notas fiscais emitidas. Receita de obra sem nota confirmada pelo dono (Calimerio/Marielle e parceria Co-Braind/MR Construções) é separada e não entra no faturamento formal; o restante sem identificação segue como obra indireta/a identificar.',
   };
 }
 function podeVerDocumentoRestrito(user) {
@@ -1629,6 +1808,7 @@ async function handleApi(req, res, url) {
     seedPropostasICloud();
     seedRegistrosReaisV2();
     seedConfirmacaoPixV3();
+    seedConfirmacoesDonoV4();
     const dono = { id: uid(), nome, email, senhaHash: hashPassword(senha), cargo: 'dono', permissoes: normalizePerms(null, 'dono'), obraIds: [], ativo: true, criadoEm: now() };
     db.users.push(dono);
     audit(dono, 'setup', 'Conta do dono criada na configuração inicial.');

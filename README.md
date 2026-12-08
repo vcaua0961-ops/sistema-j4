@@ -9,7 +9,7 @@ permissões por módulo e obras de cada um.
 - **Primeiro acesso:** tela de configuração inicial cria a conta do dono.
 - **Carga inicial:** os dados reais do Painel da Construtora interno (obra
   "Perdizes - Manutenção Predial", cliente formal Edifício Spotlight
-  Perdizes com contato Irina, etapa Depósito e a despesa
+  Perdizes com Irina como contato/responsável do condomínio Edifício Spotlight, etapa Depósito e a despesa
   "Weverton-Pintor") já vêm cadastrados. A carga roda uma vez por banco: se o
   banco reiniciar (Render free), os dados voltam ao recriar a conta do dono;
   com banco existente, não duplica nem recria o que o dono excluir.
@@ -24,6 +24,13 @@ permissões por módulo e obras de cada um.
   atividades e ocorrências pelo celular. Isso atualiza o dashboard.
 - **Compras:** encarregado sobe solicitação/lista de compra; dono/engenheiro/
   compras aprova (quem solicita não aprova a própria).
+- **Perto da obra (Suprimentos):** em Compras, mapa do Google Maps pelo
+  endereço da obra selecionada (só obras visíveis/atribuídas), com categorias
+  rápidas de depósito/loja de material, serralheria, vidraçaria, elétrica,
+  hidráulica, locação de equipamentos e mão de obra/pedreiro, busca livre e
+  abertura no Google Maps. Obra com vários endereços permite escolher; sem
+  endereço, dá para digitar endereço/bairro só para a busca. O mapa localiza
+  lojas/serviços; estoque e preço continuam sendo confirmados com a loja.
 - **Propostas, clientes, fornecedores.**
 - **Cotações:** comparar fornecedores/preços do mesmo item (menor preço
   destacado) e escolher a vencedora; as demais viram recusadas.
@@ -96,7 +103,8 @@ permissões por módulo e obras de cada um.
   recebimento a confirmar), faturamento formal de **R$ 29.157,50** no
   Financeiro/Indicadores, receita de obra sem nota confirmada pelo dono
   (Calimerio — reforma geral de dois apartamentos na Rua Doutor Rodrigues
-  Alceu, 291 e Rua Inhambu, 666, R$ 28.515,50 recebidos; parceria
+  Alceu, 291 e Rua Inhambu, 666, R$ 36.515,50 recebidos vinculados
+  (Calimerio R$ 28.515,50 + Marielle, esposa do Calimerio, R$ 8.000,00); parceria
   empresarial Co-Braind com a MR Construções, várias obras diferentes,
   R$ 37.723,77 recebidos) separada do faturamento
   formal, demais entradas sem identificação como “obra indireta / a
@@ -150,7 +158,7 @@ DRE simplificado/classificação/saldo/forecast, CRM, indicadores empresariais,
 contratos/aditivos, pós-venda, RH/turnover, metas e registros reais
 (valores do iCloud, notas/faturamento formal, COOPERPAC, documentos da
 empresa, migração de banco anterior zerado e correção dos Pix
-Calimerio/MR), com 403 nos módulos sem permissão) — ver total ao final da
+Calimerio/MR, Marielle vinculada ao Calimerio e Irina/Spotlight), com 403 nos módulos sem permissão) — ver total ao final da
 suíte.
 
 ## Publicar para os funcionários (link compartilhável)
