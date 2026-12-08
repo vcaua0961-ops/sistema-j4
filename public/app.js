@@ -65,6 +65,65 @@ function barrasValores(titulo, itens, vazio) {
     <div class="barra-linha"><span>${esc(i.rotulo)}</span><strong>${brl(i.valor)}</strong></div>
     <div class="barra ${i.classe || ''}"><div style="width:${Math.max(2, Math.round((i.valor / max) * 100))}%"></div></div>`).join('')}</div>`;
 }
+const fmtDias = (v) => (v === null || v === undefined ? '—' : `${String(v).replace('.', ',')} dias`);
+const fontePrazo = (p) => ({
+  historico: `histórico de ${p.historicoQuantidade} conta(s)`,
+  historico_pequeno: `histórico pequeno (${p.historicoQuantidade} conta(s))`,
+  estimativa_aberto: 'estimativa das contas em aberto',
+  sem_dados: 'sem dados ainda',
+}[p.fonte] || 'estimativa');
+function cicloCaixaHtml(c, detalhado = false) {
+  if (!c) return '';
+  const buraco30 = (c.buracos || []).find((b) => b.dias === 30) || { buraco: 0, faltaCaixa: false };
+  const alerta = buraco30.faltaCaixa || (c.cicloDias !== null && c.cicloDias >= 45);
+  const estoqueTexto = c.estoque.incluiNoCiclo
+    ? fmtDias(c.estoque.prazoDias)
+    : (c.estoque.semValorCadastrado ? 'sem valor cadastrado' : 'fora do ciclo');
+  const resumo = `<div class="cartao ciclo-caixa ${alerta ? 'alerta' : 'destaque'}">
+    <h3>⏳ Ciclo de caixa — dinheiro preso na operação</h3>
+    <div class="ciclo-principal">
+      <div><div class="ciclo-numero">${c.cicloDias === null ? '—' : esc(String(c.cicloDias).replace('.', ','))}</div>
+      <p class="muted">${c.cicloDias === null ? 'faltam dados para calcular o ciclo' : 'dias de ciclo de conversão de caixa'}</p></div>
+      <div><div class="valor">${brl(c.capitalPreso)}</div>
+      <p class="muted">capital preso hoje<br>(a receber + estoque − a pagar)</p></div>
+    </div>
+    <div class="ciclo-grade">
+      <div><strong>${fmtDias(c.pmr.dias)}</strong><span>para receber<br><small>${fontePrazo(c.pmr)}</small></span></div>
+      <div><strong>${fmtDias(c.pmp.dias)}</strong><span>para pagar<br><small>${fontePrazo(c.pmp)}</small></span></div>
+      <div><strong>${esc(estoqueTexto)}</strong><span>em estoque<br><small>${c.estoque.valor > 0 ? brl(c.estoque.valor) + ' em material' : 'cadastre o custo unitário'}</small></span></div>
+      <div class="${buraco30.faltaCaixa ? 'ciclo-ruim' : ''}"><strong>${brl(buraco30.buraco)}</strong><span>buraco em 30 dias<br><small>${buraco30.faltaCaixa ? 'sai mais do que entra' : 'entradas cobrem as saídas'}</small></span></div>
+    </div>
+    ${!detalhado && c.alertas && c.alertas.length ? `<p class="ciclo-alerta">⚠ ${esc(c.alertas[0].mensagem)}</p>` : ''}
+    ${!c.incluiEstoque ? '<p class="muted">Ciclo sem o prazo de estoque: falta custo unitário completo ou base de consumo de material.</p>' : ''}
+  </div>`;
+  if (!detalhado) return resumo;
+  return `${resumo}
+  <div class="cartao ciclo-detalhe">
+    <h3>Como o caixa fica preso</h3>
+    <p class="muted">A receber <strong>${brl(c.componentes.aReceber)}</strong>
+      ${c.componentes.aReceberMedicoes ? `(inclui ${brl(c.componentes.aReceberMedicoes)} de medição aprovada)` : ''}
+      + estoque <strong>${brl(c.componentes.estoqueValor)}</strong>
+      − a pagar <strong>${brl(c.componentes.aPagar)}</strong>
+      = capital preso <strong>${brl(c.capitalPreso)}</strong>.</p>
+    ${c.medicoesPendentes.quantidade ? `<p class="muted">Medições aguardando aprovação: ${c.medicoesPendentes.quantidade} (${brl(c.medicoesPendentes.valor)}) — ainda não entraram no capital preso.</p>` : ''}
+    ${c.tendencia ? `<p class="muted">Tendência: ciclo de ${fmtDias(c.tendencia.cicloAnteriorDias)} para ${fmtDias(c.tendencia.cicloRecenteDias)} nos últimos 90 dias.</p>` : ''}
+    <h3>Buraco projetado (inclui contas vencidas)</h3>
+    <div class="ciclo-grade">
+      ${c.buracos.map((b) => `<div class="${b.faltaCaixa ? 'ciclo-ruim' : ''}"><strong>${brl(b.buraco)}</strong>
+        <span>em ${b.dias} dias<br><small>entra ${brl(b.aReceber)} · sai ${brl(b.aPagar)}</small></span></div>`).join('')}
+    </div>
+    ${c.alertas && c.alertas.length ? `<h3>Alertas do caixa</h3>${c.alertas.map((a) => `<p class="ciclo-alerta">⚠ ${esc(a.mensagem)}</p>`).join('')}` : ''}
+  </div>
+  <h2>Capital preso por obra</h2>
+  <table><tr><th>Obra</th><th>A receber</th><th>Estoque</th><th>A pagar</th><th>Capital preso</th><th>Recebe em</th><th>Buraco 30d</th><th>Buraco 90d</th></tr>
+  ${c.porObra.map((o) => `<tr><td>${esc(o.obraNome)}</td><td>${brl(o.aReceber)}</td><td>${brl(o.estoqueValor)}</td>
+    <td>${brl(o.aPagar)}</td><td><strong>${brl(o.capitalPreso)}</strong></td>
+    <td>${fmtDias(o.prazoRecebimentoDias)}</td>
+    <td>${brl((o.buracos.find((b) => b.dias === 30) || {}).buraco)}</td>
+    <td>${brl((o.buracos.find((b) => b.dias === 90) || {}).buraco)}</td></tr>`).join('')}
+  </table>
+  <p class="muted">Prazos são média ponderada por valor. Sem histórico suficiente, o sistema mostra estimativa das contas em aberto e avisa. Estoque só entra no ciclo com custo unitário cadastrado em todos os itens com saldo.</p>`;
+}
 const arquivoParaDataUrl = (file) => new Promise((resolve, reject) => {
   const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = reject; r.readAsDataURL(file);
 });
@@ -190,7 +249,8 @@ async function vDashboard() {
   const d = await api('/api/dashboard');
   const fc = d.fluxoCaixa;
   content(`<div class="hero"><h2>Painel da J4</h2><p>Obras, propostas, compras e caixa em um só lugar.</p></div>
-  <div class="grade">
+  ${d.cicloCaixa ? cicloCaixaHtml(d.cicloCaixa) : ''}
+  <div class="grade" style="margin-top:1rem">
     ${fc ? `<div class="cartao"><h3>Fluxo de caixa realizado</h3><div class="valor">${brl(fc.saldoRealizado)}</div>
       <p class="muted">Entradas pagas ${brl(fc.receitasPagas)} · Saídas pagas ${brl(fc.despesasPagas)}<br>
       A receber ${brl(fc.aReceber)} · A pagar ${brl(fc.aPagar)}<br>Previsto: <strong>${brl(fc.saldoPrevisto)}</strong></p></div>` : ''}
@@ -408,6 +468,7 @@ async function vFinanceiro() {
       resumo.despesasPorCategoria.map((c) => ({ rotulo: c.categoria, valor: c.valor })), 'Nenhuma despesa ainda.') : ''}
     ${resumo.fluxo6Meses ? graficoFluxo(resumo.fluxo6Meses) : ''}
   </div>
+  ${resumo.cicloCaixa ? `<div style="margin-top:1rem">${cicloCaixaHtml(resumo.cicloCaixa, true)}</div>` : ''}
   <div class="grade" style="margin-top:1rem">
     ${resumo.dre ? `<div class="cartao"><h3>DRE (geral)</h3>
       <p class="muted">Receitas ${brl(resumo.dre.totalReceitas)} · Despesas ${brl(resumo.dre.totalDespesas)}${resumo.dre.margemPercentual !== null ? ` · Margem ${resumo.dre.margemPercentual}%` : ''}</p>
@@ -431,8 +492,11 @@ async function vFinanceiro() {
     <label>Obra<select name="obraId"><option value="">Empresa (geral)</option>${obraOptions()}</select></label></div>
     <label>Descrição<input name="descricao" required></label>
     <div class="linha"><label>Valor (R$)<input name="valor" type="number" step="0.01" min="0" required></label>
-    <label>Vencimento<input name="vencimento" type="date"></label>
-    <label>Situação<select name="status"><option value="pendente">Pendente</option><option value="pago">Pago/recebido</option></select></label></div>
+    <label>Competência<input name="competencia" type="date"></label>
+    <label>Vencimento<input name="vencimento" type="date"></label></div>
+    <div class="linha"><label>Situação<select name="status"><option value="pendente">Pendente</option><option value="pago">Pago/recebido</option></select></label>
+    <label>Pago/recebido em<input name="pagoEm" type="date"></label></div>
+    <p class="muted">Competência e data de pagamento alimentam o ciclo de caixa: quanto tempo o dinheiro fica preso.</p>
     <div class="linha"><label>Categoria<input name="categoria" placeholder="Material, mão de obra, medição…"></label>
     <label>Centro de custo<input name="centroCusto" placeholder="Obra, escritório, frota…"></label></div>
     <button>Salvar lançamento</button></form>
@@ -491,7 +555,8 @@ async function vEstoque() {
     <label>Material<input name="nome" required placeholder="Ex.: cimento CP-II 50kg"></label>
     <div class="linha"><label>Quantidade<input name="quantidade" type="number" step="0.01" min="0"></label>
     <label>Unidade<input name="unidade" placeholder="sacos, m³, un…"></label>
-    <label>Estoque mínimo<input name="estoqueMinimo" type="number" step="0.01" min="0"></label></div>
+    <label>Estoque mínimo<input name="estoqueMinimo" type="number" step="0.01" min="0"></label>
+    <label>Custo unitário (R$)<input name="custoUnitario" type="number" step="0.01" min="0" placeholder="Para o ciclo de caixa"></label></div>
     <div class="linha"><label>Categoria<input name="categoria" placeholder="Estrutura, acabamento…"></label>
     <label>Obra<select name="obraId"><option value="">Estoque geral</option>${obraOptions()}</select></label></div>
     <label>Local<input name="local" placeholder="Almoxarifado, canteiro…"></label>
@@ -499,7 +564,8 @@ async function vEstoque() {
   <div class="grade">${itens.map((i) => { const baixo = Number(i.quantidade) <= Number(i.estoqueMinimo); return `<div class="cartao ${baixo ? 'alerta' : ''}">
     <h3>${esc(i.nome)} ${baixo ? '<span class="selo recusada">estoque baixo</span>' : ''}</h3>
     <div class="valor">${esc(i.quantidade)} <small>${esc(i.unidade || '')}</small></div>
-    <p class="muted">Mínimo ${esc(i.estoqueMinimo)} · ${esc(i.categoria || '')}<br>${esc(i.obraId ? obraNome(i.obraId) : 'Estoque geral')}${i.local ? ' · ' + esc(i.local) : ''}</p>
+    <p class="muted">Mínimo ${esc(i.estoqueMinimo)} · ${esc(i.categoria || '')}<br>${esc(i.obraId ? obraNome(i.obraId) : 'Estoque geral')}${i.local ? ' · ' + esc(i.local) : ''}<br>
+    ${Number(i.custoUnitario) > 0 ? `Custo ${brl(i.custoUnitario)}/${esc(i.unidade || 'un')} · valor em estoque <strong>${brl(Number(i.quantidade) * Number(i.custoUnitario))}</strong>` : 'Sem custo unitário — não entra no ciclo de caixa'}</p>
     ${can('estoque', 'edit') ? `<form class="ajustar-estoque linha" data-id="${i.id}">
       <input name="quantidade" type="number" step="0.01" min="0" value="${esc(i.quantidade)}" aria-label="Nova quantidade">
       <button class="secundario">Atualizar qtd.</button></form>` : ''}
@@ -957,6 +1023,7 @@ async function vIndicadores() {
     <div class="cartao"><h3>Contratos e pendências</h3><div class="valor">${d.contratosVencendo} / ${d.pendenciasAbertas}</div>
       <p class="muted">Contratos vencendo em 30 dias / pendências de qualidade abertas</p></div>
   </div>
+  ${d.cicloCaixa ? `<div style="margin-top:1rem">${cicloCaixaHtml(d.cicloCaixa, true)}</div>` : ''}
   <h2>Margem e custo por obra</h2>
   <table><tr><th>Obra</th><th>Progresso</th><th>Receitas</th><th>Despesas</th><th>Resultado</th><th>Margem</th><th>Custo/m²</th></tr>
   ${d.porObra.map((o) => `<tr><td>${esc(o.obraNome)}</td><td>${o.progresso}%</td><td>${brl(o.receitas)}</td>

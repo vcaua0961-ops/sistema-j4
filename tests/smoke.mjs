@@ -138,6 +138,66 @@ check('reimportar mesmo OFX não duplica', r.data.novas === 0 && r.data.duplicad
 r = await dono('/api/financeiro/resumo');
 check('fluxo de caixa calculado dos lançamentos', r.data.fluxoCaixa.despesasPagas === 1500 && r.data.porObra.find((o) => o.obraId === obraA.id).despesas === 1500, JSON.stringify(r.data.fluxoCaixa));
 
+// 8b) Ciclo de conversão de caixa: prazos, capital preso, buraco e quebra por obra
+const dataRel = (dias) => new Date(Date.now() + dias * 864e5).toISOString().slice(0, 10);
+r = await dono('/api/lancamentos');
+const lancMaterial = r.data.itens.find((l) => l.descricao === 'Compra de material teste');
+r = await dono(`/api/lancamentos/${lancMaterial.id}`, { method: 'PATCH', body: { competencia: dataRel(-15) } });
+check('competência do lançamento salva para o ciclo', r.status === 200 && r.data.item.competencia === dataRel(-15));
+for (let i = 0; i < 3; i += 1) {
+  r = await dono('/api/lancamentos', { method: 'POST', body: { obraId: obraA.id, tipo: 'receita', descricao: `Recebimento ciclo ${i}`, categoria: 'Medição', valor: 10000, competencia: dataRel(-40), vencimento: dataRel(-10), pagoEm: hoje, status: 'pago' } });
+  if (r.status !== 201) break;
+}
+check('receitas pagas do ciclo criadas', r.status === 201);
+for (let i = 0; i < 3; i += 1) {
+  r = await dono('/api/lancamentos', { method: 'POST', body: { obraId: obraA.id, tipo: 'despesa', descricao: `Pagamento material ciclo ${i}`, categoria: 'Material', valor: 10000, competencia: dataRel(-15), vencimento: dataRel(-5), pagoEm: hoje, status: 'pago' } });
+  if (r.status !== 201) break;
+}
+check('despesas pagas do ciclo criadas', r.status === 201);
+r = await dono('/api/lancamentos', { method: 'POST', body: { obraId: obraA.id, tipo: 'receita', descricao: 'A receber ciclo', categoria: 'Medição', valor: 20000, competencia: hoje, vencimento: dataRel(20), status: 'pendente' } });
+check('conta a receber do ciclo criada', r.status === 201);
+r = await dono('/api/lancamentos', { method: 'POST', body: { obraId: obraA.id, tipo: 'despesa', descricao: 'A pagar ciclo obra A', categoria: 'Material', valor: 5000, competencia: hoje, vencimento: dataRel(10), status: 'pendente' } });
+check('conta a pagar da obra A criada', r.status === 201);
+r = await dono('/api/lancamentos', { method: 'POST', body: { obraId: obraB.id, tipo: 'despesa', descricao: 'A pagar ciclo obra B', categoria: 'Material', valor: 30000, competencia: hoje, vencimento: dataRel(5), status: 'pendente' } });
+check('conta a pagar da obra B criada', r.status === 201);
+r = await dono('/api/lancamentos', { method: 'POST', body: { tipo: 'despesa', descricao: 'A pagar ciclo empresa', categoria: 'Escritório', valor: 7000, competencia: hoje, vencimento: dataRel(40), status: 'pendente' } });
+check('conta a pagar da empresa criada', r.status === 201);
+r = await dono('/api/estoque', { method: 'POST', body: { nome: 'Material ciclo', quantidade: 10, unidade: 'un', estoqueMinimo: 1, obraId: obraA.id, categoria: 'Estrutura' } });
+check('estoque do ciclo criado sem custo', r.status === 201);
+const estoqueCicloId = r.data.item.id;
+r = await dono('/api/dashboard');
+check('ciclo sem custo de estoque não inventa prazo de estoque',
+  r.data.cicloCaixa && r.data.cicloCaixa.pmr.dias === 40 && r.data.cicloCaixa.pmr.fonte === 'historico'
+  && r.data.cicloCaixa.pmp.dias === 15 && r.data.cicloCaixa.estoque.semValorCadastrado === true
+  && r.data.cicloCaixa.estoque.prazoDias === null && r.data.cicloCaixa.cicloDias === 25,
+  JSON.stringify(r.data.cicloCaixa));
+r = await encarregado('/api/dashboard');
+check('encarregado não vê ciclo de caixa no painel', r.status === 200 && r.data.cicloCaixa === null && r.data.fluxoCaixa === null);
+r = await dono(`/api/estoque/${estoqueCicloId}`, { method: 'PATCH', body: { custoUnitario: 100 } });
+check('custo unitário do estoque salvo', r.status === 200 && r.data.item.custoUnitario === 100);
+r = await dono('/api/financeiro/resumo');
+const ciclo = r.data.cicloCaixa;
+check('ciclo com estoque: 2,9 + 40 - 15 = 27,9 dias',
+  ciclo && ciclo.incluiEstoque === true && ciclo.estoque.valor === 1000 && ciclo.estoque.prazoDias === 2.9
+  && ciclo.cicloDias === 27.9, JSON.stringify(ciclo));
+check('capital preso = 20000 + 1000 - 43800 = -22800',
+  ciclo.capitalPreso === -22800 && ciclo.componentes.aReceber === 20000
+  && ciclo.componentes.aPagar === 43800, JSON.stringify(ciclo.componentes));
+check('buraco projetado 30/60/90 inclui vencidos',
+  ciclo.buracos[0].buraco === 16800 && ciclo.buracos[0].faltaCaixa === true
+  && ciclo.buracos[1].buraco === 23800 && ciclo.buracos[2].buraco === 23800,
+  JSON.stringify(ciclo.buracos));
+const cicloObraA = ciclo.porObra.find((o) => o.obraId === obraA.id);
+const cicloEmpresa = ciclo.porObra.find((o) => o.obraNome === 'Empresa');
+check('quebra por obra e Empresa no ciclo',
+  ciclo.porObra[0].obraId === obraA.id && cicloObraA.capitalPreso === 16000
+  && cicloObraA.prazoRecebimentoDias === 40 && cicloObraA.buracos[0].buraco === -15000
+  && cicloEmpresa.capitalPreso === -8800,
+  JSON.stringify(ciclo.porObra));
+check('alertas do ciclo trazem buraco e conta vencida',
+  ciclo.alertas.some((a) => a.tipo === 'buraco_30') && ciclo.alertas.some((a) => a.tipo === 'pagar_vencido'),
+  JSON.stringify(ciclo.alertas));
+
 // 9) Auditoria registra quem fez o quê
 r = await dono('/api/auditoria');
 check('auditoria tem registros do dono e do encarregado',
@@ -150,9 +210,9 @@ check('insumo de estoque criado', r.status === 201);
 r = await dono('/api/dashboard');
 check('dashboard alerta estoque baixo', Array.isArray(r.data.estoqueBaixo) && r.data.estoqueBaixo.some((i) => i.nome === 'Cimento teste'));
 check('dashboard traz fluxo de 6 meses e despesas por categoria',
-  r.data.fluxo6Meses.length === 6 && r.data.despesasPorCategoria.some((c) => c.categoria === 'Material' && c.valor === 1500));
+  r.data.fluxo6Meses.length === 6 && r.data.despesasPorCategoria.some((c) => c.categoria === 'Material' && c.valor === 66500));
 r = await encarregado('/api/estoque');
-check('encarregado vê estoque da obra atribuída', r.status === 200 && r.data.itens.length === 1);
+check('encarregado vê estoque da obra atribuída', r.status === 200 && r.data.itens.length === 2 && r.data.itens.every((i) => i.obraId === obraA.id));
 r = await encarregado('/api/medicoes');
 check('encarregado sem acesso a medições (403)', r.status === 403);
 
@@ -180,7 +240,7 @@ check('medição aprovada gera a receber', r.status === 200 && r.data.item.statu
 r = await dono(`/api/medicoes/${medId}/aprovar`, { method: 'POST', body: {} });
 r = await dono('/api/lancamentos');
 check('reaprovar medição não duplica lançamento',
-  r.data.itens.filter((l) => l.categoria === 'Medição').length === 1);
+  r.data.itens.filter((l) => l.descricao.startsWith('Medição Medição teste')).length === 1);
 
 const pdfTeste = 'data:application/pdf;base64,' + Buffer.from('%PDF-1.4 teste').toString('base64');
 r = await dono('/api/documentos', { method: 'POST', body: { obraId: obraA.id, titulo: 'Contrato teste', tipo: 'Contrato', arquivoDataUrl: pdfTeste, arquivoNome: 'contrato.pdf' } });
@@ -192,8 +252,8 @@ r = await dono('/api/orcamento', { method: 'POST', body: { obraId: obraA.id, cat
 check('item de orçamento criado', r.status === 201);
 r = await dono('/api/orcamento');
 const orcItem = r.data.itens[0];
-check('orçamento previsto × realizado (despesa Material de 1500)',
-  orcItem.realizado === 1500 && orcItem.diferenca === 8500 && orcItem.percentualConsumido === 15, JSON.stringify(orcItem));
+check('orçamento previsto × realizado (despesas Material da obra A)',
+  orcItem.realizado === 36500 && orcItem.diferenca === -26500 && orcItem.percentualConsumido === 365, JSON.stringify(orcItem));
 
 
 // 9c) Expansão master: composições, orçamento detalhado, cronograma, RDO, qualidade,
@@ -273,7 +333,7 @@ const indObra = r.data.porObra.find((o) => o.obraId === obraA.id);
 check('indicadores: margem, custo/m², conversão e alertas',
   !!indObra && indObra.custoM2 !== null && r.data.propostas.ganhas >= 1
   && r.data.cronograma.etapasAtrasadas >= 1 && r.data.crm.followUpsVencidos >= 0
-  && r.data.contratosVencendo >= 1, JSON.stringify(r.data));
+  && r.data.contratosVencendo >= 1 && !!r.data.cicloCaixa && r.data.cicloCaixa.porObra.length >= 3, JSON.stringify(r.data));
 r = await dono('/api/indicadores/exportar.csv');
 check('exportação CSV de indicadores responde 200', r.status === 200);
 

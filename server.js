@@ -246,9 +246,9 @@ const COLLECTIONS = {
   fornecedores: { module: 'fornecedores', fields: ['nome', 'documento', 'telefone', 'email', 'categoria', 'observacoes'], numbers: [] },
   obras: { module: 'obras', fields: ['nome', 'clienteId', 'clienteNome', 'endereco', 'responsavel', 'status', 'dataInicio', 'dataPrevisao', 'orcamento', 'progresso', 'areaM2', 'observacoes'], numbers: ['orcamento', 'progresso', 'areaM2'] },
   compras: { module: 'compras', fields: ['obraId', 'etapa', 'item', 'quantidade', 'unidade', 'urgencia', 'observacoes', 'status', 'fornecedorId', 'valorEstimado'], numbers: ['quantidade', 'valorEstimado'] },
-  lancamentos: { module: 'financeiro', fields: ['obraId', 'tipo', 'descricao', 'categoria', 'centroCusto', 'contaBancariaId', 'valor', 'vencimento', 'pagoEm', 'status', 'fornecedorId', 'clienteId', 'observacoes'], numbers: ['valor'] },
+  lancamentos: { module: 'financeiro', fields: ['obraId', 'tipo', 'descricao', 'categoria', 'centroCusto', 'contaBancariaId', 'valor', 'competencia', 'vencimento', 'pagoEm', 'status', 'fornecedorId', 'clienteId', 'observacoes'], numbers: ['valor'] },
   rh: { module: 'rh', fields: ['nome', 'cargo', 'obraId', 'telefone', 'documento', 'admissao', 'status', 'avaliacao', 'asoVencimento', 'nrVencimento', 'observacoes'], numbers: [] },
-  estoque: { module: 'estoque', fields: ['nome', 'categoria', 'unidade', 'quantidade', 'estoqueMinimo', 'obraId', 'local', 'observacoes'], numbers: ['quantidade', 'estoqueMinimo'] },
+  estoque: { module: 'estoque', fields: ['nome', 'categoria', 'unidade', 'quantidade', 'estoqueMinimo', 'custoUnitario', 'obraId', 'local', 'observacoes'], numbers: ['quantidade', 'estoqueMinimo', 'custoUnitario'] },
   cotacoes: { module: 'cotacoes', fields: ['obraId', 'compraId', 'item', 'fornecedorId', 'fornecedorNome', 'valor', 'prazoDias', 'condicoes', 'status', 'observacoes'], numbers: ['valor', 'prazoDias'] },
   tarefas: { module: 'tarefas', fields: ['titulo', 'descricao', 'responsavel', 'obraId', 'prazo', 'prioridade', 'status'], numbers: [] },
   medicoes: { module: 'medicoes', fields: ['obraId', 'titulo', 'periodo', 'data', 'percentual', 'valor', 'status', 'observacoes'], numbers: ['percentual', 'valor'] },
@@ -505,6 +505,225 @@ function fluxoProjetado() {
   }
   return meses;
 }
+/* ---------- Ciclo de conversão de caixa ----------
+ * Mostra por quantos dias a J4 financia a operação: paga material/equipe
+ * antes de receber do cliente/medição. Sem inventar precisão:
+ * - PMR/PMP usam média ponderada por valor dos lançamentos pagos
+ *   (competência, ou vencimento quando não há competência, até pagoEm).
+ *   Com menos de 3 pagos, o prazo exibido é estimativa das contas em aberto.
+ * - Estoque só entra no ciclo quando todos os itens com saldo têm custo
+ *   unitário e há despesas de material pagas nos últimos 90 dias para
+ *   estimar o giro. Sem custo, aparece como "sem valor cadastrado".
+ */
+const dataValida = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''))
+  && !Number.isNaN(new Date(`${s}T00:00:00Z`).getTime());
+const round1 = (v) => Math.round(num(v) * 10) / 10;
+function mediaPonderadaDias(itens) {
+  const validos = itens.filter((i) => i.dias !== null && i.dias !== undefined && Math.abs(num(i.valor)) > 0);
+  const valor = validos.reduce((a, i) => a + Math.abs(num(i.valor)), 0);
+  return {
+    dias: valor > 0 ? round1(validos.reduce((a, i) => a + i.dias * Math.abs(num(i.valor)), 0) / valor) : null,
+    quantidade: validos.length,
+    valor: round2(valor),
+  };
+}
+function prazoLancamentos(lancamentos, tipo, hoje) {
+  const doTipo = lancamentos.filter((l) => l.tipo === tipo);
+  const historico = mediaPonderadaDias(doTipo
+    .filter((l) => l.status === 'pago' && dataValida(l.pagoEm) && (dataValida(l.competencia) || dataValida(l.vencimento)))
+    .map((l) => ({ valor: l.valor, dias: diasEntre(dataValida(l.competencia) ? l.competencia : l.vencimento, l.pagoEm) })));
+  const abertos = doTipo.filter((l) => l.status !== 'pago');
+  const estimativaAberto = mediaPonderadaDias(abertos.map((l) => {
+    let dias = null;
+    if (dataValida(l.competencia)) {
+      const fim = dataValida(l.vencimento) && l.vencimento > hoje ? l.vencimento : hoje;
+      dias = Math.max(0, diasEntre(l.competencia, fim));
+    } else if (dataValida(l.vencimento)) {
+      dias = Math.max(0, diasEntre(hoje, l.vencimento));
+    }
+    return { valor: l.valor, dias };
+  }));
+  let dias = null; let fonte = 'sem_dados';
+  if (historico.quantidade >= 3) { dias = historico.dias; fonte = 'historico'; }
+  else if (estimativaAberto.dias !== null) { dias = estimativaAberto.dias; fonte = 'estimativa_aberto'; }
+  else if (historico.dias !== null) { dias = historico.dias; fonte = 'historico_pequeno'; }
+  return {
+    dias, fonte,
+    historicoDias: historico.dias, historicoQuantidade: historico.quantidade, historicoValor: historico.valor,
+    estimativaAbertoDias: estimativaAberto.dias,
+    abertoQuantidade: abertos.length,
+    abertoValor: round2(abertos.reduce((a, l) => a + Math.abs(num(l.valor)), 0)),
+  };
+}
+function cicloCaixaData(user) {
+  const hoje = hojeIso();
+  const obras = visibleObras(user);
+  const obraIds = new Set(obras.map((o) => o.id));
+  const lancamentos = isRestricted(user)
+    ? db.lancamentos.filter((l) => l.obraId && obraIds.has(l.obraId))
+    : db.lancamentos;
+  const medicoes = isRestricted(user)
+    ? db.medicoes.filter((m) => m.obraId && obraIds.has(m.obraId))
+    : db.medicoes;
+  const estoqueItens = isRestricted(user)
+    ? db.estoque.filter((i) => i.obraId && obraIds.has(i.obraId))
+    : db.estoque;
+  // Medição aprovada normalmente já vira lançamento; se alguma aprovada ainda
+  // não tiver lançamento, ela conta como a receber (sem duplicar).
+  const medicoesAReceber = medicoes.filter((m) => m.status === 'aprovada' && !m.lancamentoId && num(m.valor) > 0);
+  const medicoesPendentes = medicoes.filter((m) => m.status === 'pendente' && num(m.valor) > 0);
+
+  const valorEstoqueItem = (i) => (num(i.quantidade) > 0 && num(i.custoUnitario) > 0
+    ? num(i.quantidade) * num(i.custoUnitario) : 0);
+  const estoqueComSaldo = estoqueItens.filter((i) => num(i.quantidade) > 0);
+  const estoqueComCusto = estoqueComSaldo.filter((i) => num(i.custoUnitario) > 0);
+  const estoqueValor = round2(estoqueItens.reduce((a, i) => a + valorEstoqueItem(i), 0));
+  const inicio90 = new Date(`${hoje}T00:00:00Z`); inicio90.setUTCDate(inicio90.getUTCDate() - 90);
+  const inicio90Iso = inicio90.toISOString().slice(0, 10);
+  const consumoMaterial90 = lancamentos
+    .filter((l) => l.tipo === 'despesa' && l.status === 'pago' && dataValida(l.pagoEm)
+      && l.pagoEm >= inicio90Iso && l.pagoEm <= hoje
+      && /material|insumo|estoque|compra/i.test(String(l.categoria || '')))
+    .reduce((a, l) => a + Math.abs(num(l.valor)), 0);
+  const estoquePrazoDias = estoqueValor > 0 && consumoMaterial90 > 0
+    ? round1(estoqueValor / (consumoMaterial90 / 90)) : null;
+  const estoqueCompleto = estoqueComSaldo.length > 0 && estoqueComCusto.length === estoqueComSaldo.length;
+  const incluiEstoque = estoqueCompleto && estoquePrazoDias !== null;
+  const estoque = {
+    valor: estoqueValor,
+    prazoDias: incluiEstoque ? estoquePrazoDias : null,
+    prazoEstimadoParcialDias: !incluiEstoque ? estoquePrazoDias : null,
+    incluiNoCiclo: incluiEstoque,
+    itensComSaldo: estoqueComSaldo.length,
+    itensComCusto: estoqueComCusto.length,
+    itensSemCusto: estoqueComSaldo.length - estoqueComCusto.length,
+    semValorCadastrado: estoqueComSaldo.length > 0 && estoqueComCusto.length === 0,
+    consumoMaterial90Dias: round2(consumoMaterial90),
+  };
+
+  const pmr = prazoLancamentos(lancamentos, 'receita', hoje);
+  const pmp = prazoLancamentos(lancamentos, 'despesa', hoje);
+  const cicloDias = pmr.dias !== null && pmp.dias !== null
+    ? round1((incluiEstoque ? estoquePrazoDias : 0) + pmr.dias - pmp.dias) : null;
+
+  const aReceberLancamentos = lancamentos
+    .filter((l) => l.tipo === 'receita' && l.status !== 'pago')
+    .reduce((a, l) => a + Math.abs(num(l.valor)), 0);
+  const aReceberMedicoes = medicoesAReceber.reduce((a, m) => a + Math.abs(num(m.valor)), 0);
+  const aPagar = lancamentos
+    .filter((l) => l.tipo === 'despesa' && l.status !== 'pago')
+    .reduce((a, l) => a + Math.abs(num(l.valor)), 0);
+  const capitalPreso = round2(aReceberLancamentos + aReceberMedicoes + estoqueValor - aPagar);
+
+  const buracoPeriodo = (lanc, meds, dias) => {
+    const limite = new Date(`${hoje}T00:00:00Z`); limite.setUTCDate(limite.getUTCDate() + dias);
+    const limiteIso = limite.toISOString().slice(0, 10);
+    const venceAte = (data) => !dataValida(data) || data <= limiteIso; // inclui vencidos e sem vencimento
+    const receber = lanc.filter((l) => l.tipo === 'receita' && l.status !== 'pago' && venceAte(l.vencimento))
+      .reduce((a, l) => a + Math.abs(num(l.valor)), 0)
+      + meds.filter((m) => venceAte(m.data)).reduce((a, m) => a + Math.abs(num(m.valor)), 0);
+    const pagar = lanc.filter((l) => l.tipo === 'despesa' && l.status !== 'pago' && venceAte(l.vencimento))
+      .reduce((a, l) => a + Math.abs(num(l.valor)), 0);
+    return {
+      dias, aReceber: round2(receber), aPagar: round2(pagar),
+      buraco: round2(pagar - receber), faltaCaixa: pagar - receber > 0,
+    };
+  };
+  const buracos = [30, 60, 90].map((d) => buracoPeriodo(lancamentos, medicoesAReceber, d));
+
+  const grupos = new Map();
+  const grupoDe = (obraId) => {
+    const chave = obraId || '';
+    if (!grupos.has(chave)) {
+      const obra = obras.find((o) => o.id === chave);
+      grupos.set(chave, {
+        obraId: chave, obraNome: obra ? obra.nome : 'Empresa',
+        lancamentos: [], medicoes: [], estoqueValor: 0,
+      });
+    }
+    return grupos.get(chave);
+  };
+  for (const o of obras) grupoDe(o.id);
+  if (!isRestricted(user)) grupoDe('');
+  for (const l of lancamentos) grupoDe(l.obraId || '').lancamentos.push(l);
+  for (const m of medicoesAReceber) grupoDe(m.obraId || '').medicoes.push(m);
+  for (const i of estoqueItens) grupoDe(i.obraId || '').estoqueValor += valorEstoqueItem(i);
+  const porObra = [...grupos.values()].map((g) => {
+    const rec = g.lancamentos.filter((l) => l.tipo === 'receita' && l.status !== 'pago')
+      .reduce((a, l) => a + Math.abs(num(l.valor)), 0)
+      + g.medicoes.reduce((a, m) => a + Math.abs(num(m.valor)), 0);
+    const pag = g.lancamentos.filter((l) => l.tipo === 'despesa' && l.status !== 'pago')
+      .reduce((a, l) => a + Math.abs(num(l.valor)), 0);
+    const pmrObra = prazoLancamentos(g.lancamentos, 'receita', hoje);
+    return {
+      obraId: g.obraId, obraNome: g.obraNome,
+      aReceber: round2(rec), aPagar: round2(pag), estoqueValor: round2(g.estoqueValor),
+      capitalPreso: round2(rec + g.estoqueValor - pag),
+      prazoRecebimentoDias: pmrObra.dias, prazoRecebimentoFonte: pmrObra.fonte,
+      buracos: [30, 60, 90].map((d) => buracoPeriodo(g.lancamentos, g.medicoes, d)),
+    };
+  }).sort((a, b) => b.capitalPreso - a.capitalPreso || b.buracos[2].buraco - a.buracos[2].buraco);
+
+  // Tendência: ciclo (sem estoque) dos pagos nos últimos 90 dias × 90 anteriores.
+  const cicloJanela = (inicio, fim) => {
+    const naJanela = lancamentos.filter((l) => l.status === 'pago' && dataValida(l.pagoEm)
+      && l.pagoEm > inicio && l.pagoEm <= fim);
+    const rec = mediaPonderadaDias(naJanela.filter((l) => l.tipo === 'receita'
+      && (dataValida(l.competencia) || dataValida(l.vencimento)))
+      .map((l) => ({ valor: l.valor, dias: diasEntre(dataValida(l.competencia) ? l.competencia : l.vencimento, l.pagoEm) })));
+    const pag = mediaPonderadaDias(naJanela.filter((l) => l.tipo === 'despesa'
+      && (dataValida(l.competencia) || dataValida(l.vencimento)))
+      .map((l) => ({ valor: l.valor, dias: diasEntre(dataValida(l.competencia) ? l.competencia : l.vencimento, l.pagoEm) })));
+    return rec.quantidade >= 2 && pag.quantidade >= 2 ? round1(rec.dias - pag.dias) : null;
+  };
+  const inicio180 = new Date(`${hoje}T00:00:00Z`); inicio180.setUTCDate(inicio180.getUTCDate() - 180);
+  const cicloRecente = cicloJanela(inicio90Iso, hoje);
+  const cicloAnterior = cicloJanela(inicio180.toISOString().slice(0, 10), inicio90Iso);
+  const tendencia = cicloRecente !== null && cicloAnterior !== null
+    ? { cicloRecenteDias: cicloRecente, cicloAnteriorDias: cicloAnterior, variacaoDias: round1(cicloRecente - cicloAnterior) }
+    : null;
+
+  const vencidasReceber = lancamentos.filter((l) => l.tipo === 'receita' && l.status !== 'pago' && dataValida(l.vencimento) && l.vencimento < hoje);
+  const vencidasPagar = lancamentos.filter((l) => l.tipo === 'despesa' && l.status !== 'pago' && dataValida(l.vencimento) && l.vencimento < hoje);
+  const alertas = [];
+  if (cicloDias !== null && cicloDias >= 60) alertas.push({ tipo: 'ciclo_longo', mensagem: `Ciclo de caixa longo: ${cicloDias} dias com dinheiro preso na operação.` });
+  else if (cicloDias !== null && cicloDias >= 45) alertas.push({ tipo: 'ciclo_longo', mensagem: `Ciclo de caixa de ${cicloDias} dias — vale encurtar recebimento ou alongar pagamento.` });
+  if (tendencia && tendencia.variacaoDias >= 7) alertas.push({ tipo: 'ciclo_crescente', mensagem: `O ciclo cresceu ${tendencia.variacaoDias} dias nos últimos 90 dias (de ${tendencia.cicloAnteriorDias} para ${tendencia.cicloRecenteDias}).` });
+  if (buracos[0].faltaCaixa) alertas.push({ tipo: 'buraco_30', mensagem: `Nos próximos 30 dias faltam ${buracos[0].buraco.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}: sai mais do que entra (inclui contas vencidas).` });
+  if (vencidasReceber.length) alertas.push({ tipo: 'receber_vencido', mensagem: `${vencidasReceber.length} conta(s) a receber vencida(s), somando ${vencidasReceber.reduce((a, l) => a + Math.abs(num(l.valor)), 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}.` });
+  if (vencidasPagar.length) alertas.push({ tipo: 'pagar_vencido', mensagem: `${vencidasPagar.length} conta(s) a pagar vencida(s), somando ${vencidasPagar.reduce((a, l) => a + Math.abs(num(l.valor)), 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}.` });
+  const capitalPositivoTotal = porObra.filter((o) => o.capitalPreso > 0).reduce((a, o) => a + o.capitalPreso, 0);
+  const maiorObra = porObra[0];
+  if (maiorObra && maiorObra.capitalPreso > 0
+    && (maiorObra.capitalPreso >= 50000 || (capitalPositivoTotal > 0 && maiorObra.capitalPreso / capitalPositivoTotal >= 0.5))) {
+    alertas.push({ tipo: 'obra_capital_preso', mensagem: `${maiorObra.obraNome} concentra o maior capital preso: ${maiorObra.capitalPreso.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}.` });
+  }
+  if (estoque.semValorCadastrado) alertas.push({ tipo: 'estoque_sem_valor', mensagem: 'Estoque sem custo unitário cadastrado: ele não entrou no ciclo. Cadastre o custo no Estoque para incluir.' });
+  else if (estoque.itensSemCusto > 0) alertas.push({ tipo: 'estoque_parcial', mensagem: `${estoque.itensSemCusto} item(ns) de estoque sem custo unitário: o prazo de estoque ficou fora do ciclo.` });
+  if (pmr.fonte !== 'historico' || pmp.fonte !== 'historico') {
+    alertas.push({ tipo: 'sem_historico', mensagem: 'Ainda falta histórico de contas pagas/recebidas: parte dos prazos é estimativa das contas em aberto.' });
+  }
+
+  return {
+    hoje, pmr, pmp, estoque, cicloDias, incluiEstoque,
+    capitalPreso,
+    componentes: {
+      aReceber: round2(aReceberLancamentos + aReceberMedicoes),
+      aReceberLancamentos: round2(aReceberLancamentos),
+      aReceberMedicoes: round2(aReceberMedicoes),
+      estoqueValor, aPagar: round2(aPagar),
+    },
+    medicoesPendentes: {
+      quantidade: medicoesPendentes.length,
+      valor: round2(medicoesPendentes.reduce((a, m) => a + Math.abs(num(m.valor)), 0)),
+    },
+    buracos, porObra, tendencia, alertas,
+    contasVencidas: {
+      receber: { quantidade: vencidasReceber.length, valor: round2(vencidasReceber.reduce((a, l) => a + Math.abs(num(l.valor)), 0)) },
+      pagar: { quantidade: vencidasPagar.length, valor: round2(vencidasPagar.reduce((a, l) => a + Math.abs(num(l.valor)), 0)) },
+    },
+  };
+}
 function indicadoresData(user) {
   const obras = visibleObras(user); const hoje = hojeIso();
   const porObra = obras.map((o) => {
@@ -537,6 +756,7 @@ function indicadoresData(user) {
       etapasAtrasadas: atrasadas.length,
       atrasoMedioDias: atrasadas.length ? round2(atrasadas.reduce((a, i) => a + i.atrasoDias, 0) / atrasadas.length) : 0,
     },
+    cicloCaixa: cicloCaixaData(user),
     estoqueCritico: filterByObra(user, db.estoque).filter((i) => num(i.quantidade) <= num(i.estoqueMinimo)).length,
     contasVencidas: { quantidade: vencidas.length, valor: round2(vencidas.reduce((a, l) => a + Math.abs(l.valor), 0)) },
     crm: {
@@ -614,6 +834,7 @@ function dashboardData(user) {
       valorRecusado: db.propostas.filter((p) => p.status === 'recusada').reduce((a, p) => a + num(p.valor), 0),
     },
     fluxoCaixa: { receitasPagas, despesasPagas, saldoRealizado: receitasPagas - despesasPagas, aReceber, aPagar, saldoPrevisto: receitasPagas - despesasPagas + aReceber - aPagar },
+    cicloCaixa: (can(user, 'financeiro') || can(user, 'indicadores')) ? cicloCaixaData(user) : null,
     comprasPendentes: filterByObra(user, db.compras).filter((c) => c.status === 'solicitada').length,
     alertas: {
       cronogramaAtrasadas: cronogramaData(user).atrasadas,
@@ -680,6 +901,7 @@ async function handleApi(req, res, url) {
     if (!can(user, 'dashboard')) return fail(res, 403, 'Sem permissão para o painel.');
     const data = dashboardData(user);
     if (!can(user, 'financeiro')) { data.fluxoCaixa = null; data.fluxo6Meses = null; data.despesasPorCategoria = null; data.despesasPorObra = null; }
+    if (!can(user, 'financeiro') && !can(user, 'indicadores')) data.cicloCaixa = null;
     if (!can(user, 'propostas')) data.propostas = null;
     if (!can(user, 'estoque')) data.estoqueBaixo = null;
     if (!can(user, 'tarefas')) data.tarefasPendentes = null;
@@ -853,7 +1075,7 @@ async function handleApi(req, res, url) {
         saldoOrcamento: num(o.orcamento) - des };
     });
     const dash = dashboardData(user);
-    return sendJson(res, 200, { fluxoCaixa: dash.fluxoCaixa, porObra,
+    return sendJson(res, 200, { fluxoCaixa: dash.fluxoCaixa, cicloCaixa: cicloCaixaData(user), porObra,
       despesasPorCategoria: dash.despesasPorCategoria, fluxo6Meses: dash.fluxo6Meses,
       fluxoProjetado: fluxoProjetado(), dre: dreData('', '', ''), contasBancarias: db.contasBancarias });
   }
@@ -903,7 +1125,7 @@ async function handleApi(req, res, url) {
       const obra = db.obras.find((o) => o.id === med.obraId);
       const lanc = { id: uid(), obraId: med.obraId || '', tipo: 'receita',
         descricao: `Medição ${med.titulo || med.periodo || ''}${obra ? ' — ' + obra.nome : ''}`.trim(),
-        categoria: 'Medição', valor: Math.abs(num(med.valor)), vencimento: med.data || '',
+        categoria: 'Medição', valor: Math.abs(num(med.valor)), competencia: med.data || '', vencimento: med.data || '',
         pagoEm: '', status: 'pendente', fornecedorId: '', clienteId: obra ? (obra.clienteId || '') : '',
         conciliadoCom: null, criadoEm: now(), criadoPor: user.nome };
       db.lancamentos.push(lanc);
@@ -950,6 +1172,14 @@ async function handleApi(req, res, url) {
       ['Etapas atrasadas', ind.cronograma.etapasAtrasadas], ['Atraso médio (dias)', ind.cronograma.atrasoMedioDias],
       ['Estoque crítico', ind.estoqueCritico], ['Contas vencidas (qtd)', ind.contasVencidas.quantidade],
       ['Contas vencidas (valor)', ind.contasVencidas.valor],
+      [], ['Ciclo de conversão de caixa (dias)', ind.cicloCaixa.cicloDias ?? ''],
+      ['Prazo médio de recebimento (dias)', ind.cicloCaixa.pmr.dias ?? ''],
+      ['Prazo médio de pagamento (dias)', ind.cicloCaixa.pmp.dias ?? ''],
+      ['Prazo de estoque (dias)', ind.cicloCaixa.estoque.prazoDias ?? ''],
+      ['Capital preso', ind.cicloCaixa.capitalPreso],
+      ...ind.cicloCaixa.buracos.map((b) => [`Buraco projetado ${b.dias} dias`, b.buraco]),
+      [], ['Capital preso por obra', 'A receber', 'Estoque', 'A pagar', 'Capital preso', 'Prazo recebimento (dias)'],
+      ...ind.cicloCaixa.porObra.map((o) => [o.obraNome, o.aReceber, o.estoqueValor, o.aPagar, o.capitalPreso, o.prazoRecebimentoDias ?? '']),
     ]);
   }
   if (parts[1] === 'indicadores' && method === 'GET') {
@@ -1113,12 +1343,13 @@ async function handleApi(req, res, url) {
       if (parts[1] === 'pendencias' && !item.status) item.status = 'aberta';
       if (parts[1] === 'presencas' && !item.status) item.status = 'presente';
       if (parts[1] === 'orcamento') item.valorPrevisto = orcamentoValor(item);
-      if (parts[1] === 'estoque') { item.quantidade = num(item.quantidade); item.estoqueMinimo = num(item.estoqueMinimo); }
+      if (parts[1] === 'estoque') { item.quantidade = num(item.quantidade); item.estoqueMinimo = num(item.estoqueMinimo); item.custoUnitario = Math.abs(num(item.custoUnitario)); }
       if (parts[1] === 'obras' && item.progresso !== undefined) item.progresso = Math.min(100, Math.max(0, num(item.progresso)));
       if (parts[1] === 'lancamentos') {
         item.tipo = item.tipo === 'receita' ? 'receita' : 'despesa';
         item.valor = Math.abs(num(item.valor));
         item.status = item.status === 'pago' ? 'pago' : 'pendente';
+        if (item.status === 'pago' && !item.pagoEm) item.pagoEm = hojeIso();
         item.conciliadoCom = null;
       }
       const required = { propostas: 'titulo', clientes: 'nome', fornecedores: 'nome', obras: 'nome', compras: 'item', lancamentos: 'descricao', rh: 'nome', estoque: 'nome', cotacoes: 'item', tarefas: 'titulo', medicoes: 'titulo', documentos: 'titulo', orcamento: 'categoria', composicoes: 'nome', oportunidades: 'nome', contratos: 'titulo', checklists: 'titulo', pendencias: 'titulo', contasBancarias: 'banco', presencas: 'nome', rhDocumentos: 'tipo' }[parts[1]];
@@ -1140,7 +1371,11 @@ async function handleApi(req, res, url) {
       Object.assign(item, changes);
       if (parts[1] === 'composicoes' && body.itens !== undefined) item.itens = normalizeComposicaoItens(body.itens);
       if (parts[1] === 'orcamento') item.valorPrevisto = orcamentoValor(item);
-      if (parts[1] === 'lancamentos') item.valor = Math.abs(num(item.valor));
+      if (parts[1] === 'lancamentos') {
+        item.valor = Math.abs(num(item.valor));
+        if (item.status === 'pago' && !item.pagoEm) item.pagoEm = hojeIso();
+      }
+      if (parts[1] === 'estoque') item.custoUnitario = Math.abs(num(item.custoUnitario));
       if (parts[1] === 'obras' && item.progresso !== undefined) item.progresso = Math.min(100, Math.max(0, num(item.progresso)));
       item.alteradoEm = now(); item.alteradoPor = user.nome;
       audit(user, `${parts[1]}.alterar`, `Alterou "${item.nome || item.titulo || item.item || item.descricao || item.id}"${changes.status ? ` → ${changes.status}` : ''}.`);

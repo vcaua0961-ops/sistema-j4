@@ -26,8 +26,8 @@ permissões por módulo e obras de cada um.
 - **Propostas, clientes, fornecedores.**
 - **Cotações:** comparar fornecedores/preços do mesmo item (menor preço
   destacado) e escolher a vencedora; as demais viram recusadas.
-- **Estoque de insumos:** quantidade, unidade e estoque mínimo, com alerta de
-  estoque baixo no painel e no módulo.
+- **Estoque de insumos:** quantidade, unidade, estoque mínimo e custo
+  unitário opcional, com alerta de estoque baixo no painel e no módulo.
 - **Tarefas da equipe:** responsável, obra, prazo, prioridade e status.
 - **Medições da obra:** valor e % executado; ao aprovar, gera a conta a
   receber no financeiro (uma única vez).
@@ -59,6 +59,11 @@ permissões por módulo e obras de cada um.
   J4 importar — a base licenciada não vem embutida).
 - **Financeiro avançado:** DRE por período/obra, centros de custo, contas
   bancárias cadastradas, fluxo projetado de 6 meses e exportação CSV.
+- **Ciclo de conversão de caixa:** destaque no painel e detalhe no
+  Financeiro/Indicadores com prazo médio de recebimento/pagamento, prazo de
+  estoque (quando há custo unitário), capital preso, buraco projetado de
+  30/60/90 dias, quebra por obra/Empresa e alertas. Sem histórico ou sem
+  custo de estoque, o sistema marca a estimativa em vez de inventar precisão.
 - **Indicadores (BI):** margem por obra, custo por m², conversão de
   propostas, atraso médio, estoque crítico, contas vencidas e exportação CSV.
 - **Contratos:** valor, vigência com alerta de vencimento e status de

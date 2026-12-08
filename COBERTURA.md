@@ -80,6 +80,8 @@ SafetyCulture)
 (MarketUP, Omie, Conta Azul, Bling, Nibo, Granatum, Odoo, ERPNext, Bitrix24)
 
 - ✅ Contas a pagar/receber por obra, fluxo de caixa realizado e previsto
+- ✅ Ciclo de conversão de caixa: PMR/PMP ponderados, estoque com custo
+  unitário, capital preso, buraco 30/60/90 dias e quebra por obra/Empresa
 - ✅ Fluxo de caixa projetado (6 meses) a partir dos vencimentos
 - ✅ DRE simples por período e por obra, com margem
 - ✅ Centros de custo nos lançamentos e no DRE

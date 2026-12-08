@@ -263,3 +263,24 @@ a.btn{display:inline-block;text-decoration:none;text-align:center}
 .gantt-hoje{position:absolute;top:-3px;bottom:-3px;width:2px;background:#e0a800}
 .gantt-info{font-size:.85rem}
 @media(max-width:860px){.gantt-linha{grid-template-columns:1fr;gap:.35rem}}
+
+/* ---------- Ciclo de conversão de caixa ---------- */
+.ciclo-caixa{margin-bottom:1rem}
+.ciclo-principal{display:grid;grid-template-columns:1fr 1fr;gap:1rem;align-items:start}
+.ciclo-numero{font-size:3.2rem;font-weight:950;line-height:.95;letter-spacing:-.04em;color:var(--marinho-escuro)}
+.ciclo-caixa.alerta .ciclo-numero{color:var(--erro)}
+.ciclo-grade{display:grid;grid-template-columns:repeat(4,1fr);gap:.7rem;margin-top:1rem}
+.ciclo-grade>div{background:#f5f8fc;border:1px solid var(--borda);border-radius:14px;padding:.8rem;display:flex;flex-direction:column;gap:.25rem;min-width:0}
+.ciclo-grade strong{font-size:1.18rem;color:var(--marinho-escuro);overflow-wrap:anywhere}
+.ciclo-grade span{color:var(--muted);font-size:.88rem;line-height:1.35}
+.ciclo-grade small{font-size:.78rem}
+.ciclo-grade .ciclo-ruim{background:#fff1f0;border-color:#f0c9c6}
+.ciclo-grade .ciclo-ruim strong{color:var(--erro)}
+.ciclo-alerta{color:var(--erro);font-weight:700}
+.ciclo-detalhe{margin-top:1rem}
+@media(max-width:860px){
+  .ciclo-principal{grid-template-columns:1fr 1fr;gap:.8rem}
+  .ciclo-numero{font-size:2.7rem}
+  .ciclo-grade{grid-template-columns:1fr 1fr}
+  .ciclo-grade strong{font-size:1.05rem}
+}
