@@ -79,14 +79,20 @@ const aplicarTema = (tema) => {
 try { aplicarTema(localStorage.getItem('j4-tema') || 'claro'); } catch { aplicarTema('claro'); }
 
 /* Avisos discretos, sem interromper o trabalho. */
-function toast(texto, tipo = 'ok') {
+function toast(texto, tipo = 'ok', acao = null) {
   let caixa = document.getElementById('toasts');
   if (!caixa) { caixa = document.createElement('div'); caixa.id = 'toasts'; caixa.setAttribute('aria-live', 'polite'); document.body.appendChild(caixa); }
   const item = document.createElement('div');
-  item.className = `toast ${tipo}`; item.textContent = texto;
+  item.className = `toast ${tipo}`;
+  const span = document.createElement('span'); span.textContent = texto; item.appendChild(span);
+  if (acao && acao.rotulo && acao.executar) {
+    const botao = document.createElement('button'); botao.type = 'button'; botao.className = 'toast-acao'; botao.textContent = acao.rotulo;
+    botao.onclick = async () => { botao.disabled = true; try { await acao.executar(); item.remove(); } catch (err) { showError(err); } };
+    item.appendChild(botao);
+  }
   caixa.appendChild(item);
   requestAnimationFrame(() => item.classList.add('visivel'));
-  setTimeout(() => { item.classList.remove('visivel'); setTimeout(() => item.remove(), 220); }, tipo === 'erro' ? 5200 : 3400);
+  setTimeout(() => { item.classList.remove('visivel'); setTimeout(() => item.remove(), 220); }, acao ? 9000 : tipo === 'erro' ? 5200 : 3400);
 }
 let sincronizando = 0;
 let ultimoBotaoAcao = null;
@@ -103,10 +109,25 @@ window.addEventListener('offline', atualizarConexao);
 document.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) ultimoBotaoAcao = b; }, true);
 
 const MODULE_LABELS = { conta: 'Conta', dashboard: 'Painel', crm: 'Comercial', propostas: 'Propostas', obras: 'Obras', cronograma: 'Cronograma', diario: 'Diário', qualidade: 'Qualidade', compras: 'Compras', cotacoes: 'Cotações', estoque: 'Estoque', tarefas: 'Tarefas', medicoes: 'Medições', documentos: 'Documentos', contratos: 'Contratos', composicoes: 'Composições', orcamento: 'Orçamento', financeiro: 'Financeiro', indicadores: 'Indicadores', clientes: 'Clientes', fornecedores: 'Fornecedores', posvenda: 'Pós-venda', rh: 'Equipe', usuarios: 'Acessos', auditoria: 'Auditoria' };
-const ROLE_LABELS = { dono: 'Dono', engenheiro: 'Engenheiro', encarregado: 'Encarregado', financeiro: 'Financeiro', compras: 'Compras', rh: 'RH', campo: 'Equipe de campo' };
+const ROLE_LABELS = { dono: 'Diretoria', comercial: 'Comercial', orcamentista: 'Orçamentista', engenheiro: 'Engenheiro', encarregado: 'Encarregado de obra', financeiro: 'Financeiro', administrativo: 'Administrativo', compras: 'Compras', rh: 'RH', campo: 'Equipe de campo' };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-const can = (m, level = 'view') => me && (me.cargo === 'dono' || ((me.permissoes[m] || (meta.rolePerms[me.cargo] || {})[m] || {})[level]));
+const can = (m, level = 'view') => {
+  if (!me) return false;
+  if (me.cargo === 'dono') return true;
+  const matriz = (meta.rolePerms[me.cargo] || {})[m] || {};
+  const pessoal = me.permissoesPersonalizadas ? (me.permissoes || {})[m] : null;
+  if (pessoal) return !!pessoal[level];
+  if (me.permissoes && me.permissoes[m] && !('create' in me.permissoes[m])) {
+    const legado = me.permissoes[m];
+    if (level === 'view') return !!(legado.view || legado.edit);
+    if (['create', 'edit', 'delete'].includes(level)) return !!legado.edit && (level !== 'delete' || !!matriz.delete);
+    return !!matriz[level] && !!(legado.view || legado.edit);
+  }
+  return !!matriz[level];
+};
+const fmtData = (v) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || '')); return m ? `${m[3]}/${m[2]}/${m[1]}` : String(v || ''); };
+const fmtNumero = (v, casas = 2) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas });
 
 async function api(path, opts = {}) {
   const metodo = opts.method || 'GET';
@@ -117,7 +138,7 @@ async function api(path, opts = {}) {
     const resp = await fetch(path, {
       method: metodo,
       headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' },
-      body: opts.body ? JSON.stringify(opts.body) : undefined,
+      body: opts.body ? JSON.stringify(metodo === 'POST' && typeof opts.body === 'object' && !opts.body.idempotencyKey ? { ...opts.body, idempotencyKey: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}` } : opts.body) : undefined,
     });
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) throw new Error(data.erro || 'Não foi possível concluir a operação. Verifique os dados e tente novamente.');
@@ -183,8 +204,8 @@ function graficoFluxo(meses) {
   return `<div class="cartao"><h3>Fluxo de caixa</h3>
     <div class="grafico">${meses.map((m) => `<div class="grafico-mes">
       <div class="grafico-barras">
-        <div class="grafico-barra receita" style="height:${Math.max(2, Math.round((m.receitas / max) * 100))}%" title="Entradas ${brl(m.receitas)}"></div>
-        <div class="grafico-barra despesa" style="height:${Math.max(2, Math.round((m.despesas / max) * 100))}%" title="Saídas ${brl(m.despesas)}"></div>
+        <button type="button" class="grafico-barra receita" style="height:${Math.max(2, Math.round((m.receitas / max) * 100))}%" title="Entradas ${brl(m.receitas)}" data-grafico-financeiro="receita:${esc(m.mes)}" aria-label="Entradas de ${esc(mesLabel(m.mes))}"></button>
+        <button type="button" class="grafico-barra despesa" style="height:${Math.max(2, Math.round((m.despesas / max) * 100))}%" title="Saídas ${brl(m.despesas)}" data-grafico-financeiro="despesa:${esc(m.mes)}" aria-label="Saídas de ${esc(mesLabel(m.mes))}"></button>
       </div><span>${mesLabel(m.mes)}</span>
       <small>${brl(m.receitas - m.despesas)}</small></div>`).join('')}</div>
     <p class="muted"><span class="legenda receita"></span>Entradas pagas &nbsp; <span class="legenda despesa"></span>Saídas pagas</p></div>`;
@@ -193,8 +214,8 @@ function barrasValores(titulo, itens, vazio) {
   if (!itens || !itens.length) return `<div class="cartao"><h3>${titulo}</h3><p class="muted">${vazio}</p></div>`;
   const max = Math.max(1, ...itens.map((i) => i.valor));
   return `<div class="cartao"><h3>${titulo}</h3>${itens.map((i) => `
-    <div class="barra-linha"><span>${esc(i.rotulo)}</span><strong>${brl(i.valor)}</strong></div>
-    <div class="barra ${i.classe || ''}"><div style="width:${Math.max(2, Math.round((i.valor / max) * 100))}%"></div></div>`).join('')}</div>`;
+    <button type="button" class="barra-acionavel" data-grafico-categoria="${esc(i.rotulo)}"><span class="barra-linha"><span>${esc(i.rotulo)}</span><strong>${brl(i.valor)}</strong></span>
+    <span class="barra ${i.classe || ''}"><span style="width:${Math.max(2, Math.round((i.valor / max) * 100))}%"></span></span></button>`).join('')}</div>`;
 }
 const fmtDias = (v) => (v === null || v === undefined ? '—' : `${String(v).replace('.', ',')} dias`);
 const fontePrazo = (p) => ({
@@ -429,6 +450,10 @@ function abaPermitida(aba) {
     const cfg = editConfig()[aba.params.colecao];
     return !!cfg && can(cfg.modulo, 'edit');
   }
+  if (aba.tipo === 'detalhe') {
+    const cfg = editConfig()[aba.params.colecao];
+    return !!cfg && can(cfg.modulo);
+  }
   return false;
 }
 function restaurarAbas() {
@@ -451,6 +476,7 @@ function criarAba(def, ativar = true) {
   if (existente) {
     if (def.titulo) existente.titulo = def.titulo;
     if (def.item) existente.item = def.item;
+    if (def.params && JSON.stringify(def.params) !== JSON.stringify(existente.params || {})) { existente.params = def.params; existente.rendered = false; }
     if (ativar) ativarAba(existente.id);
     return existente;
   }
@@ -461,19 +487,28 @@ function criarAba(def, ativar = true) {
   else abaAtivaId = aba.id;
   return aba;
 }
-function abrirSetor(modulo) {
+function abrirSetor(modulo, params = {}, titulo = '') {
   if (!modulosPermitidos().includes(modulo)) return;
-  if (modulo === 'financeiro') return abrirFinanceiro('menu');
-  return criarAba({ chave: `setor:${modulo}`, tipo: 'setor', view: modulo, titulo: MODULE_LABELS[modulo] || modulo, params: {} });
+  if (modulo === 'financeiro' && !params.tela) return abrirFinanceiro('menu', null, '', params);
+  const sufixo = params && Object.keys(params).length ? `:${JSON.stringify(params)}` : '';
+  return criarAba({ chave: `setor:${modulo}${sufixo}`, tipo: 'setor', view: modulo, titulo: titulo || MODULE_LABELS[modulo] || modulo, params });
 }
-function abrirFinanceiro(tela = 'menu', lancamentoId = null, tituloLancamento = '') {
+function abrirRegistroDetalhe(colecao, item) {
+  const cfg = editConfig()[colecao];
+  if (!cfg || !item || !can(cfg.modulo)) return null;
+  registrosEditaveis.set(`${colecao}:${item.id}`, item);
+  const nome = item.nome || item.titulo || item.item || item.descricao || cfg.titulo;
+  return criarAba({ chave: `detalhe:${colecao}:${item.id}`, tipo: 'detalhe', view: cfg.modulo, titulo: `${cfg.titulo} · ${String(nome).slice(0, 42)}`, params: { colecao, itemId: item.id, obraId: item.obraId || null }, item });
+}
+function abrirFinanceiro(tela = 'menu', lancamentoId = null, tituloLancamento = '', filtro = {}) {
   if (!can('financeiro')) return;
   if (tela === 'lancamento' && lancamentoId) {
     return criarAba({ chave: `financeiro:lancamento:${lancamentoId}`, tipo: 'financeiro', view: 'financeiro',
       titulo: `Lançamento · ${String(tituloLancamento || 'Detalhe').slice(0, 42)}`,
       params: { tela, lancamentoId, voltarPara: financeiroVoltarPara || 'lancamentos' } });
   }
-  return criarAba({ chave: `financeiro:${tela}`, tipo: 'financeiro', view: 'financeiro', titulo: FIN_TITULOS[tela] || 'Financeiro', params: { tela } });
+  const sufixoFiltro = filtro && Object.keys(filtro).length ? `:${JSON.stringify(filtro)}` : '';
+  return criarAba({ chave: `financeiro:${tela}${sufixoFiltro}`, tipo: 'financeiro', view: 'financeiro', titulo: filtro.titulo || FIN_TITULOS[tela] || 'Financeiro', params: { tela, filtro } });
 }
 function abrirObra(id, titulo) {
   if (!can('obras') || !id) return;
@@ -580,6 +615,7 @@ async function renderizarAba(aba, forcar = false) {
   sincronizarGlobais(aba);
   try {
     if (aba.tipo === 'editor') await renderizarEditorAba(aba);
+    else if (aba.tipo === 'detalhe') await renderizarDetalheAba(aba);
     else {
       const views = { dashboard: vDashboard, crm: vCrm, propostas: vPropostas, obras: vObras, cronograma: vCronograma, diario: vDiario, qualidade: vQualidade, compras: vCompras, cotacoes: vCotacoes, estoque: vEstoque, tarefas: vTarefas, medicoes: vMedicoes, documentos: vDocumentos, contratos: vContratos, composicoes: vComposicoes, orcamento: vOrcamento, financeiro: vFinanceiro, indicadores: vIndicadores, clientes: () => vCadastro('clientes'), fornecedores: () => vCadastro('fornecedores'), posvenda: vPosvenda, rh: vRh, usuarios: vUsuarios, auditoria: vAuditoria, 'obra-detalhe': vObraDetalhe, conta: vConta };
       await (views[aba.view] || vDashboard)();
@@ -664,7 +700,7 @@ function abrirBuscaGlobal() {
         fecharDialogos();
         if (r.colecao === 'obras') abrirObra(r.item.id, r.titulo);
         else if (r.colecao === 'lancamentos') { financeiroVoltarPara = 'lancamentos'; abrirFinanceiro('lancamento', r.item.id, r.titulo); }
-        else if (editConfig()[r.colecao] && podeEditarRegistro(r.colecao, r.item)) abrirEditor(r.colecao, r.item);
+        else if (editConfig()[r.colecao]) abrirRegistroDetalhe(r.colecao, r.item);
         else abrirSetor(r.modulo);
       };
     });
@@ -831,9 +867,61 @@ const content = (html) => {
     const wrap = document.createElement('div'); wrap.className = 'tabela-wrap';
     t.parentNode.insertBefore(wrap, t); wrap.appendChild(t);
   });
+  // Criação fica depois da lista, recolhida, para a tela abrir no conteúdo.
+  const gradePrincipal = el.querySelector(':scope > .grade, :scope > .fin-lista, :scope > .lista-simples');
+  el.querySelectorAll(':scope > .novo-details').forEach((details) => {
+    if (gradePrincipal && gradePrincipal.nextSibling) el.insertBefore(details, gradePrincipal.nextSibling);
+    else if (gradePrincipal) el.appendChild(details);
+  });
+  prepararListaInterativa(aba, el);
   prepararCampos(el);
   aplicarRascunhos(aba, el);
 };
+function prepararListaInterativa(aba, el) {
+  if (!aba || aba.tipo === 'editor' || aba.tipo === 'detalhe') return;
+  const grade = el.querySelector(':scope > .grade');
+  if (!grade) return;
+  const cartoes = [...grade.children].filter((c) => c.classList && c.classList.contains('cartao'));
+  if (cartoes.length < 2) return;
+  aba.filtroLista = aba.filtroLista || { busca: (aba.params && aba.params.filtro && aba.params.filtro.busca) || '', status: (aba.params && aba.params.filtro && aba.params.filtro.status) || '', ordem: 'padrao', limite: 60 };
+  const barra = document.createElement('div');
+  barra.className = 'lista-ferramentas';
+  barra.innerHTML = `<label class="lista-busca">${icon('busca')}<input type="search" inputmode="search" placeholder="Filtrar nesta lista" value="${esc(aba.filtroLista.busca)}" aria-label="Filtrar nesta lista"></label>
+    <select aria-label="Ordenar lista"><option value="padrao">Ordem padrão</option><option value="nome">Nome</option><option value="valor-desc">Maior valor</option><option value="valor-asc">Menor valor</option><option value="data-desc">Mais recente</option></select>`;
+  grade.parentNode.insertBefore(barra, grade);
+  const busca = barra.querySelector('input'); const ordem = barra.querySelector('select');
+  ordem.value = aba.filtroLista.ordem || 'padrao';
+  const valorCartao = (c) => { const m = /R\$\s*([0-9.]+,[0-9]{2})/.exec(c.textContent); return m ? Number(m[1].replace(/\./g, '').replace(',', '.')) : 0; };
+  const aplicar = () => {
+    aba.filtroLista.busca = busca.value; aba.filtroLista.ordem = ordem.value; persistirAbas();
+    const termo = busca.value.trim().toLowerCase();
+    const status = String(aba.filtroLista.status || '').toLowerCase();
+    let visiveis = cartoes.filter((c) => (!termo || c.textContent.toLowerCase().includes(termo)) && (!status || c.textContent.toLowerCase().includes(status)));
+    if (ordem.value === 'nome') visiveis.sort((a, b) => a.textContent.localeCompare(b.textContent, 'pt-BR'));
+    if (ordem.value === 'valor-desc') visiveis.sort((a, b) => valorCartao(b) - valorCartao(a));
+    if (ordem.value === 'valor-asc') visiveis.sort((a, b) => valorCartao(a) - valorCartao(b));
+    if (ordem.value === 'data-desc') visiveis.reverse();
+    cartoes.forEach((c) => { c.hidden = true; });
+    visiveis.slice(0, aba.filtroLista.limite || 60).forEach((c) => { c.hidden = false; grade.appendChild(c); });
+    let mais = el.querySelector('.lista-mais');
+    if (visiveis.length > (aba.filtroLista.limite || 60)) {
+      if (!mais) { mais = document.createElement('button'); mais.type = 'button'; mais.className = 'secundario lista-mais'; mais.textContent = 'Mostrar mais'; grade.after(mais); }
+      mais.onclick = () => { aba.filtroLista.limite = (aba.filtroLista.limite || 60) + 60; aplicar(); };
+    } else if (mais) mais.remove();
+  };
+  busca.oninput = aplicar; ordem.onchange = aplicar; aplicar();
+  cartoes.forEach((cartao) => {
+    let inicioX = null;
+    cartao.addEventListener('touchstart', (e) => { inicioX = e.changedTouches[0].clientX; }, { passive: true });
+    cartao.addEventListener('touchend', (e) => {
+      if (inicioX === null) return;
+      const delta = e.changedTouches[0].clientX - inicioX; inicioX = null;
+      if (Math.abs(delta) < 72) return;
+      const alvo = delta < 0 ? cartao.querySelector('[data-detalhe-registro]') : cartao.querySelector('[data-editar]');
+      if (alvo) alvo.click();
+    }, { passive: true });
+  });
+}
 document.addEventListener('input', (e) => {
   const campo = e.target.closest && e.target.closest('input, select, textarea');
   const aba = abaAtiva();
@@ -844,6 +932,8 @@ document.addEventListener('input', (e) => {
   persistirAbas();
 });
 document.addEventListener('submit', (e) => {
+  if (e.target.dataset && e.target.dataset.enviando === '1') { e.preventDefault(); e.stopImmediatePropagation(); return; }
+  if (e.target.dataset) { e.target.dataset.enviando = '1'; setTimeout(() => { delete e.target.dataset.enviando; }, 2500); }
   const aba = abaAtiva();
   if (aba && aba.tipo !== 'editor') { aba.drafts = {}; persistirAbas(); }
   const botao = e.target.querySelector && e.target.querySelector('button[type="submit"], button:not([type])');
@@ -1019,21 +1109,50 @@ function podeEditarRegistro(colecao, item) {
   return true;
 }
 function acoesRegistro(colecao, item) {
-  if (!podeEditarRegistro(colecao, item)) return '';
-  registrosEditaveis.set(`${colecao}:${item.id}`, item);
   const cfg = editConfig()[colecao];
-  const podeExcluir = !cfg.excluirSoDono || me.cargo === 'dono';
+  if (!cfg || !item || !can(cfg.modulo)) return '';
+  registrosEditaveis.set(`${colecao}:${item.id}`, item);
+  const podeEditar = podeEditarRegistro(colecao, item);
+  const podeExcluir = podeEditar && can(cfg.modulo, 'delete') && (!cfg.excluirSoDono || me.cargo === 'dono');
   return `<div class="linha acoes-registro">
-    <button type="button" class="secundario" data-editar="${colecao}:${esc(item.id)}">${icon('editar')} Editar</button>
+    <button type="button" class="secundario" data-detalhe-registro="${colecao}:${esc(item.id)}">Detalhes</button>
+    ${podeEditar ? `<button type="button" class="secundario" data-editar="${colecao}:${esc(item.id)}">${icon('editar')} Editar</button>` : ''}
     ${podeExcluir ? `<button type="button" class="perigo" data-excluir-registro="${colecao}:${esc(item.id)}">${icon('excluir')} Excluir</button>` : ''}
   </div>`;
+}
+async function renderizarDetalheAba(aba) {
+  const colecao = aba.params.colecao;
+  const cfg = editConfig()[colecao];
+  let item = aba.item;
+  if (!item) {
+    const dados = await api(`/api/${colecao}`);
+    item = (dados.itens || []).find((i) => i.id === aba.params.itemId);
+    aba.item = item;
+  }
+  if (!cfg || !item) throw new Error('Registro não encontrado.');
+  registrosEditaveis.set(`${colecao}:${item.id}`, item);
+  const nome = item.nome || item.titulo || item.item || item.descricao || cfg.titulo;
+  const linhas = cfg.campos.map(([campo, rotulo]) => {
+    let valor = valorEditor(colecao, item, campo);
+    if (valor === '' || valor === null || valor === undefined) return null;
+    if (/valor|preco|custo|salario|orcamento/i.test(campo) && !Number.isNaN(Number(valor))) valor = brl(valor);
+    else if (/data|validade|vencimento|prazo|admissao|desligamento/i.test(campo)) valor = fmtData(valor);
+    else if (campo === 'obraId') valor = obraNome(valor);
+    return [rotulo, esc(valor)];
+  }).filter(Boolean);
+  content(`<div class="fin-cabecalho"><button type="button" class="fin-voltar" data-voltar-aba>${icon('voltar')} Voltar</button><h2>${esc(nome)}</h2></div>
+  <section class="cartao detalhe-registro">${dadosLinhas(linhas) || '<p class="muted">Sem dados adicionais.</p>'}
+  ${item.status ? chipsHtml([{ texto: rotuloStatus(item.status), classe: esc(item.status) }]) : ''}
+  ${acoesRegistro(colecao, item)}</section>`);
+  const voltar = document.querySelector('[data-voltar-aba]');
+  if (voltar) voltar.onclick = () => voltarAba();
 }
 function acoesEtapa(obra, etapa) {
   if (!can('obras', 'edit')) return '';
   registrosEditaveis.set(`etapas:${etapa.id}`, { ...etapa, obraId: obra.id });
   return `<div class="linha acoes-registro">
     <button type="button" class="secundario" data-editar="etapas:${esc(etapa.id)}">Editar etapa</button>
-    <button type="button" class="perigo" data-excluir-registro="etapas:${esc(etapa.id)}">Excluir etapa</button>
+    ${can('obras', 'delete') ? `<button type="button" class="perigo" data-excluir-registro="etapas:${esc(etapa.id)}">Excluir etapa</button>` : ''}
   </div>`;
 }
 async function opcoesEditor(tipo, atual) {
@@ -1173,15 +1292,15 @@ async function excluirRegistro(colecao, item) {
   const cfg = editConfig()[colecao];
   if (!cfg || !podeEditarRegistro(colecao, item)) return;
   const nome = item.nome || item.titulo || item.item || item.descricao || cfg.titulo;
-  if (!confirm(`Excluir "${nome}"? Esta ação não pode ser desfeita.`)) return;
+  if (!confirm(`Excluir "${nome}"? O registro poderá ser restaurado pela opção Desfazer.`)) return;
   try {
     const rota = colecao === 'etapas' ? `/api/obras/${item.obraId}/etapas/${item.id}` : `/api/${colecao}/${item.id}`;
-    await api(rota, { method: 'DELETE' });
+    const exclusao = await api(rota, { method: 'DELETE' });
     if (colecao === 'lancamentos' && financeiroLancamentoId === item.id) {
       financeiroTela = financeiroVoltarPara || 'lancamentos';
       financeiroLancamentoId = null;
     }
-    showOk('Registro excluído.');
+    toast('Registro excluído.', 'ok', exclusao.desfazer ? { rotulo: 'Desfazer', executar: async () => { await api(exclusao.desfazer, { method: 'POST', body: {} }); showOk('Registro restaurado.'); renderApp(); } } : null);
     const relacionadas = abas.filter((a) => a.chave === `editor:${colecao}:${item.id}` || (colecao === 'obras' && a.chave === `obra:${item.id}`) || (colecao === 'lancamentos' && a.chave === `financeiro:lancamento:${item.id}`));
     for (const aba of relacionadas) await fecharAba(aba.id, { atualizarProxima: true });
     if (!relacionadas.length) renderApp();
@@ -1189,6 +1308,17 @@ async function excluirRegistro(colecao, item) {
   } catch (err) { showError(err); }
 }
 document.addEventListener('click', (e) => {
+  const grafico = e.target.closest('button[data-grafico-financeiro]');
+  if (grafico) { const [tipo, mes] = grafico.dataset.graficoFinanceiro.split(':'); abrirFinanceiro('lancamentos', null, '', { tipo, mes, status: 'pago', titulo: `Financeiro · ${tipo === 'receita' ? 'Entradas' : 'Saídas'} ${mesLabel(mes)}` }); return; }
+  const categoria = e.target.closest('button[data-grafico-categoria]');
+  if (categoria) { abrirFinanceiro('lancamentos', null, '', { tipo: 'despesa', categoria: categoria.dataset.graficoCategoria, titulo: `Financeiro · ${categoria.dataset.graficoCategoria}` }); return; }
+  const btnDetalhe = e.target.closest('button[data-detalhe-registro]');
+  if (btnDetalhe) {
+    const [colecao, id] = btnDetalhe.dataset.detalheRegistro.split(/:(.+)/).filter(Boolean);
+    const item = registrosEditaveis.get(`${colecao}:${id}`);
+    if (item) abrirRegistroDetalhe(colecao, item);
+    return;
+  }
   const btnEditar = e.target.closest('button[data-editar]');
   if (btnEditar) {
     const [colecao, id] = btnEditar.dataset.editar.split(/:(.+)/).filter(Boolean);
@@ -1212,22 +1342,22 @@ async function vDashboard() {
   const obraAtual = (d.obras || []).find((o) => /andamento/i.test(o.status || '')) || (d.obras || [])[0] || null;
   const etapaAtual = obraAtual && (obraAtual.etapas || []).find((e) => Number(e.percentual || 0) < 100);
   const metricas = [
-    fc ? { rotulo: 'Saldo em conta', valor: brl(fc.dinheiroEmContaHoje ?? fc.saldoBancario) } : null,
-    fc ? { rotulo: 'A receber', valor: brl(fc.aReceber) } : null,
-    { rotulo: 'Compras', valor: String(d.comprasPendentes ?? 0), sub: 'aguardando' },
+    fc ? { rotulo: 'Saldo em conta', valor: brl(fc.dinheiroEmContaHoje ?? fc.saldoBancario), acao: "financeiro:bancos" } : null,
+    fc ? { rotulo: 'A receber', valor: brl(fc.aReceber), acao: 'financeiro:receber' } : null,
+    { rotulo: 'Compras', valor: String(d.comprasPendentes ?? 0), sub: 'aguardando', acao: 'setor:compras:solicitada' },
     d.tarefasPendentes !== null && d.tarefasPendentes !== undefined
-      ? { rotulo: 'Tarefas', valor: String(d.tarefasPendentes), sub: 'pendentes' }
-      : (d.propostas ? { rotulo: 'Propostas', valor: String(d.propostas.pendentes ?? 0), sub: 'pendentes' } : null),
+      ? { rotulo: 'Tarefas', valor: String(d.tarefasPendentes), sub: 'pendentes', acao: 'setor:tarefas:pendente' }
+      : (d.propostas ? { rotulo: 'Propostas', valor: String(d.propostas.pendentes ?? 0), sub: 'pendentes', acao: 'setor:propostas:pendente' } : null),
   ].filter(Boolean).slice(0, 4);
   const atalhos = ['obras', 'diario', 'compras', 'financeiro'].filter((m) => can(m));
   const alertas = [];
-  if (d.estoqueBaixo && d.estoqueBaixo.length) alertas.push(['Estoque baixo', d.estoqueBaixo.length]);
+  if (d.estoqueBaixo && d.estoqueBaixo.length) alertas.push(['Estoque baixo', d.estoqueBaixo.length, 'setor:estoque']);
   if (d.alertas) {
-    if (d.alertas.cronogramaAtrasadas) alertas.push(['Cronograma atrasado', d.alertas.cronogramaAtrasadas]);
-    if (d.alertas.pendenciasAbertas) alertas.push(['Qualidade', d.alertas.pendenciasAbertas]);
-    if (d.alertas.contratosVencendo) alertas.push(['Contratos vencendo', d.alertas.contratosVencendo]);
-    if (d.alertas.documentosVencendo) alertas.push(['Documentos vencendo', d.alertas.documentosVencendo]);
-    if (d.alertas.assistenciasVencidas || d.alertas.assistenciasAbertas) alertas.push(['Pós-venda', d.alertas.assistenciasVencidas || d.alertas.assistenciasAbertas]);
+    if (d.alertas.cronogramaAtrasadas) alertas.push(['Cronograma atrasado', d.alertas.cronogramaAtrasadas, 'setor:cronograma:atrasada']);
+    if (d.alertas.pendenciasAbertas) alertas.push(['Qualidade', d.alertas.pendenciasAbertas, 'setor:qualidade:aberta']);
+    if (d.alertas.contratosVencendo) alertas.push(['Contratos vencendo', d.alertas.contratosVencendo, 'setor:contratos']);
+    if (d.alertas.documentosVencendo) alertas.push(['Documentos vencendo', d.alertas.documentosVencendo, 'setor:documentos']);
+    if (d.alertas.assistenciasVencidas || d.alertas.assistenciasAbertas) alertas.push(['Pós-venda', d.alertas.assistenciasVencidas || d.alertas.assistenciasAbertas, 'setor:posvenda:aberta']);
   }
   const onboarding = minhaEmpresa && minhaEmpresa.onboarding && !minhaEmpresa.onboarding.concluido && me.cargo === 'dono'
     ? `<section class="cartao onboarding"><h3>Comece aqui</h3>
@@ -1242,7 +1372,7 @@ async function vDashboard() {
   content(`<header class="pagina-cabecalho"><p class="pagina-eyebrow">${esc(minhaEmpresa ? minhaEmpresa.nome : produto.nome)}</p><h2>${primeiroNome ? `Painel` : 'Painel'}</h2></header>
   ${onboarding}${avisoAssinatura}
   ${metricas.length ? `<section class="metricas" aria-label="Resumo">${metricas.map((m) => `
-    <div class="metrica"><span>${esc(m.rotulo)}</span><strong>${esc(m.valor)}</strong>${m.sub ? `<small>${esc(m.sub)}</small>` : ''}</div>`).join('')}</section>` : ''}
+    <button type="button" class="metrica metrica-acionavel" data-painel-acao="${esc(m.acao || '')}"><span>${esc(m.rotulo)}</span><strong>${esc(m.valor)}</strong>${m.sub ? `<small>${esc(m.sub)}</small>` : ''}</button>`).join('')}</section>` : ''}
   ${obraAtual ? `<section class="cartao obra-destaque">
     <div class="linha-titulo"><div><p class="rotulo-secao">Obra em andamento</p><h3>${esc(obraAtual.nome)}</h3>
     ${dadosLinhas([['Cliente', esc(obraAtual.clienteNome || '—')], etapaAtual ? ['Etapa atual', esc(etapaAtual.nome)] : null])}</div>
@@ -1252,27 +1382,22 @@ async function vDashboard() {
   </section>` : '<div class="vazio">Nenhuma obra em andamento.</div>'}
   ${atalhos.length ? `<nav class="atalhos" aria-label="Atalhos">${atalhos.map((m) =>
     `<button class="atalho" data-ir="${m}">${moduleIcon(m)}${esc(SHORT_LABELS[m] || MODULE_LABELS[m])}</button>`).join('')}</nav>` : ''}
-  ${alertas.length ? `<section class="lista-simples" aria-label="Atenção">${alertas.map(([rotulo, quantidade]) => `<div class="lista-linha"><span>${esc(rotulo)}</span><strong>${esc(quantidade)}</strong></div>`).join('')}</section>` : ''}
+  ${alertas.length ? `<section class="lista-simples" aria-label="Atenção">${alertas.map(([rotulo, quantidade, acao]) => `<button type="button" class="lista-linha lista-acionavel" data-painel-acao="${esc(acao || '')}"><span>${esc(rotulo)}</span><strong>${esc(quantidade)}</strong></button>`).join('')}</section>` : ''}
   <details class="ver-mais"><summary><span>Ver mais</span><span class="chevron" aria-hidden="true">${icon('avancar')}</span></summary>
     <div class="ver-mais-conteudo">
       ${d.cicloCaixa ? cicloCaixaHtml(d.cicloCaixa) : ''}
       ${d.metas ? metasHtml(d.metas) : ''}
       <div class="grade">
         ${fc ? `<div class="cartao"><h3>Financeiro</h3>
-          <div class="barra-linha"><span>Saldo em conta</span><strong>${brl(fc.dinheiroEmContaHoje ?? fc.saldoBancario)}</strong></div>
-          <div class="barra-linha"><span>A receber</span><strong>${brl(fc.aReceber)}</strong></div>
-          <div class="barra-linha"><span>A pagar</span><strong>${brl(fc.aPagar)}</strong></div>
-          <div class="barra-linha"><span>Recebido</span><strong>${brl(fc.recebidoHistorico ?? fc.receitasPagas)}</strong></div></div>` : ''}
-        ${d.propostas ? `<div class="cartao"><h3>Propostas</h3>
-          <div class="barra-linha"><span>Aprovadas</span><strong>${d.propostas.aprovadas}</strong></div>
-          <div class="barra-linha"><span>Pendentes</span><strong>${d.propostas.pendentes}</strong></div>
-          <div class="barra-linha"><span>Recusadas</span><strong>${d.propostas.recusadas}</strong></div></div>` : ''}
+          ${[['Saldo em conta', brl(fc.dinheiroEmContaHoje ?? fc.saldoBancario), 'financeiro:bancos'], ['A receber', brl(fc.aReceber), 'financeiro:receber'], ['A pagar', brl(fc.aPagar), 'financeiro:pagar'], ['Recebido', brl(fc.recebidoHistorico ?? fc.receitasPagas), 'financeiro:lancamentos:pago']].map(([r, v, a]) => `<button type="button" class="barra-linha linha-acionavel" data-painel-acao="${a}"><span>${r}</span><strong>${v}</strong></button>`).join('')}</div>` : ''}
+        ${d.propostas ? `<div class="cartao"><h3><button type="button" class="botao-texto" data-ind-acao="setor:propostas">Propostas</button></h3>
+          ${[['Aprovadas', d.propostas.aprovadas, 'aprovada'], ['Pendentes', d.propostas.pendentes, 'pendente'], ['Recusadas', d.propostas.recusadas, 'recusada']].map(([r, v, st]) => `<button type="button" class="barra-linha linha-acionavel" data-painel-acao="setor:propostas:${st}"><span>${r}</span><strong>${v}</strong></button>`).join('')}</div>` : ''}
         ${d.fluxo6Meses ? graficoFluxo(d.fluxo6Meses) : ''}
         ${d.despesasPorCategoria ? barrasValores('Despesas', d.despesasPorCategoria.slice(0, 5).map((c) => ({ rotulo: c.categoria, valor: c.valor })), 'Sem despesas.') : ''}
       </div>
       ${(d.diarioRecente || []).length ? `<h2>Diário</h2><div class="grade">${d.diarioRecente.slice(0, 3).map((x) => `
         <div class="cartao">${x.foto ? `<img class="foto" src="/uploads/${esc(x.foto)}" alt="Foto da obra">` : ''}
-        <h3>${esc(obraNome(x.obraId))}</h3>${dadosLinhas([['Data', esc(x.data)], ['Responsável', esc(x.autorNome)]])}<p class="descricao">${esc(x.concluidoHoje)}</p></div>`).join('')}</div>` : ''}
+        <h3>${esc(obraNome(x.obraId))}</h3>${dadosLinhas([['Data', fmtData(x.data)], ['Responsável', esc(x.autorNome)]])}<p class="descricao">${esc(x.concluidoHoje)}</p></div>`).join('')}</div>` : ''}
     </div>
   </details>`);
   document.querySelectorAll('button[data-ir]').forEach((b) => {
@@ -1281,12 +1406,19 @@ async function vDashboard() {
   document.querySelectorAll('button[data-detalhe]').forEach((b) => {
     b.onclick = () => abrirObra(b.dataset.detalhe);
   });
+  document.querySelectorAll('button[data-painel-acao]').forEach((b) => {
+    b.onclick = () => {
+      const [tipo, destino, filtro] = b.dataset.painelAcao.split(':');
+      if (tipo === 'financeiro') abrirFinanceiro(destino, null, '', filtro ? { status: filtro } : {});
+      else if (tipo === 'setor' && can(destino)) abrirSetor(destino, filtro ? { filtro: { status: filtro } } : {}, filtro ? `${MODULE_LABELS[destino]} · ${rotuloStatus(filtro)}` : '');
+    };
+  });
 }
 
 async function vPropostas() {
   const { itens } = await api('/api/propostas');
   content(`<h2>Propostas</h2>
-  ${can('propostas', 'edit') ? `<form class="cartao" id="f"><h3>Nova proposta</h3>
+  ${can('propostas', 'create') ? `<form class="cartao" id="f"><h3>Nova proposta</h3>
     <label>Título<input name="titulo" required></label>
     <div class="linha"><label>Cliente<input name="clienteNome"></label>
     <label>Valor (R$)<input name="valor" type="number" step="0.01" min="0"></label></div>
@@ -1295,7 +1427,7 @@ async function vPropostas() {
   <div class="grade">${itens.map((p) => `<div class="cartao"><h3>${esc(p.titulo)}</h3>
     <div class="valor">${brl(p.valor)}</div>${p.clienteNome ? dadosLinhas([['Cliente', esc(p.clienteNome)]]) : ''}
     ${descricaoHtml(p.descricao, 'Descrição')}<div class="chips"><span class="selo ${esc(p.status)}">${esc(p.status || 'pendente')}</span></div>
-    ${can('propostas', 'edit') ? `<div class="linha" style="margin-top:.6rem">
+    ${can('propostas', 'approve') ? `<div class="linha" style="margin-top:.6rem">
       <button data-status="aprovada" data-id="${p.id}">Aprovar</button>
       <button class="secundario" data-status="pendente" data-id="${p.id}">Pendente</button>
       <button class="perigo" data-status="recusada" data-id="${p.id}">Recusar</button></div>` : ''}
@@ -1311,7 +1443,7 @@ async function vPropostas() {
 async function vObras() {
   await loadObras();
   content(`<h2>Obras</h2>
-  ${can('obras', 'edit') ? `<form class="cartao" id="f"><h3>Nova obra</h3>
+  ${can('obras', 'create') ? `<form class="cartao" id="f"><h3>Nova obra</h3>
     <label>Nome da obra<input name="nome" required></label>
     <div class="linha"><label>Cliente<input name="clienteNome"></label>
     <label>Orçamento (R$)<input name="orcamento" type="number" step="0.01" min="0"></label></div>
@@ -1328,7 +1460,7 @@ async function vObras() {
       ${can('obras', 'edit') ? `<input type="range" min="0" max="100" value="${e.percentual}" data-etapa="${e.id}" data-obra="${o.id}">` : ''}</div>${acoesEtapa(o, e)}`).join('')}
     <button class="secundario" data-detalhe="${o.id}">Ver detalhe da obra</button>
     ${acoesRegistro('obras', o)}
-    ${can('obras', 'edit') ? `<form class="nova-etapa" data-obra="${o.id}"><input name="nome" placeholder="Nova etapa do escopo" required>
+    ${can('obras', 'create') ? `<form class="nova-etapa" data-obra="${o.id}"><input name="nome" placeholder="Nova etapa do escopo" required>
       <div class="linha"><label>Início<input name="dataInicio" type="date"></label><label>Previsão fim<input name="dataFim" type="date"></label></div>
       <label>Depende de<select name="dependeDeNome"><option value="">— nenhuma —</option>${(o.etapas || []).map((e) => `<option value="${esc(e.nome)}">${esc(e.nome)}</option>`).join('')}</select></label>
       <button>Adicionar etapa</button></form>` : ''}
@@ -1346,6 +1478,13 @@ async function vObras() {
   document.querySelectorAll('button[data-detalhe]').forEach((b) => {
     b.onclick = () => abrirObra(b.dataset.detalhe);
   });
+  document.querySelectorAll('button[data-painel-acao]').forEach((b) => {
+    b.onclick = () => {
+      const [tipo, destino, filtro] = b.dataset.painelAcao.split(':');
+      if (tipo === 'financeiro') abrirFinanceiro(destino, null, '', filtro ? { status: filtro } : {});
+      else if (tipo === 'setor' && can(destino)) abrirSetor(destino, filtro ? { filtro: { status: filtro } } : {}, filtro ? `${MODULE_LABELS[destino]} · ${rotuloStatus(filtro)}` : '');
+    };
+  });
   document.querySelectorAll('form.nova-etapa').forEach((form) => {
     form.onsubmit = async (e) => { e.preventDefault(); await api(`/api/obras/${form.dataset.obra}/etapas`, { method: 'POST', body: formData(form) }); vObras(); };
   });
@@ -1355,7 +1494,7 @@ async function vDiario() {
   await loadObras();
   const { itens } = await api('/api/diario');
   content(`<h2>Diário da obra</h2>
-  ${can('diario', 'edit') ? `<form class="cartao" id="f"><h3>Enviar andamento do dia</h3>
+  ${can('diario', 'create') ? `<form class="cartao" id="f"><h3>Enviar andamento do dia</h3>
     <label>Obra<select name="obraId" id="obraSel" required>${obraOptions()}</select></label>
     <label>Etapa / escopo<select name="etapaId" id="etapaSel"></select></label>
     <label>Andamento dessa etapa (%)<input name="percentualEtapa" type="number" min="0" max="100" placeholder="Ex.: 60"></label>
@@ -1370,7 +1509,7 @@ async function vDiario() {
     <button>Enviar diário</button></form>` : ''}
   <div class="grade">${itens.map((x) => `<div class="cartao">${x.foto ? `<img class="foto" src="/uploads/${esc(x.foto)}" alt="Foto da obra">` : ''}
     <h3>${esc(obraNome(x.obraId))}</h3>
-    ${dadosLinhas([['Data', esc(x.data)], ['Responsável', esc(x.autorNome)], x.etapaNome ? ['Etapa', esc(x.etapaNome)] : null, x.percentualEtapa !== null && x.percentualEtapa !== undefined ? ['Andamento da etapa', `${esc(x.percentualEtapa)}%`] : null])}
+    ${dadosLinhas([['Data', fmtData(x.data)], ['Responsável', esc(x.autorNome)], x.etapaNome ? ['Etapa', esc(x.etapaNome)] : null, x.percentualEtapa !== null && x.percentualEtapa !== undefined ? ['Andamento da etapa', `${esc(x.percentualEtapa)}%`] : null])}
     <h4 class="subsecao">Concluído hoje</h4><p class="descricao">${esc(x.concluidoHoje)}</p>
     ${detalhesHtml('Detalhes do dia', dadosLinhas([
       x.clima ? ['Clima', esc(x.clima)] : null,
@@ -1543,10 +1682,10 @@ function ligarMapaPertoDaObra() {
 async function vCompras() {
   await loadObras();
   const { itens } = await api('/api/compras');
-  const podeAprovar = can('compras', 'edit') && !['encarregado', 'campo'].includes(me.cargo);
+  const podeAprovar = can('compras', 'approve') && !['encarregado', 'campo'].includes(me.cargo);
   content(`<h2>Compras</h2>
   ${pertoDaObraHtml()}
-  ${can('compras', 'edit') ? `<form class="cartao" id="f"><h3>Nova solicitação</h3>
+  ${can('compras', 'create') ? `<form class="cartao" id="f"><h3>Nova solicitação</h3>
     <label>Obra<select name="obraId" required>${obraOptions()}</select></label>
     <label>Item<input name="item" required placeholder="Ex.: cimento CP-II 50kg"></label>
     <div class="linha"><label>Quantidade<input name="quantidade" type="number" step="0.01" min="0"></label>
@@ -1645,8 +1784,17 @@ async function vFinanceiro() {
   const fc = resumo.fluxoCaixa;
   const podeEditar = can('financeiro', 'edit');
   const pendentes = lanc.itens.filter((l) => !l.conciliadoCom);
-  const aReceberItens = lanc.itens.filter((l) => l.tipo === 'receita' && l.status === 'pendente');
-  const aPagarItens = lanc.itens.filter((l) => l.tipo === 'despesa' && l.status === 'pendente');
+  const filtroAba = (abaAtiva() && abaAtiva().params && abaAtiva().params.filtro) || {};
+  const ordenarVencimento = (itens) => [...itens].sort((a, b) => String(a.vencimento || '9999-12-31').localeCompare(String(b.vencimento || '9999-12-31')));
+  const aplicarFiltroLanc = (itens) => ordenarVencimento(itens.filter((l) =>
+    (!filtroAba.tipo || l.tipo === filtroAba.tipo) &&
+    (!filtroAba.status || l.status === filtroAba.status) &&
+    (!filtroAba.categoria || l.categoria === filtroAba.categoria) &&
+    (!filtroAba.mes || String(l.pagoEm || l.competencia || l.vencimento || '').startsWith(filtroAba.mes)) &&
+    (!filtroAba.obraId || l.obraId === filtroAba.obraId)));
+  const aReceberItens = aplicarFiltroLanc(lanc.itens.filter((l) => l.tipo === 'receita' && l.status === 'pendente'));
+  const aPagarItens = aplicarFiltroLanc(lanc.itens.filter((l) => l.tipo === 'despesa' && l.status === 'pendente'));
+  const lancamentosFiltrados = aplicarFiltroLanc(lanc.itens);
   const extratoPendentes = extrato.itens.filter((t) => !t.conciliada).length;
   const valorLanc = (l) => (l.tipo === 'ajuste_saldo' ? brl(l.valor)
     : `${['receita', 'aporte'].includes(l.tipo) ? '+' : '−'} ${brl(Math.abs(l.valor))}`);
@@ -1655,7 +1803,7 @@ async function vFinanceiro() {
     <h2>${esc(titulo)}</h2></div>`;
   const itemLanc = (l) => `<button type="button" class="fin-item" data-fin-lancamento="${esc(l.id)}">
       <span class="fin-item-texto"><strong>${esc(l.descricao)}</strong>
-      <small>${esc(l.obraId ? obraNome(l.obraId) : 'Empresa')}${l.vencimento ? ` · vence ${esc(l.vencimento)}` : ''}</small></span>
+      <small>${esc(l.obraId ? obraNome(l.obraId) : 'Empresa')}${l.vencimento ? ` · vence ${fmtData(l.vencimento)}` : ''}</small></span>
       <span class="fin-item-valor">${valorLanc(l)}<small>${esc(rotuloStatus(l.status))}${l.conciliadoCom ? ' · conciliado' : ''}</small></span>
       <span class="chevron" aria-hidden="true">${icon('avancar')}</span></button>`;
   const listaLanc = (itens, vazio) => (itens.length
@@ -1665,10 +1813,7 @@ async function vFinanceiro() {
   const telas = {
     menu: () => `<h2>Financeiro</h2>
   <section class="metricas fin-metricas">
-    <div class="metrica"><span>Saldo em conta</span><strong>${brl(fc.dinheiroEmContaHoje ?? fc.saldoBancario)}</strong></div>
-    <div class="metrica"><span>A receber</span><strong>${brl(fc.aReceber)}</strong></div>
-    <div class="metrica"><span>A pagar</span><strong>${brl(fc.aPagar)}</strong></div>
-    <div class="metrica"><span>Recebido</span><strong>${brl(fc.recebidoHistorico ?? fc.receitasPagas)}</strong></div>
+    ${[['Saldo em conta', brl(fc.dinheiroEmContaHoje ?? fc.saldoBancario), 'bancos'], ['A receber', brl(fc.aReceber), 'receber'], ['A pagar', brl(fc.aPagar), 'pagar'], ['Recebido', brl(fc.recebidoHistorico ?? fc.receitasPagas), 'lancamentos']].map(([r, v, t]) => `<button type="button" class="metrica metrica-acionavel" data-fin-tela="${t}"><span>${r}</span><strong>${v}</strong></button>`).join('')}
   </section>
   <nav class="fin-menu" aria-label="Áreas do Financeiro">
     ${[
@@ -1682,7 +1827,7 @@ async function vFinanceiro() {
     ].map(([tela, titulo, valor, sub]) => `<button type="button" class="fin-menu-item" data-fin-tela="${tela}">
       <span class="fin-item-texto"><strong>${titulo}</strong><small>${sub}</small></span>
       <span class="fin-item-valor">${valor}</span><span class="chevron" aria-hidden="true">${icon('avancar')}</span></button>`).join('')}
-    ${podeEditar ? `<button type="button" class="fin-menu-item fin-menu-novo" data-fin-tela="novo">
+    ${can('financeiro', 'create') ? `<button type="button" class="fin-menu-item fin-menu-novo" data-fin-tela="novo">
       <span class="fin-item-texto"><strong>Novo lançamento</strong><small>receita ou despesa</small></span>
       <span class="fin-novo-mais" aria-hidden="true">${icon('adicionar')}</span></button>` : ''}
   </nav>`,
@@ -1695,8 +1840,9 @@ async function vFinanceiro() {
   <div class="cartao fin-total"><span>Total em aberto</span><strong>${brl(fc.aPagar)}</strong></div>
   ${listaLanc(aPagarItens, 'Nada a pagar em aberto.')}`,
 
-    lancamentos: () => `${cabecalho('Lançamentos')}
-  ${listaLanc(lanc.itens, 'Nenhum lançamento ainda.')}`,
+    lancamentos: () => `${cabecalho(filtroAba.titulo || 'Lançamentos')}
+  <div class="cartao fin-total"><span>Total filtrado</span><strong>${brl(lancamentosFiltrados.reduce((soma, l) => soma + (['receita', 'aporte'].includes(l.tipo) ? Number(l.valor || 0) : -Math.abs(Number(l.valor || 0))), 0))}</strong></div>
+  ${listaLanc(lancamentosFiltrados, 'Nenhum lançamento neste filtro.')}`,
 
     lancamento: () => {
       const l = lanc.itens.find((x) => x.id === financeiroLancamentoId);
@@ -1711,9 +1857,9 @@ async function vFinanceiro() {
       ['Tipo', esc(rotuloStatus(l.tipo))],
       l.categoria ? ['Categoria', esc(l.categoria)] : null,
       l.centroCusto ? ['Centro de custo', esc(l.centroCusto)] : null,
-      l.competencia ? ['Competência', esc(l.competencia)] : null,
-      l.vencimento ? ['Vencimento', esc(l.vencimento)] : null,
-      l.pagoEm ? ['Pago/recebido em', esc(l.pagoEm)] : null,
+      l.competencia ? ['Competência', fmtData(l.competencia)] : null,
+      l.vencimento ? ['Vencimento', fmtData(l.vencimento)] : null,
+      l.pagoEm ? ['Pago/recebido em', fmtData(l.pagoEm)] : null,
       l.natureza ? ['Classificação', esc(String(l.natureza).toUpperCase())] : null,
       l.comportamento ? ['Comportamento', esc(rotuloStatus(l.comportamento))] : null,
       l.recorrente ? ['Recorrente', 'Sim'] : null,
@@ -1746,7 +1892,7 @@ async function vFinanceiro() {
 
     obras: () => `${cabecalho('Por obra')}
   <div class="grade">
-    ${resumo.porObra.map((o) => `<div class="cartao"><div class="item-resumo"><h3>${esc(o.obraNome)}</h3>${o.obraStatus ? chipsHtml([{ texto: rotuloStatus(o.obraStatus) }]) : ''}</div>
+    ${resumo.porObra.map((o) => `<div class="cartao"><div class="item-resumo"><h3><button type="button" class="botao-texto" data-fin-obra="${esc(o.obraId || '')}">${esc(o.obraNome)}</button></h3>${o.obraStatus ? chipsHtml([{ texto: rotuloStatus(o.obraStatus) }]) : ''}</div>
       <div class="valor">${brl(o.resultado)}</div><p class="valor-rotulo">Resultado</p>
       ${dadosGrade([
         ['Receitas', brl(o.receitas)],
@@ -1791,8 +1937,8 @@ async function vFinanceiro() {
         ['Saldo inicial', brl(c.saldoInicial)],
         ['Saldo atual vinculado', brl(c.saldoAtual)],
       ])}${acoesRegistro('contasBancarias', c)}</div>`).join('') || '<p class="muted">Nenhuma conta cadastrada (ex.: Santander Empresas).</p>'}
-    <p><a class="btn" href="/api/financeiro/exportar.csv">Exportar lançamentos (CSV)</a></p></div>
-  ${podeEditar ? `<form class="cartao" id="fconta" style="margin-top:1rem"><h3>Nova conta</h3>
+    ${can('financeiro', 'export') ? '<p><a class="btn" href="/api/financeiro/exportar.csv">Exportar lançamentos (CSV)</a></p>' : ''}</div>
+  ${can('financeiro', 'create') ? `<form class="cartao" id="fconta" style="margin-top:1rem"><h3>Nova conta</h3>
     <div class="linha"><label>Banco<input name="banco" required placeholder="Ex.: Santander Empresas"></label>
     <label>Agência<input name="agencia"></label><label>Conta<input name="conta"></label></div>
     <div class="linha"><label>Tipo<input name="tipo" placeholder="Corrente PJ"></label>
@@ -1805,13 +1951,17 @@ async function vFinanceiro() {
   <h2>Extrato importado</h2>
   ${extrato.itens.length ? `<div class="fin-lista">${extrato.itens.map((t) => `<div class="fin-extrato">
       <div class="item-resumo"><h3>${esc(t.descricao)}</h3><span class="item-valor">${brl(t.valor)}</span></div>
-      <p class="muted">${esc(t.data)}</p>
+      <p class="muted">${fmtData(t.data)}</p>
+      ${podeEditar ? `<div class="extrato-edicao"><label>Descrição<input data-extrato-descricao="${esc(t.id)}" value="${esc(t.descricao)}"></label>
+      <label>Valor<input data-extrato-valor="${esc(t.id)}" type="number" step="0.01" value="${esc(t.valor)}"></label>
+      <label>Data<input data-extrato-data="${esc(t.id)}" type="date" value="${esc(t.data)}"></label>
+      <button type="button" class="secundario" data-salvar-extrato="${esc(t.id)}">Salvar movimentação</button></div>` : ''}
       ${t.conciliada ? '<span class="selo aprovada">conciliada</span>' : podeEditar
         ? `<span class="linha"><select id="sel-${t.id}">${pendentes.map((l) => `<option value="${l.id}">${esc(l.descricao)} (${brl(l.valor)})</option>`).join('')}</select>
            <button data-conciliar="${t.id}">Conciliar</button></span>` : '<span class="selo pendente">pendente</span>'}
       ${podeEditar ? `<div class="linha acoes-registro">
         ${t.conciliada ? `<button type="button" class="secundario" data-desconciliar="${esc(t.id)}">Desfazer conciliação</button>` : ''}
-        <button type="button" class="perigo" data-excluir-extrato="${esc(t.id)}">Excluir movimentação</button></div>` : ''}
+        ${can('financeiro', 'delete') ? `<button type="button" class="perigo" data-excluir-extrato="${esc(t.id)}">Excluir movimentação</button>` : ''}</div>` : ''}
     </div>`).join('')}</div>` : '<div class="vazio">Nenhum extrato importado.</div>'}`,
 
     novo: () => `${cabecalho('Novo lançamento')}
@@ -1850,6 +2000,7 @@ async function vFinanceiro() {
       abrirFinanceiro('menu');
     };
   });
+  document.querySelectorAll('button[data-fin-obra]').forEach((b) => { b.onclick = () => { if (b.dataset.finObra) abrirObra(b.dataset.finObra); }; });
   document.querySelectorAll('button[data-fin-lancamento]').forEach((b) => {
     b.onclick = () => {
       financeiroScrollLista = window.scrollY;
@@ -1895,7 +2046,20 @@ async function vFinanceiro() {
   document.querySelectorAll('button[data-excluir-extrato]').forEach((b) => {
     b.onclick = async () => {
       if (!confirm('Excluir esta movimentação do extrato?')) return;
-      try { await api(`/api/financeiro/extrato/${b.dataset.excluirExtrato}`, { method: 'DELETE' }); financeiroTela = 'bancos'; vFinanceiro(); } catch (err) { showError(err); }
+      try { const exclusao = await api(`/api/financeiro/extrato/${b.dataset.excluirExtrato}`, { method: 'DELETE' }); toast('Movimentação excluída.', 'ok', exclusao.desfazer ? { rotulo: 'Desfazer', executar: async () => { await api(exclusao.desfazer, { method: 'POST', body: {} }); vFinanceiro(); } } : null); financeiroTela = 'bancos'; vFinanceiro(); } catch (err) { showError(err); }
+    };
+  });
+  document.querySelectorAll('button[data-salvar-extrato]').forEach((b) => {
+    b.onclick = async () => {
+      const id = b.dataset.salvarExtrato;
+      try {
+        await api(`/api/financeiro/extrato/${id}`, { method: 'PATCH', body: {
+          descricao: document.querySelector(`[data-extrato-descricao="${id}"]`).value,
+          valor: Number(document.querySelector(`[data-extrato-valor="${id}"]`).value),
+          data: document.querySelector(`[data-extrato-data="${id}"]`).value,
+        } });
+        showOk('Movimentação atualizada.'); financeiroTela = 'bancos'; vFinanceiro();
+      } catch (err) { showError(err); }
     };
   });
   document.querySelectorAll('button[data-conciliar]').forEach((b) => {
@@ -1915,7 +2079,7 @@ async function vEstoque() {
   content(`<h2>Estoque de insumos</h2>
   ${baixos.length ? `<div class="cartao alerta"><h3>Estoque baixo (${baixos.length})</h3>
     ${dadosLinhas(baixos.map((i) => [i.nome, `${esc(i.quantidade)} ${esc(i.unidade || '')}<small> · mínimo ${esc(i.estoqueMinimo)}</small>`]))}</div>` : ''}
-  ${can('estoque', 'edit') ? `<form class="cartao" id="f"><h3>Novo insumo</h3>
+  ${can('estoque', 'create') ? `<form class="cartao" id="f"><h3>Novo insumo</h3>
     <label>Material<input name="nome" required placeholder="Ex.: cimento CP-II 50kg"></label>
     <div class="linha"><label>Quantidade<input name="quantidade" type="number" step="0.01" min="0"></label>
     <label>Unidade<input name="unidade" placeholder="sacos, m³, un"></label>
@@ -1937,7 +2101,7 @@ async function vEstoque() {
       Number(i.custoUnitario) > 0 ? ['Valor em estoque', brl(Number(i.quantidade) * Number(i.custoUnitario))] : null,
     ])}
     ${Number(i.custoUnitario) > 0 ? '' : '<p class="texto-explicativo">Sem custo unitário, este item não entra no ciclo de caixa.</p>'}
-    ${can('estoque', 'edit') ? `<form class="ajustar-estoque linha" data-id="${i.id}">
+    ${can('estoque', 'create') ? `<form class="ajustar-estoque linha" data-id="${i.id}">
       <input name="quantidade" type="number" step="0.01" min="0" value="${esc(i.quantidade)}" aria-label="Nova quantidade">
       <button class="secundario">Atualizar qtd.</button></form>` : ''}
     ${acoesRegistro('estoque', i)}
@@ -1958,7 +2122,7 @@ async function vCotacoes() {
   const grupos = {};
   for (const c of itens) { const k = `${c.obraId}|${String(c.item).toLowerCase()}`; (grupos[k] = grupos[k] || []).push(c); }
   content(`<h2>Cotações de compra</h2>
-    ${can('cotacoes', 'edit') ? `<form class="cartao" id="f"><h3>Nova cotação</h3>
+    ${can('cotacoes', 'create') ? `<form class="cartao" id="f"><h3>Nova cotação</h3>
     <label>Obra<select name="obraId" required>${obraOptions()}</select></label>
     <label>Item<input name="item" required placeholder="Ex.: cimento CP-II 50kg (100 sacos)"></label>
     <div class="linha"><label>Fornecedor<input name="fornecedorNome" list="fornecedoresLista" required>
@@ -1979,9 +2143,17 @@ async function vCotacoes() {
         (c.aditivos || []).length ? ['Aditivos', c.aditivos.length] : null,
         c.garantiaAte ? ['Garantia até', esc(c.garantiaAte)] : (c.garantiaMeses ? ['Garantia', `${esc(c.garantiaMeses)} mês(es)`] : null),
       ])}
-      ${(c.aditivos || []).length ? detalhesHtml('Aditivos', dadosLinhas(c.aditivos.map((a) => [`${a.data || 'Aditivo'} — ${a.descricao || ''}`, `${brl(a.valorImpacto)}<small> · ${esc(a.prazoDias)} dia(s)</small>`]))) : ''}
+      ${(c.aditivos || []).map((a) => `<form class="aditivo-editar" data-contrato="${esc(c.id)}" data-aditivo="${esc(a.id || '')}">
+      <h4>Aditivo · ${fmtData(a.data)}</h4>
+      <label>Descrição<input name="descricao" value="${esc(a.descricao || '')}" ${can('contratos', 'edit') ? '' : 'disabled'}></label>
+      <div class="linha"><label>Impacto no valor<input name="valorImpacto" type="number" step="0.01" value="${esc(a.valorImpacto ?? 0)}" ${can('contratos', 'edit') ? '' : 'disabled'}></label>
+      <label>Prazo (dias)<input name="prazoDias" type="number" value="${esc(a.prazoDias ?? 0)}" ${can('contratos', 'edit') ? '' : 'disabled'}></label>
+      <label>Data<input name="data" type="date" value="${esc(a.data || '')}" ${can('contratos', 'edit') ? '' : 'disabled'}></label></div>
+      ${can('contratos', 'edit') ? '<button class="secundario">Salvar aditivo</button>' : ''}
+      ${can('contratos', 'delete') ? `<button type="button" class="perigo" data-excluir-aditivo="${esc(c.id)}:${esc(a.id || '')}">Excluir aditivo</button>` : ''}
+    </form>`).join('')}
       <div class="chips"><span class="selo ${esc(c.status)}">${esc(rotuloStatus(c.status))}</span></div>
-      ${can('cotacoes', 'edit') && c.status !== 'escolhida' ? `<div style="margin-top:.6rem"><button data-escolher="${c.id}">Escolher esta</button></div>` : ''}
+      ${can('cotacoes', 'approve') && c.status !== 'escolhida' ? `<div style="margin-top:.6rem"><button data-escolher="${c.id}">Escolher esta</button></div>` : ''}
       ${acoesRegistro('cotacoes', c)}
     </div>`).join('')}</div>`; }).join('') || '<div class="vazio"><span class="vazio-icone" data-icon="vazio"></span>Nenhuma cotação ainda.</div>'}`);
   const f = document.getElementById('f');
@@ -1997,7 +2169,7 @@ async function vTarefas() {
   const ordem = { pendente: 0, 'em andamento': 1, concluida: 2 };
   const lista = [...itens].sort((a, b) => (ordem[a.status] ?? 0) - (ordem[b.status] ?? 0));
   content(`<h2>Tarefas da equipe</h2>
-  ${can('tarefas', 'edit') ? `<form class="cartao" id="f"><h3>Nova tarefa</h3>
+  ${can('tarefas', 'create') ? `<form class="cartao" id="f"><h3>Nova tarefa</h3>
     <label>Tarefa<input name="titulo" required placeholder="Ex.: conferir ferragem da laje"></label>
     <div class="linha"><label>Responsável<input name="responsavel"></label>
     <label>Obra<select name="obraId"><option value="">Empresa (geral)</option>${obraOptions()}</select></label></div>
@@ -2030,7 +2202,7 @@ async function vMedicoes() {
   await loadObras();
   const { itens } = await api('/api/medicoes');
   content(`<h2>Medições da obra</h2>
-    ${can('medicoes', 'edit') ? `<form class="cartao" id="f"><h3>Nova medição</h3>
+    ${can('medicoes', 'create') ? `<form class="cartao" id="f"><h3>Nova medição</h3>
     <label>Obra<select name="obraId" required>${obraOptions()}</select></label>
     <div class="linha"><label>Título<input name="titulo" required placeholder="Ex.: Medição 03 — estrutura"></label>
     <label>Período<input name="periodo" placeholder="Ex.: dez/2026"></label></div>
@@ -2061,8 +2233,8 @@ async function vMedicoes() {
     ])}
     ${descricaoHtml(m.observacoes)}
     <div class="chips"><span class="selo ${m.status === 'aprovada' ? 'aprovada' : m.status === 'paga' ? 'pago' : 'pendente'}">${esc(rotuloStatus(m.status))}</span></div>
-    ${can('medicoes', 'edit') && m.status === 'pendente' ? `<div style="margin-top:.6rem"><button data-aprovar="${m.id}">Aprovar e gerar a receber</button></div>` : ''}
-    ${can('medicoes', 'edit') && m.status === 'aprovada' ? `<div style="margin-top:.6rem"><button class="secundario" data-paga="${m.id}">Marcar como paga</button></div>` : ''}
+    ${can('medicoes', 'approve') && m.status === 'pendente' ? `<div style="margin-top:.6rem"><button data-aprovar="${m.id}">Aprovar e gerar a receber</button></div>` : ''}
+    ${can('medicoes', 'approve') && m.status === 'aprovada' ? `<div style="margin-top:.6rem"><button class="secundario" data-paga="${m.id}">Marcar como paga</button></div>` : ''}
     ${acoesRegistro('medicoes', m)}
   </div>`).join('') || '<div class="vazio"><span class="vazio-icone" data-icon="vazio"></span>Nenhuma medição ainda.</div>'}</div>`);
   const f = document.getElementById('f');
@@ -2079,7 +2251,7 @@ async function vDocumentos() {
   await loadObras();
   const { itens } = await api('/api/documentos');
   content(`<h2>Documentos da empresa e das obras</h2>
-  ${can('documentos', 'edit') ? `<form class="cartao" id="f"><h3>Enviar documento</h3>
+  ${can('documentos', 'create') ? `<form class="cartao" id="f"><h3>Enviar documento</h3>
     <label>Obra<select name="obraId" required>${obraOptions()}</select></label>
     <div class="linha"><label>Título<input name="titulo" required placeholder="Ex.: alvará da obra"></label>
     <label>Tipo<select name="tipo">
@@ -2129,79 +2301,150 @@ async function vDocumentos() {
 
 async function vOrcamento() {
   await loadObras();
-  const [{ itens, resumoPorObra }, comps, abc] = await Promise.all([
-    api('/api/orcamento'),
-    can('composicoes') ? api('/api/composicoes').catch(() => ({ itens: [] })) : Promise.resolve({ itens: [] }),
-    api('/api/orcamento/curva-abc').catch(() => ({ itens: [] })),
-  ]);
-  const porObra = {};
-  for (const i of itens) (porObra[i.obraId] = porObra[i.obraId] || []).push(i);
-  content(`<h2>Orçamento — previsto e realizado</h2>
-    ${can('orcamento', 'edit') ? `<form class="cartao" id="f"><h3>Item do orçamento</h3>
-    <label>Obra<select name="obraId" required>${obraOptions()}</select></label>
-    <div class="linha"><label>Categoria<input name="categoria" required placeholder="Material, mão de obra"></label>
-    <label>Descrição<input name="descricao"></label></div>
-    <label>Composição de custo (opcional)<select name="composicaoId"><option value="">— preço manual —</option>
-      ${comps.itens.map((c) => `<option value="${c.id}">${esc(c.nome)} (${brl(c.custoUnitario)}/${esc(c.unidade || 'un')})</option>`).join('')}</select></label>
-    <div class="linha"><label>Quantidade<input name="quantidade" type="number" step="0.01" min="0"></label>
-    <label>Unidade<input name="unidade" placeholder="m², un"></label>
-    <label>Preço unitário (R$)<input name="precoUnitario" type="number" step="0.01" min="0"></label>
-    <label>BDI (%)<input name="bdiPercentual" type="number" step="0.01" min="0"></label></div>
-    <label>Ou valor previsto direto (R$)<input name="valorPrevisto" type="number" step="0.01" min="0"></label>
-        <button>Salvar item</button></form>
-  <div class="cartao"><h3>Importar itens por CSV</h3>
-    ${detalhesHtml('Formato do CSV', '<p class="texto-explicativo">Cabeçalho: categoria;descricao;unidade;quantidade;precoUnitario;bdi. Serve para tabelas que você exportar, como SINAPI/TCPO.</p>')}
-    <label>Obra<select id="csvObra">${obraOptions()}</select></label>
-    <input type="file" id="csvOrc" accept=".csv,text/csv,text/plain">
-    <button id="importarOrc">Importar CSV</button></div>` : ''}
-  ${abc.itens.length ? `<h2>Curva ABC do orçamento</h2>
-    <div class="grade cartoes-mobile">${abc.itens.map((i) => `<div class="cartao">
-      <div class="item-resumo"><h3>${esc(i.descricao)}</h3>${chipsHtml([{ texto: `Classe ${i.classe}`, classe: i.classe === 'A' ? 'pendente' : 'aprovada' }])}</div>
-      <div class="valor">${brl(i.valor)}</div>
-      ${dadosGrade([['Categoria', esc(i.categoria)], ['Percentual', `${esc(i.percentual)}%`], ['Acumulado', `${esc(i.percentualAcumulado)}%`]])}
-    </div>`).join('')}</div>
-    <div class="tabela-desktop"><table><tr><th>Item</th><th>Valor</th><th>%</th><th>% acumulado</th><th>Classe</th></tr>
-    ${abc.itens.map((i) => `<tr><td>${esc(i.descricao)}<br><span class="muted">${esc(i.categoria)}</span></td>
-      <td>${brl(i.valor)}</td><td>${esc(i.percentual)}%</td><td>${esc(i.percentualAcumulado)}%</td>
-      <td><span class="selo ${i.classe === 'A' ? 'pendente' : 'aprovada'}">${esc(i.classe)}</span></td></tr>`).join('')}</table></div>` : ''}
-  ${Object.entries(porObra).map(([obraId, lista]) => {
-    const previsto = lista.reduce((a, i) => a + Number(i.valorPrevisto || 0), 0);
-    const realizado = lista.reduce((a, i) => a + Number(i.realizado || 0), 0);
-    const resumo = (resumoPorObra || []).find((o) => o.obraId === obraId);
-    return `<h2>${esc(obraNome(obraId))}</h2>
-    ${resumo ? `<div class="cartao"><div class="barra-linha"><span>Orçamento geral da obra</span><strong>${brl(resumo.orcamentoGeral)}</strong></div>
-      <div class="barra-linha"><span>Soma dos itens detalhados</span><strong>${brl(resumo.somaItens)}</strong></div>
-      <div class="barra-linha"><span>Diferença geral × itens</span><strong>${brl(resumo.diferencaGeralItens)}</strong></div></div>` : ''}
-    <div class="cartao"><div class="barra-linha"><span>Previsto (itens)</span><strong>${brl(previsto)}</strong></div>
-      <div class="barra-linha"><span>Realizado</span><strong>${brl(realizado)}</strong></div>
-      <div class="barra-linha"><span>Saldo</span><strong>${brl(previsto - realizado)}</strong></div>
-      <div class="barra ${realizado > previsto ? 'vermelha' : ''}"><div style="width:${previsto ? Math.min(100, Math.round((realizado / previsto) * 100)) : 0}%"></div></div></div>
-    <div class="grade cartoes-mobile">${lista.map((i) => `<div class="cartao"><h3>${esc(i.categoria)}</h3>
-      ${i.descricao ? `<p class="descricao">${esc(i.descricao)}</p>` : ''}
-      ${dadosGrade([
-        ['Previsto', brl(i.valorPrevisto)],
-        ['Realizado', brl(i.realizado)],
-        ['Diferença', brl(i.diferenca)],
-        ['Consumido', `${esc(i.percentualConsumido)}%`],
-        i.rateado ? ['Realizado da categoria', brl(i.realizadoCategoria)] : null,
+  const dados = await api('/api/orcamentos');
+  const aba = abaAtiva();
+  const params = (aba && aba.params) || {};
+  const selecionadaId = params.obraId || (dados.obras.find((o) => /andamento/i.test(o.obra.status || '')) || dados.obras[0] || {}).obra?.id;
+  const atual = dados.obras.find((o) => o.obra.id === selecionadaId) || dados.obras[0];
+  if (!atual) { content('<h2>Orçamento</h2><div class="vazio">Nenhuma obra cadastrada.</div>'); return; }
+  const vigente = atual.versaoVigente;
+  const podeEditar = can('orcamento', 'edit') || can('orcamento', 'create');
+  const comercial = me.cargo === 'comercial';
+  let itens = JSON.parse(JSON.stringify((vigente && vigente.itens) || []));
+  const itemHtml = (item, indice) => `<div class="orcamento-item" draggable="${podeEditar}" data-indice="${indice}">
+    <div class="orcamento-item-topo"><strong>${indice + 1}</strong><span class="orcamento-subtotal">${brl(item.subtotal || 0)}</span></div>
+    <label>Descrição<input data-campo="descricao" value="${esc(item.descricao || '')}" ${podeEditar ? '' : 'disabled'}></label>
+    <div class="orcamento-campos">
+      <label>Categoria<input data-campo="categoria" value="${esc(item.categoria || '')}" ${podeEditar ? '' : 'disabled'}></label>
+      <label>Quantidade<input data-campo="quantidade" type="number" step="0.01" min="0" inputmode="decimal" value="${esc(item.quantidade ?? 1)}" ${podeEditar ? '' : 'disabled'}></label>
+      <label>Unidade<input data-campo="unidade" value="${esc(item.unidade || 'un')}" ${podeEditar ? '' : 'disabled'}></label>
+      ${comercial ? '' : `<label>Preço unitário<input data-campo="precoUnitario" type="number" step="0.01" min="0" inputmode="decimal" value="${esc(item.precoUnitario ?? 0)}" ${podeEditar ? '' : 'disabled'}></label>
+      <label>BDI (%)<input data-campo="bdiPercentual" type="number" step="0.01" min="0" inputmode="decimal" value="${esc(item.bdiPercentual ?? 0)}" ${podeEditar ? '' : 'disabled'}></label>`}
+    </div>
+    ${podeEditar ? `<div class="linha acoes-registro">
+      <button type="button" class="secundario" data-mover="-1" aria-label="Mover item para cima">Subir</button>
+      <button type="button" class="secundario" data-mover="1" aria-label="Mover item para baixo">Descer</button>
+      <button type="button" class="perigo" data-remover-item>Remover</button>
+    </div>` : ''}
+  </div>`;
+  const valores = atual.valores || {};
+  content(`<h2>Orçamento</h2>
+  <label class="seletor-obra">Obra<select id="orcObra">${dados.obras.map((o) => `<option value="${esc(o.obra.id)}" ${o.obra.id === atual.obra.id ? 'selected' : ''}>${esc(o.obra.nome)}</option>`).join('')}</select></label>
+  <section class="metricas orcamento-valores">
+    <button type="button" class="metrica metrica-acionavel" data-orc-destino="orcamento"><span>Orçado</span><strong data-total-orcado>${brl(valores.orcado)}</strong><small>versão vigente</small></button>
+    ${comercial ? '' : `<button type="button" class="metrica metrica-acionavel" data-orc-destino="contratos"><span>Contratado</span><strong>${brl(valores.contratado)}</strong><small>contratos e aditivos</small></button>
+    <button type="button" class="metrica metrica-acionavel" data-orc-destino="medicoes"><span>Medido</span><strong>${brl(valores.medido)}</strong><small>medições aprovadas</small></button>
+    <button type="button" class="metrica metrica-acionavel" data-orc-destino="financeiro"><span>Realizado</span><strong>${brl(valores.realizado)}</strong><small>despesas pagas</small></button>`}
+  </section>
+  ${atual.orcamento && atual.orcamento.divergenciaMigracao ? `<div class="cartao"><h3>Divergência de migração registrada</h3>${dadosLinhas([['Valor geral legado', brl(atual.orcamento.valorGeralLegado)], ['Diferença para itens', brl(atual.orcamento.divergenciaMigracao)]])}</div>` : ''}
+  <section class="cartao orcamento-editor">
+    <div class="item-resumo"><h3>Itens da versão vigente</h3>${vigente ? chipsHtml([{ texto: `Versão ${vigente.numero}`, classe: 'aprovada' }]) : chipsHtml([{ texto: 'Sem versão', classe: 'pendente' }])}</div>
+    <div id="orcItens">${itens.map(itemHtml).join('') || '<div class="vazio">Nenhum item nesta versão.</div>'}</div>
+    <div class="orcamento-totais" aria-live="polite">
+      ${comercial ? '' : `<div class="barra-linha"><span>Custo</span><strong data-total-custo>${brl(vigente && vigente.totais ? vigente.totais.custo : 0)}</strong></div>
+      <div class="barra-linha"><span>BDI</span><strong data-total-bdi>${brl(vigente && vigente.totais ? vigente.totais.bdi : 0)}</strong></div>`}
+      <div class="barra-linha"><span>Preço final</span><strong data-total-preco>${brl(vigente && vigente.totais ? vigente.totais.preco : valores.orcado)}</strong></div>
+      ${comercial ? '' : `<div class="barra-linha"><span>Saldo orçado menos realizado</span><strong data-total-saldo>${brl(valores.saldoOrcadoRealizado)}</strong></div>`}
+    </div>
+    ${podeEditar ? `<button type="button" class="secundario" id="orcAdicionar">${icon('adicionar')} Adicionar item</button>
+    <label>Motivo da revisão<input id="orcMotivo" placeholder="Informe o motivo da alteração"></label>
+    <label>Tipo<select id="orcTipo"><option value="revisao">Revisão</option><option value="aditivo">Aditivo</option></select></label>
+    <div class="linha"><button type="button" id="orcSalvar">Salvar revisão</button>
+    ${can('orcamento', 'export') ? '<a class="btn secundario" href="/api/orcamento/exportar.csv">Exportar CSV</a>' : ''}</div>
+    <p class="muted" data-orc-estado>Alterações ainda não salvas aparecem nos totais acima.</p>` : ''}
+  </section>
+  <section class="cartao"><h3>Histórico de versões</h3>
+    ${(atual.versoes || []).slice().reverse().map((v) => `<div class="versao-linha">
+      <div class="item-resumo"><strong>Versão ${esc(v.numero)} · ${esc(rotuloStatus(v.tipo))}</strong>${chipsHtml([{ texto: rotuloStatus(v.status), classe: v.status === 'vigente' ? 'aprovada' : 'pendente' }])}</div>
+      ${dadosLinhas([
+        ['Autor', esc(v.autorNome || '—')],
+        ['Data', fmtData(v.criadoEm)],
+        v.motivo ? ['Motivo', esc(v.motivo)] : null,
+        ['Preço', brl(v.totais && v.totais.preco)],
+        v.diferenca ? ['Diferença para anterior', brl(v.diferenca.diferencaTotal)] : null,
+        v.diferenca ? ['Itens adicionados / removidos / alterados', `${v.diferenca.adicionados.length} / ${v.diferenca.removidos.length} / ${v.diferenca.alterados.length}`] : null,
       ])}
-      ${i.rateado ? '<p class="texto-explicativo">Realizado rateado da categoria.</p>' : ''}
-      ${acoesRegistro('orcamento', i)}
-    </div>`).join('')}</div>
-    <div class="tabela-desktop"><table><tr><th>Categoria</th><th>Previsto</th><th>Realizado</th><th>Diferença</th><th>Consumido</th></tr>
-    ${lista.map((i) => `<tr><td>${esc(i.categoria)}<br><span class="muted">${esc(i.descricao || '')}${i.rateado ? `<br>realizado rateado da categoria (${brl(i.realizadoCategoria)})` : ''}</span></td>
-      <td>${brl(i.valorPrevisto)}</td><td>${brl(i.realizado)}</td>
-      <td>${brl(i.diferenca)}</td><td>${esc(i.percentualConsumido)}%</td></tr>`).join('')}</table></div>`;
-  }).join('') || '<div class="vazio"><span class="vazio-icone" data-icon="vazio"></span>Nenhum item de orçamento ainda.</div>'}`);
-  const f = document.getElementById('f');
-  if (f) f.onsubmit = async (e) => { e.preventDefault(); await api('/api/orcamento', { method: 'POST', body: formData(f) }); vOrcamento(); };
-  const btnOrc = document.getElementById('importarOrc');
-  if (btnOrc) btnOrc.onclick = async () => {
-    const file = document.getElementById('csvOrc').files[0];
-    if (!file) return showError(new Error('Escolha o arquivo CSV primeiro.'));
-    try { const r = await api('/api/orcamento/importar-csv', { method: 'POST', body: { obraId: document.getElementById('csvObra').value, conteudo: await file.text() } });
-      showOk(`${r.importados} item(ns) importado(s).`); vOrcamento(); } catch (err) { showError(err); }
+      ${v.status === 'rascunho' && can('orcamento', 'approve') ? `<button type="button" data-aprovar-versao="${esc(v.id)}">Aprovar versão</button>` : ''}
+    </div>`).join('') || '<p class="muted">Nenhuma versão registrada.</p>'}
+  </section>`);
+  const recalcular = () => {
+    let custo = 0; let preco = 0;
+    itens.forEach((item) => {
+      const base = Number(item.quantidade || 0) * Number(item.precoUnitario || 0);
+      item.subtotal = Math.round(base * (1 + Number(item.bdiPercentual || 0) / 100) * 100) / 100;
+      custo += base; preco += item.subtotal;
+    });
+    document.querySelectorAll('.orcamento-item').forEach((el, i) => { const sub = el.querySelector('.orcamento-subtotal'); if (sub) sub.textContent = brl(itens[i].subtotal); });
+    const set = (sel, valor) => { const el = document.querySelector(sel); if (el) el.textContent = brl(valor); };
+    set('[data-total-custo]', custo); set('[data-total-bdi]', preco - custo); set('[data-total-preco]', preco); set('[data-total-orcado]', preco);
+    set('[data-total-saldo]', preco - Number(valores.realizado || 0));
   };
+  const ligarItens = () => {
+    document.querySelectorAll('.orcamento-item').forEach((el) => {
+      const indice = Number(el.dataset.indice);
+      el.querySelectorAll('[data-campo]').forEach((campo) => {
+        campo.oninput = () => {
+          itens[indice][campo.dataset.campo] = ['quantidade', 'precoUnitario', 'bdiPercentual'].includes(campo.dataset.campo) ? Number(campo.value || 0) : campo.value;
+          recalcular();
+        };
+      });
+      el.querySelectorAll('[data-mover]').forEach((botao) => {
+        botao.onclick = () => {
+          const destino = indice + Number(botao.dataset.mover);
+          if (destino < 0 || destino >= itens.length) return;
+          [itens[indice], itens[destino]] = [itens[destino], itens[indice]];
+          redesenharItens();
+        };
+      });
+      const remover = el.querySelector('[data-remover-item]');
+      if (remover) remover.onclick = () => { itens.splice(indice, 1); redesenharItens(); };
+      el.ondragstart = (e) => e.dataTransfer.setData('text/plain', String(indice));
+      el.ondragover = (e) => e.preventDefault();
+      el.ondrop = (e) => {
+        e.preventDefault();
+        const origem = Number(e.dataTransfer.getData('text/plain'));
+        if (Number.isNaN(origem) || origem === indice) return;
+        const [movido] = itens.splice(origem, 1); itens.splice(indice, 0, movido); redesenharItens();
+      };
+    });
+  };
+  const redesenharItens = () => {
+    document.getElementById('orcItens').innerHTML = itens.map(itemHtml).join('') || '<div class="vazio">Nenhum item nesta versão.</div>';
+    ligarItens(); recalcular();
+  };
+  ligarItens(); recalcular();
+  document.getElementById('orcObra').onchange = (e) => abrirSetor('orcamento', { obraId: e.target.value }, `Orçamento · ${obraNome(e.target.value)}`);
+  document.querySelectorAll('[data-orc-destino]').forEach((botao) => {
+    botao.onclick = () => {
+      const destino = botao.dataset.orcDestino;
+      if (destino === 'financeiro') abrirFinanceiro('lancamentos', null, '', { obraId: atual.obra.id, tipo: 'despesa', status: 'pago', titulo: `Realizado · ${atual.obra.nome}` });
+      else if (destino !== 'orcamento') abrirSetor(destino, { filtro: { obraId: atual.obra.id } }, `${MODULE_LABELS[destino]} · ${atual.obra.nome}`);
+    };
+  });
+  const adicionar = document.getElementById('orcAdicionar');
+  if (adicionar) adicionar.onclick = () => {
+    itens.push({ itemId: `novo-${Date.now()}`, categoria: 'Geral', descricao: '', unidade: 'un', quantidade: 1, precoUnitario: 0, bdiPercentual: 0, subtotal: 0 });
+    redesenharItens();
+  };
+  const salvar = document.getElementById('orcSalvar');
+  if (salvar) salvar.onclick = async () => {
+    const estado = document.querySelector('[data-orc-estado]');
+    salvar.disabled = true; if (estado) estado.textContent = 'Salvando revisão.';
+    try {
+      const r = await api(`/api/orcamentos/${atual.obra.id}/revisao`, { method: 'POST', body: {
+        itens, motivo: document.getElementById('orcMotivo').value, tipo: document.getElementById('orcTipo').value,
+      } });
+      showOk(r.versao.status === 'vigente' ? 'Revisão salva e vigente.' : 'Revisão salva como rascunho.');
+      vOrcamento();
+    } catch (err) { if (estado) estado.textContent = 'Erro ao salvar. Verifique os itens e tente novamente.'; showError(err); }
+    finally { salvar.disabled = false; }
+  };
+  document.querySelectorAll('[data-aprovar-versao]').forEach((botao) => {
+    botao.onclick = async () => {
+      try { await api(`/api/orcamento-versoes/${botao.dataset.aprovarVersao}/aprovar`, { method: 'POST', body: {} }); showOk('Versão aprovada.'); vOrcamento(); }
+      catch (err) { showError(err); }
+    };
+  });
 }
 
 async function vObraDetalhe() {
@@ -2226,7 +2469,7 @@ async function vObraDetalhe() {
       ['Endereço', esc(obra.endereco || '—')],
       obra.status ? ['Status', esc(obra.status)] : null,
       obra.responsavel ? ['Responsável', esc(obra.responsavel)] : null,
-      obra.dataInicio ? ['Início', esc(obra.dataInicio)] : null,
+      obra.dataInicio ? ['Início', fmtData(obra.dataInicio)] : null,
     ])}
     ${descricaoHtml(obra.observacoes)}${acoesRegistro('obras', obra)}</div>
   <div class="grade">
@@ -2248,7 +2491,7 @@ async function vObraDetalhe() {
       ${dadosLinhas([
         e.responsavel ? ['Responsável', esc(e.responsavel)] : null,
         e.status ? ['Status', esc(rotuloStatus(e.status))] : null,
-        ['Período', e.dataInicio || e.dataFim ? `${esc(e.dataInicio || '—')} a ${esc(e.dataFim || '—')}` : 'Sem datas'],
+        ['Período', e.dataInicio || e.dataFim ? `${fmtData(e.dataInicio || '—')} a ${fmtData(e.dataFim || '—')}` : 'Sem datas'],
       ])}${acoesEtapa(obra, e)}</div>`).join('')
       || '<div class="vazio">Nenhuma etapa cadastrada.</div>'}
   </div>
@@ -2257,7 +2500,7 @@ async function vObraDetalhe() {
     ${orc.map((i) => `<tr><td>${esc(i.categoria)}</td><td>${brl(i.valorPrevisto)}</td><td>${brl(i.realizado)}</td><td>${brl(i.diferenca)}</td></tr>`).join('')}</table>` : ''}
   <h2>Diário e fotos</h2><div class="grade">
     ${diario.itens.map((x) => `<div class="cartao">${x.foto ? `<img class="foto" src="/uploads/${esc(x.foto)}" alt="Foto da obra">` : ''}
-      ${dadosLinhas([['Data', esc(x.data)], ['Responsável', esc(x.autorNome)]])}<p class="descricao">${esc(x.concluidoHoje)}</p>${acoesRegistro('diario', x)}</div>`).join('')
+      ${dadosLinhas([['Data', fmtData(x.data)], ['Responsável', esc(x.autorNome)]])}<p class="descricao">${esc(x.concluidoHoje)}</p>${acoesRegistro('diario', x)}</div>`).join('')
       || '<div class="vazio">Nenhum diário ainda.</div>'}
   </div>
   <h2>Medições</h2><div class="grade">
@@ -2286,7 +2529,7 @@ async function vCrm() {
   const { itens } = await api('/api/oportunidades');
   const hoje = new Date().toISOString().slice(0, 10);
   content(`<h2>Comercial / CRM — funil de oportunidades</h2>
-  ${can('crm', 'edit') ? `<form class="cartao" id="f"><h3>Nova oportunidade / lead</h3>
+  ${can('crm', 'create') ? `<form class="cartao" id="f"><h3>Nova oportunidade / lead</h3>
     <label>Oportunidade<input name="nome" required placeholder="Ex.: reforma de fachada — condomínio"></label>
     <div class="linha"><label>Contato<input name="contato"></label><label>Telefone/WhatsApp<input name="telefone"></label></div>
     <div class="linha"><label>E-mail<input name="email" type="email"></label>
@@ -2355,7 +2598,7 @@ async function vQualidade() {
   const [checks, pend] = await Promise.all([api('/api/checklists'), api('/api/pendencias')]);
   const hoje = new Date().toISOString().slice(0, 10);
   content(`<h2>Qualidade e segurança — checklists e pendências</h2>
-  ${can('qualidade', 'edit') ? `<form class="cartao" id="f"><h3>Novo checklist de fiscalização</h3>
+  ${can('qualidade', 'create') ? `<form class="cartao" id="f"><h3>Novo checklist de fiscalização</h3>
     <label>Obra<select name="obraId" required>${obraOptions()}</select></label>
     <div class="linha"><label>Título<input name="titulo" required placeholder="Ex.: inspeção de alvenaria"></label>
     <label>Tipo<select name="tipo"><option value="qualidade">Qualidade</option><option value="seguranca">Segurança</option></select></label></div>
@@ -2422,7 +2665,7 @@ async function vContratos() {
   const hoje = new Date().toISOString().slice(0, 10);
   const em30 = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
   content(`<h2>Contratos</h2>
-    ${can('contratos', 'edit') ? `<form class="cartao" id="f"><h3>Novo contrato</h3>
+    ${can('contratos', 'create') ? `<form class="cartao" id="f"><h3>Novo contrato</h3>
     <label>Título<input name="titulo" required placeholder="Ex.: contrato de empreitada"></label>
     <div class="linha"><label>Parte (cliente/fornecedor)<input name="parteNome"></label>
     <label>Tipo<select name="tipo"><option>Cliente</option><option>Fornecedor</option><option>Empreiteiro</option><option>Locação</option><option>Outro</option></select></label></div>
@@ -2446,7 +2689,15 @@ async function vContratos() {
       (c.aditivos || []).length ? ['Aditivos', c.aditivos.length] : null,
       c.garantiaAte ? ['Garantia até', esc(c.garantiaAte)] : (c.garantiaMeses ? ['Garantia', `${esc(c.garantiaMeses)} mês(es)`] : null),
     ])}
-    ${(c.aditivos || []).length ? detalhesHtml('Aditivos', dadosLinhas(c.aditivos.map((a) => [`${a.data || 'Aditivo'} — ${a.descricao || ''}`, `${brl(a.valorImpacto)}<small> · ${esc(a.prazoDias)} dia(s)</small>`]))) : ''}
+    ${(c.aditivos || []).map((a) => `<form class="aditivo-editar" data-contrato="${esc(c.id)}" data-aditivo="${esc(a.id || '')}">
+      <h4>Aditivo · ${fmtData(a.data)}</h4>
+      <label>Descrição<input name="descricao" value="${esc(a.descricao || '')}" ${can('contratos', 'edit') ? '' : 'disabled'}></label>
+      <div class="linha"><label>Impacto no valor<input name="valorImpacto" type="number" step="0.01" value="${esc(a.valorImpacto ?? 0)}" ${can('contratos', 'edit') ? '' : 'disabled'}></label>
+      <label>Prazo (dias)<input name="prazoDias" type="number" value="${esc(a.prazoDias ?? 0)}" ${can('contratos', 'edit') ? '' : 'disabled'}></label>
+      <label>Data<input name="data" type="date" value="${esc(a.data || '')}" ${can('contratos', 'edit') ? '' : 'disabled'}></label></div>
+      ${can('contratos', 'edit') ? '<button class="secundario">Salvar aditivo</button>' : ''}
+      ${can('contratos', 'delete') ? `<button type="button" class="perigo" data-excluir-aditivo="${esc(c.id)}:${esc(a.id || '')}">Excluir aditivo</button>` : ''}
+    </form>`).join('')}
     <div class="chips"><span class="selo ${c.statusAssinatura === 'assinado' ? 'aprovada' : 'pendente'}">Assinatura: ${esc(rotuloStatus(c.statusAssinatura || 'pendente'))}</span></div>
     ${can('contratos', 'edit') ? `<div class="linha" style="margin-top:.6rem"><select data-assinatura="${c.id}">
       ${['pendente', 'enviado', 'assinado'].map((v) => `<option value="${v}" ${v === c.statusAssinatura ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
@@ -2463,6 +2714,16 @@ async function vContratos() {
   document.querySelectorAll('select[data-assinatura]').forEach((sel) => {
     sel.onchange = async () => { await api(`/api/contratos/${sel.dataset.assinatura}`, { method: 'PATCH', body: { statusAssinatura: sel.value } }); vContratos(); };
   });
+  document.querySelectorAll('form.aditivo-editar').forEach((form) => {
+    form.onsubmit = async (e) => { e.preventDefault(); try { await api(`/api/contratos/${form.dataset.contrato}/aditivos/${form.dataset.aditivo}`, { method: 'PATCH', body: formData(form) }); showOk('Aditivo atualizado.'); vContratos(); } catch (err) { showError(err); } };
+  });
+  document.querySelectorAll('[data-excluir-aditivo]').forEach((botao) => {
+    botao.onclick = async () => {
+      if (!confirm('Excluir este aditivo?')) return;
+      const [contratoId, aditivoId] = botao.dataset.excluirAditivo.split(':');
+      try { await api(`/api/contratos/${contratoId}/aditivos/${aditivoId}`, { method: 'DELETE' }); showOk('Aditivo excluído.'); vContratos(); } catch (err) { showError(err); }
+    };
+  });
   document.querySelectorAll('form.aditivo').forEach((form) => {
     form.onsubmit = async (e) => { e.preventDefault(); try { await api(`/api/contratos/${form.dataset.id}/aditivos`, { method: 'POST', body: formData(form) }); showOk('Aditivo registrado.'); vContratos(); } catch (err) { showError(err); } };
   });
@@ -2471,7 +2732,7 @@ async function vContratos() {
 async function vComposicoes() {
   const { itens } = await api('/api/composicoes');
   content(`<h2>Composições de custo unitário</h2>
-    ${can('composicoes', 'edit') ? `<form class="cartao" id="f"><h3>Nova composição</h3>
+    ${can('composicoes', 'create') ? `<form class="cartao" id="f"><h3>Nova composição</h3>
     <div class="linha"><label>Código<input name="codigo" placeholder="Ex.: 0001"></label>
     <label>Unidade<input name="unidade" placeholder="m², m³, un"></label>
     <label>Fonte<input name="fonte" placeholder="Própria, SINAPI importado"></label></div>
@@ -2525,22 +2786,22 @@ async function vIndicadores() {
   const semBase = '<span class="muted">sem base suficiente</span>';
   content(`<h2>Indicadores (BI)</h2>
   <div class="grade">
-    <div class="cartao"><h3>Saldo em conta</h3><div class="valor">${brl(emp.saldoBancario ? emp.saldoBancario.dinheiroEmContaHoje ?? emp.saldoBancario.saldoBancario : 0)}</div>
+    <div class="cartao"><h3><button type="button" class="botao-texto" data-ind-acao="financeiro:bancos">Saldo em conta</button></h3><div class="valor">${brl(emp.saldoBancario ? emp.saldoBancario.dinheiroEmContaHoje ?? emp.saldoBancario.saldoBancario : 0)}</div>
       ${dadosLinhas([['Recebido', brl(emp.saldoBancario ? emp.saldoBancario.recebidoHistorico : 0)], ['A receber', brl(emp.saldoBancario ? emp.saldoBancario.aReceber : 0)]])}</div>
-    <div class="cartao"><h3>Break-even mensal</h3><div class="valor">${emp.breakEven && emp.breakEven.mensal !== null ? brl(emp.breakEven.mensal) : '—'}</div>
+    <div class="cartao"><h3><button type="button" class="botao-texto" data-ind-acao="financeiro:dre">Break-even mensal</button></h3><div class="valor">${emp.breakEven && emp.breakEven.mensal !== null ? brl(emp.breakEven.mensal) : '—'}</div>
       ${emp.breakEven && emp.breakEven.mensal !== null ? dadosLinhas([['Custos fixos mensais', brl(emp.breakEven.custoFixoMensal)], ['Custos variáveis', `${emp.breakEven.razaoVariavelPercentual}%`]]) : '<p class="muted">Sem base suficiente.</p>'}</div>
-    <div class="cartao"><h3>Burn rate / runway</h3><div class="valor">${emp.burnRateMensal === null || emp.burnRateMensal === undefined ? '—' : brl(emp.burnRateMensal) + '/mês'}</div>
+    <div class="cartao"><h3><button type="button" class="botao-texto" data-ind-acao="financeiro:fluxo">Burn rate / runway</button></h3><div class="valor">${emp.burnRateMensal === null || emp.burnRateMensal === undefined ? '—' : brl(emp.burnRateMensal) + '/mês'}</div>
       ${emp.burnRateMensal === null || emp.burnRateMensal === undefined ? '<p class="muted">Sem base suficiente.</p>' : emp.runwaySemQueima ? '<p class="muted">Sem queima líquida nos últimos 90 dias.</p>' : dadosLinhas([['Runway com o saldo', `${emp.runwayMeses} mês(es)`]])}</div>
-    <div class="cartao"><h3>Ticket médio</h3><div class="valor">${emp.ticketMedioPropostasAprovadas === null || emp.ticketMedioPropostasAprovadas === undefined ? '—' : brl(emp.ticketMedioPropostasAprovadas)}</div>
+    <div class="cartao"><h3><button type="button" class="botao-texto" data-ind-acao="setor:propostas:aprovada">Ticket médio</button></h3><div class="valor">${emp.ticketMedioPropostasAprovadas === null || emp.ticketMedioPropostasAprovadas === undefined ? '—' : brl(emp.ticketMedioPropostasAprovadas)}</div>
       <p class="valor-rotulo">Propostas aprovadas</p>${emp.ticketMedioObras ? dadosLinhas([['Ticket médio das obras', brl(emp.ticketMedioObras)]]) : ''}</div>
-    <div class="cartao"><h3>Pós-venda / NPS</h3><div class="valor">${emp.posvenda && emp.posvenda.npsMedio !== null ? emp.posvenda.npsMedio : '—'}</div>
+    <div class="cartao"><h3><button type="button" class="botao-texto" data-ind-acao="setor:posvenda">Pós-venda / NPS</button></h3><div class="valor">${emp.posvenda && emp.posvenda.npsMedio !== null ? emp.posvenda.npsMedio : '—'}</div>
       ${emp.posvenda ? dadosGrade([['Chamados abertos', emp.posvenda.abertas], ['Vencidos', emp.posvenda.vencidas], ['Respostas de NPS', emp.posvenda.npsRespostas]]) : ''}</div>
-    <div class="cartao"><h3>Turnover (12 meses)</h3><div class="valor">${emp.rh && emp.rh.turnover12MesesPercentual !== null ? emp.rh.turnover12MesesPercentual + '%' : '—'}</div>
+    <div class="cartao"><h3><button type="button" class="botao-texto" data-ind-acao="setor:rh">Turnover (12 meses)</button></h3><div class="valor">${emp.rh && emp.rh.turnover12MesesPercentual !== null ? emp.rh.turnover12MesesPercentual + '%' : '—'}</div>
       ${emp.rh ? dadosGrade([['Funcionários ativos', emp.rh.ativos], ['Desligamentos em 12 meses', emp.rh.desligados12Meses]]) : ''}</div>
     ${faturamentoHtml(d.faturamento || emp.faturamento)}
     ${emp.metas ? metasHtml(emp.metas) : ''}
   </div>
-  ${can('financeiro', 'edit') ? `<form class="cartao" id="fmeta" style="margin-top:1rem"><h3>Meta mensal simples</h3>
+  ${can('financeiro', 'create') ? `<form class="cartao" id="fmeta" style="margin-top:1rem"><h3>Meta mensal simples</h3>
     <div class="linha"><label>Mês<input name="mes" type="month" value="${esc(emp.metas ? emp.metas.mes : '')}" required></label>
     <label>Receita recebida (R$)<input name="receitaMeta" type="number" step="0.01" min="0"></label>
     <label>Margem (%)<input name="margemMeta" type="number" step="0.01"></label></div>
@@ -2553,22 +2814,22 @@ async function vIndicadores() {
   <div class="grade" style="margin-top:1rem">
     <div class="cartao"><h3>Propostas</h3><div class="valor">${d.propostas.taxaConversaoPercentual === null ? '—' : d.propostas.taxaConversaoPercentual + '%'}</div>
       <p class="valor-rotulo">Taxa de conversão</p>${dadosGrade([['Ganhas', `${d.propostas.ganhas}<small>${brl(d.propostas.valorGanho)}</small>`], ['Perdidas', `${d.propostas.perdidas}<small>${brl(d.propostas.valorPerdido)}</small>`], ['Pendentes', d.propostas.pendentes]])}</div>
-    <div class="cartao"><h3>Cronograma</h3><div class="valor">${d.cronograma.etapasAtrasadas}</div>
+    <div class="cartao"><h3><button type="button" class="botao-texto" data-ind-acao="setor:cronograma">Cronograma</button></h3><div class="valor">${d.cronograma.etapasAtrasadas}</div>
       <p class="valor-rotulo">Etapas atrasadas</p>${dadosLinhas([['Atraso médio', `${esc(d.cronograma.atrasoMedioDias)} dia(s)`]])}</div>
-    <div class="cartao ${d.contasVencidas.quantidade ? 'alerta' : ''}"><h3>Contas vencidas</h3><div class="valor">${brl(d.contasVencidas.valor)}</div>
+    <div class="cartao ${d.contasVencidas.quantidade ? 'alerta' : ''}"><h3><button type="button" class="botao-texto" data-ind-acao="financeiro:pagar">Contas vencidas</button></h3><div class="valor">${brl(d.contasVencidas.valor)}</div>
       ${dadosLinhas([['Lançamentos vencidos', d.contasVencidas.quantidade]])}</div>
     <div class="cartao ${d.estoqueCritico ? 'alerta' : ''}"><h3>Estoque crítico</h3><div class="valor">${d.estoqueCritico}</div>
       <p class="valor-rotulo">Insumos no mínimo ou abaixo</p></div>
-    <div class="cartao"><h3>Funil comercial</h3><div class="valor">${brl(d.crm.valorFunil)}</div>
+    <div class="cartao"><h3><button type="button" class="botao-texto" data-ind-acao="setor:crm">Funil comercial</button></h3><div class="valor">${brl(d.crm.valorFunil)}</div>
       ${dadosGrade([['Oportunidades abertas', d.crm.oportunidadesAbertas], ['Follow-ups vencidos', d.crm.followUpsVencidos]])}</div>
-    <div class="cartao"><h3>Contratos e pendências</h3><div class="valor">${d.contratosVencendo} / ${d.pendenciasAbertas}</div>
+    <div class="cartao"><h3><button type="button" class="botao-texto" data-ind-acao="setor:qualidade:aberta">Contratos e pendências</button></h3><div class="valor">${d.contratosVencendo} / ${d.pendenciasAbertas}</div>
       ${dadosGrade([['Contratos vencendo em 30 dias', d.contratosVencendo], ['Pendências de qualidade', d.pendenciasAbertas]])}</div>
   </div>
   ${d.cicloCaixa ? `<div style="margin-top:1rem">${cicloCaixaHtml(d.cicloCaixa, true)}</div>` : ''}
   <h2>Margem e custo por obra</h2>
   ${detalhesHtml('Como ler', '<p class="texto-explicativo">Realizado usa só pago/recebido. Previsto inclui contas em aberto. Margem bruta desconta custo direto e impostos; líquida desconta tudo.</p>')}
   <div class="grade cartoes-mobile">${d.porObra.map((o) => `<div class="cartao">
-    <div class="item-resumo"><h3>${esc(o.obraNome)}</h3>${o.obraStatus ? chipsHtml([{ texto: rotuloStatus(o.obraStatus) }]) : ''}</div>
+    <div class="item-resumo"><h3><button type="button" class="botao-texto" data-obra-indicador="${esc(o.obraId || '')}">${esc(o.obraNome)}</button></h3>${o.obraStatus ? chipsHtml([{ texto: rotuloStatus(o.obraStatus) }]) : ''}</div>
     <div class="valor">${brl(o.resultadoRealizado)}</div><p class="valor-rotulo">Resultado realizado</p>
     ${dadosGrade([
       ['Progresso', `${o.progresso}%`],
@@ -2615,7 +2876,15 @@ async function vIndicadores() {
     <td>${f.leadTimeMedioDias === null ? 'sem entrega registrada' : f.leadTimeMedioDias + ' dia(s)'}</td>
     <td>${f.atrasoMedioDias === null ? '—' : f.atrasoMedioDias + ' dia(s)'}</td>
     <td>${f.entregasNoPrazoPercentual === null ? '—' : f.entregasNoPrazoPercentual + '%'}</td></tr>`).join('') || '<tr><td colspan="5">Registre pedido, promessa e entrega em Compras.</td></tr>'}</table></div>
-  <p style="margin-top:1rem"><a class="btn" href="/api/indicadores/exportar.csv">Exportar indicadores (CSV)</a></p>`);
+  ${can('indicadores', 'export') ? '<p style="margin-top:1rem"><a class="btn" href="/api/indicadores/exportar.csv">Exportar indicadores (CSV)</a></p>' : ''}`);
+  document.querySelectorAll('[data-ind-acao]').forEach((botao) => {
+    botao.onclick = () => {
+      const [tipo, destino, filtro] = botao.dataset.indAcao.split(':');
+      if (tipo === 'financeiro') abrirFinanceiro(destino);
+      else if (can(destino)) abrirSetor(destino, filtro ? { filtro: { status: filtro } } : {}, filtro ? `${MODULE_LABELS[destino]} · ${rotuloStatus(filtro)}` : '');
+    };
+  });
+  document.querySelectorAll('[data-obra-indicador]').forEach((botao) => { botao.onclick = () => abrirObra(botao.dataset.obraIndicador); });
   const fmeta = document.getElementById('fmeta');
   if (fmeta) fmeta.onsubmit = async (e) => { e.preventDefault(); await api('/api/metas', { method: 'POST', body: formData(fmeta) }); showOk('Meta salva.'); vIndicadores(); };
 }
@@ -2654,7 +2923,7 @@ async function vPosvenda() {
   content(`<h2>Pós-venda, garantia e assistência técnica</h2>
   <section class="metricas"><div class="metrica"><span>Chamados abertos</span><strong>${itens.filter((i) => i.status !== 'concluida').length}</strong></div>
   <div class="metrica"><span>NPS médio</span><strong>${nps.length ? (nps.reduce((a, i) => a + Number(i.nps), 0) / nps.length).toFixed(1) : '—'}</strong>${nps.length ? `<small>${nps.length} resposta(s)</small>` : ''}</div></section>
-  ${can('posvenda', 'edit') ? `<form class="cartao" id="f"><h3>Novo chamado</h3>
+  ${can('posvenda', 'create') ? `<form class="cartao" id="f"><h3>Novo chamado</h3>
     <label>Chamado<input name="titulo" required placeholder="Ex.: vazamento no banheiro entregue"></label>
     <div class="linha"><label>Obra<select name="obraId"><option value="">Empresa (geral)</option>${obraOptions()}</select></label>
     <label>Cliente<input name="clienteNome"></label>
@@ -2671,7 +2940,7 @@ async function vPosvenda() {
       i.clienteNome ? ['Cliente', esc(i.clienteNome)] : null,
       ['Tipo', esc(rotuloStatus(i.tipo || '—'))],
       ['Responsável', esc(i.responsavel || '—')],
-      ['Prazo', `${esc(i.prazo || '—')}${i.status !== 'concluida' && i.prazo && i.prazo < hoje ? '<small>Vencido</small>' : ''}`],
+      ['Prazo', `${fmtData(i.prazo || '—')}${i.status !== 'concluida' && i.prazo && i.prazo < hoje ? '<small>Vencido</small>' : ''}`],
       i.slaHoras ? ['SLA', `${esc(i.slaHoras)}h`] : null,
     ])}
     ${descricaoHtml(i.descricao, 'Descrição')}
@@ -2698,7 +2967,7 @@ async function vRh() {
   const em30Rh = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
   content(`<h2>RH / Controle de funcionários</h2>
   ${detalhesHtml('Como funciona', '<p class="texto-explicativo">A presença do dia vem do diário enviado pelo encarregado. Aqui o RH mantém a ficha e a avaliação da equipe.</p>')}
-  ${can('rh', 'edit') ? `<form class="cartao" id="f"><h3>Novo funcionário (ficha)</h3>
+  ${can('rh', 'create') ? `<form class="cartao" id="f"><h3>Novo funcionário (ficha)</h3>
     <label>Nome<input name="nome" required></label>
     <div class="linha"><label>Cargo/função<input name="cargo" placeholder="Pedreiro, ajudante"></label>
     <label>Obra atual<select name="obraId"><option value="">—</option>${obraOptions()}</select></label></div>
@@ -2726,7 +2995,7 @@ async function vRh() {
     ${dadosLinhas(rhDocs.itens.filter((d) => d.validade && d.validade <= em30Rh).map((d) => [`${d.nome} — ${d.tipo}`, esc(d.validade)]))}</div>` : ''}
   ${presencas.itens.length ? `<h2>Presenças recentes</h2><div class="grade">
     ${presencas.itens.slice(-12).reverse().map((x) => `<div class="cartao"><h3>${esc(x.nome)}</h3>
-      ${dadosLinhas([['Data', esc(x.data)], x.obraId ? ['Obra', esc(obraNome(x.obraId))] : null])}
+      ${dadosLinhas([['Data', fmtData(x.data)], x.obraId ? ['Obra', esc(obraNome(x.obraId))] : null])}
       <div class="chips"><span class="selo ${x.status === 'presente' ? 'aprovada' : x.status === 'falta' ? 'recusada' : 'pendente'}">${esc(rotuloStatus(x.status))}</span></div>${acoesRegistro('presencas', x)}</div>`).join('')}</div>` : ''}
   ${rhDocs.itens.length ? `<h2>Documentos da equipe</h2><div class="grade">
     ${rhDocs.itens.map((d) => `<div class="cartao"><h3>${esc(d.nome)} — ${esc(d.tipo)}</h3>
@@ -2745,7 +3014,7 @@ async function vRh() {
       i.nrVencimento ? ['NR vence', esc(i.nrVencimento)] : null,
     ])}
     ${i.avaliacao ? `<h4 class="subsecao">Avaliação</h4>${descricaoHtml(i.avaliacao, 'Avaliação completa')}` : ''}
-    ${can('rh', 'edit') ? `<form class="avaliar" data-id="${i.id}"><label>Atualizar avaliação<textarea name="avaliacao" rows="2">${esc(i.avaliacao || '')}</textarea></label>
+    ${can('rh', 'create') ? `<form class="avaliar" data-id="${i.id}"><label>Atualizar avaliação<textarea name="avaliacao" rows="2">${esc(i.avaliacao || '')}</textarea></label>
       <div class="linha"><label>Desligamento<input name="desligamento" type="date" value="${esc(i.desligamento || '')}"></label>
       <label>Motivo<input name="motivoDesligamento" value="${esc(i.motivoDesligamento || '')}"></label></div>
       <button class="secundario">Salvar ficha</button></form>` : ''}
@@ -2762,19 +3031,19 @@ async function vRh() {
   if (frhdoc) frhdoc.onsubmit = async (e) => { e.preventDefault(); await api('/api/rhDocumentos', { method: 'POST', body: formData(frhdoc) }); vRh(); };
 }
 
-function permCheckboxes(prefix, perms) {
-  return `<div class="perm-grade"><strong>Módulo</strong><strong>Ver</strong><strong>Editar</strong>
-  ${meta.modules.map((m) => `<span>${MODULE_LABELS[m]}</span>
-    <input type="checkbox" name="${prefix}-view-${m}" ${perms[m] && perms[m].view ? 'checked' : ''}>
-    <input type="checkbox" name="${prefix}-edit-${m}" ${perms[m] && perms[m].edit ? 'checked' : ''}>`).join('')}</div>`;
+const ACOES_PERMISSAO = [['view', 'Ver'], ['create', 'Criar'], ['edit', 'Editar'], ['delete', 'Excluir'], ['approve', 'Aprovar'], ['export', 'Exportar']];
+function permCheckboxes(prefix, perms = {}) {
+  return `<div class="perm-grade"><strong>Módulo</strong>${ACOES_PERMISSAO.map(([, rotulo]) => `<strong>${rotulo}</strong>`).join('')}
+  ${meta.modules.map((m) => `<span>${MODULE_LABELS[m]}</span>${ACOES_PERMISSAO.map(([acao]) => `<input type="checkbox" aria-label="${MODULE_LABELS[m]}: ${acao}" name="${prefix}-${acao}-${m}" ${perms[m] && perms[m][acao] ? 'checked' : ''}>`).join('')}`).join('')}</div>`;
 }
 function readPerms(form, prefix) {
   const out = {};
   for (const m of meta.modules) {
-    out[m] = {
-      view: !!form.querySelector(`[name="${prefix}-view-${m}"]`).checked,
-      edit: !!form.querySelector(`[name="${prefix}-edit-${m}"]`).checked,
-    };
+    out[m] = {};
+    for (const [acao] of ACOES_PERMISSAO) {
+      const campo = form.querySelector(`[name="${prefix}-${acao}-${m}"]`);
+      out[m][acao] = !!(campo && campo.checked);
+    }
   }
   return out;
 }
@@ -2786,8 +3055,13 @@ const readObras = (form, prefix) => [...form.querySelectorAll(`[name="${prefix}-
 
 async function vUsuarios() {
   await loadObras();
-  const { itens } = await api('/api/usuarios');
+  const [{ itens }, matriz] = await Promise.all([api('/api/usuarios'), api('/api/permissoes-cargos').catch(() => null)]);
+  const cargoMatriz = (abaAtiva() && abaAtiva().params && abaAtiva().params.cargoMatriz) || 'encarregado';
   content(`<h2>Funcionários e acessos</h2>
+  ${matriz ? `<form class="cartao" id="fmatriz"><h3>Permissões por cargo</h3>
+    <label>Cargo<select id="cargoMatriz">${matriz.cargos.filter((r) => r !== 'dono').map((r) => `<option value="${r}" ${r === cargoMatriz ? 'selected' : ''}>${ROLE_LABELS[r] || r}</option>`).join('')}</select></label>
+    <div id="matrizPerms">${permCheckboxes('matriz', matriz.matriz[cargoMatriz] || {})}</div>
+    ${me.cargo === 'dono' ? '<button>Salvar matriz do cargo</button>' : '<p class="muted">Somente a Diretoria altera a matriz.</p>'}</form>` : ''}
   ${detalhesHtml('Como funciona', '<p class="texto-explicativo">Cada um entra com seu e-mail e senha. Defina cargo, módulos e obras de cada funcionário.</p>')}
   <form class="cartao" id="fconvite"><h3>Convidar funcionário</h3>
     <label>Nome<input name="nome" required></label>
@@ -2817,6 +3091,16 @@ async function vUsuarios() {
       <button class="secundario">Salvar acessos</button>
     </form><button class="botao-texto reset-senha" data-id="${u.id}">Gerar link de nova senha</button><p class="muted reset-link"></p>
     ${me.cargo === 'dono' && u.id !== me.id ? `<button type="button" class="perigo excluir-usuario" data-id="${u.id}">Excluir login</button>` : ''}</div>`).join('')}</div>`);
+  const seletorMatriz = document.getElementById('cargoMatriz');
+  if (seletorMatriz) seletorMatriz.onchange = () => abrirSetor('usuarios', { cargoMatriz: seletorMatriz.value }, `Acessos · ${ROLE_LABELS[seletorMatriz.value]}`);
+  const formMatriz = document.getElementById('fmatriz');
+  if (formMatriz && me.cargo === 'dono') formMatriz.onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await api('/api/permissoes-cargos', { method: 'PUT', body: { matriz: { [seletorMatriz.value]: readPerms(formMatriz, 'matriz') } } });
+      showOk('Matriz do cargo atualizada.'); vUsuarios();
+    } catch (err) { showError(err); }
+  };
   document.getElementById('fconvite').onsubmit = async (e) => {
     e.preventDefault(); const form = e.target; const d = formData(form);
     try {
@@ -2932,13 +3216,26 @@ async function vConta() {
 }
 
 async function vAuditoria() {
-  const { itens } = await api('/api/auditoria');
+  const [{ itens }, lixeira] = await Promise.all([api('/api/auditoria'), api('/api/lixeira').catch(() => ({ itens: [] }))]);
+  const alteracoes = (a) => (a.alteracoes || []).length
+    ? detalhesHtml('Alterações', dadosLinhas(a.alteracoes.map((x) => [x.campo, `${esc(JSON.stringify(x.antes))} para ${esc(JSON.stringify(x.depois))}`])))
+    : '';
   content(`<h2>Auditoria</h2>
+  ${lixeira.itens.length ? `<section class="cartao"><h3>Lixeira</h3>${lixeira.itens.map((item) => `<div class="versao-linha">
+    <strong>${esc(item.colecao)}</strong>${dadosLinhas([['Excluído por', esc(item.excluidoPorNome || '—')], ['Excluído em', esc(new Date(item.excluidoEm).toLocaleString('pt-BR'))], ['Purga após', fmtData(item.purgaApos)]])}
+    <div class="linha"><button type="button" class="secundario" data-restaurar-lixeira="${esc(item.id)}">Restaurar</button>
+    ${me.cargo === 'dono' ? `<button type="button" class="perigo" data-purgar-lixeira="${esc(item.id)}">Purgar</button>` : ''}</div></div>`).join('')}</section>` : ''}
   <div class="grade cartoes-mobile">${itens.map((a) => `<div class="cartao"><h3>${esc(a.usuarioNome)}</h3>
-    ${dadosLinhas([['Quando', esc(new Date(a.em).toLocaleString('pt-BR'))]])}
-    <p class="descricao">${esc(a.detalhe)}</p></div>`).join('') || '<div class="vazio">Nenhum registro ainda.</div>'}</div>
+    ${dadosLinhas([['Quando', esc(new Date(a.em).toLocaleString('pt-BR'))], a.cargo ? ['Cargo', esc(ROLE_LABELS[a.cargo] || a.cargo)] : null, a.colecao ? ['Registro', esc(a.colecao)] : null])}
+    <p class="descricao">${esc(a.detalhe)}</p>${alteracoes(a)}</div>`).join('') || '<div class="vazio">Nenhum registro ainda.</div>'}</div>
   <div class="tabela-desktop"><table><tr><th>Quando</th><th>Quem</th><th>O quê</th></tr>
-  ${itens.map((a) => `<tr><td>${esc(new Date(a.em).toLocaleString('pt-BR'))}</td><td>${esc(a.usuarioNome)}</td><td>${esc(a.detalhe)}</td></tr>`).join('')}</table></div>`);
+  ${itens.map((a) => `<tr><td>${esc(new Date(a.em).toLocaleString('pt-BR'))}</td><td>${esc(a.usuarioNome)}</td><td>${esc(a.detalhe)}${alteracoes(a)}</td></tr>`).join('')}</table></div>`);
+  document.querySelectorAll('[data-restaurar-lixeira]').forEach((botao) => {
+    botao.onclick = async () => { try { await api(`/api/lixeira/${botao.dataset.restaurarLixeira}/restaurar`, { method: 'POST', body: {} }); showOk('Registro restaurado.'); vAuditoria(); } catch (err) { showError(err); } };
+  });
+  document.querySelectorAll('[data-purgar-lixeira]').forEach((botao) => {
+    botao.onclick = async () => { if (!confirm('Purgar definitivamente este registro?')) return; try { await api(`/api/lixeira/${botao.dataset.purgarLixeira}`, { method: 'DELETE' }); showOk('Registro purgado.'); vAuditoria(); } catch (err) { showError(err); } };
+  });
 }
 
 (async function init() {

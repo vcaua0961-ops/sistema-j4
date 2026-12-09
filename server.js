@@ -38,27 +38,36 @@ fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 fs.mkdirSync(BACKUP_DIR, { recursive: true });
 
 const MODULES = ['dashboard', 'crm', 'propostas', 'obras', 'cronograma', 'diario', 'qualidade', 'compras', 'cotacoes', 'estoque', 'tarefas', 'medicoes', 'documentos', 'contratos', 'composicoes', 'orcamento', 'financeiro', 'indicadores', 'clientes', 'fornecedores', 'posvenda', 'rh', 'usuarios', 'auditoria'];
-const ROLES = ['dono', 'engenheiro', 'encarregado', 'financeiro', 'compras', 'rh', 'campo'];
+const ROLES = ['dono', 'comercial', 'orcamentista', 'engenheiro', 'encarregado', 'financeiro', 'administrativo', 'compras', 'rh', 'campo'];
+const ACOES = ['view', 'create', 'edit', 'delete', 'approve', 'export'];
 
 function perms(spec) {
   const out = {};
-  for (const m of MODULES) out[m] = { view: false, edit: false };
+  for (const m of MODULES) out[m] = Object.fromEntries(ACOES.map((a) => [a, false]));
+  const letras = { V: 'view', C: 'create', E: 'edit', X: 'delete', A: 'approve', P: 'export' };
   for (const [m, level] of Object.entries(spec)) {
-    out[m] = { view: true, edit: level === 'edit' };
+    if (!out[m]) continue;
+    if (level === 'view') out[m].view = true;
+    else if (level === 'edit') { out[m].view = true; out[m].create = true; out[m].edit = true; out[m].delete = true; }
+    else for (const letra of String(level)) if (letras[letra]) out[m][letras[letra]] = true;
+    if (ACOES.some((a) => a !== 'view' && out[m][a])) out[m].view = true;
   }
   return out;
 }
 const ROLE_PERMS = {
-  dono: perms(Object.fromEntries(MODULES.map((m) => [m, 'edit']))),
-  engenheiro: perms({ dashboard: 'view', crm: 'view', propostas: 'edit', obras: 'edit', cronograma: 'edit', diario: 'edit', qualidade: 'edit', compras: 'edit', cotacoes: 'edit', estoque: 'view', tarefas: 'edit', medicoes: 'edit', documentos: 'edit', contratos: 'view', composicoes: 'edit', orcamento: 'edit', financeiro: 'view', indicadores: 'view', clientes: 'edit', fornecedores: 'view', posvenda: 'edit', rh: 'view' }),
-  encarregado: perms({ dashboard: 'view', obras: 'view', cronograma: 'view', diario: 'edit', qualidade: 'edit', compras: 'edit', estoque: 'view', tarefas: 'edit', documentos: 'view', posvenda: 'view' }),
-  financeiro: perms({ dashboard: 'view', crm: 'view', propostas: 'view', obras: 'view', cronograma: 'view', compras: 'view', cotacoes: 'view', estoque: 'view', tarefas: 'view', medicoes: 'view', documentos: 'view', contratos: 'edit', composicoes: 'view', orcamento: 'view', financeiro: 'edit', indicadores: 'view', clientes: 'edit', fornecedores: 'edit', posvenda: 'view' }),
-  compras: perms({ dashboard: 'view', obras: 'view', cronograma: 'view', compras: 'edit', cotacoes: 'edit', estoque: 'edit', tarefas: 'view', documentos: 'view', composicoes: 'view', orcamento: 'view', fornecedores: 'edit', financeiro: 'view' }),
-  rh: perms({ dashboard: 'view', obras: 'view', cronograma: 'view', diario: 'view', qualidade: 'view', tarefas: 'edit', documentos: 'view', posvenda: 'view', rh: 'edit' }),
-  campo: perms({ dashboard: 'view', obras: 'view', cronograma: 'view', diario: 'edit', qualidade: 'view', estoque: 'view', tarefas: 'view' }),
+  dono: perms(Object.fromEntries(MODULES.map((m) => [m, 'VCEXAP']))),
+  comercial: perms({ dashboard: 'V', crm: 'VCEAP', propostas: 'VCEAP', clientes: 'VCEAP', obras: 'V', cronograma: 'V', medicoes: 'V', orcamento: 'V', contratos: 'V', documentos: 'V', posvenda: 'VCE' }),
+  orcamentista: perms({ dashboard: 'V', crm: 'V', propostas: 'V', clientes: 'V', obras: 'V', cronograma: 'V', compras: 'V', cotacoes: 'V', estoque: 'V', medicoes: 'V', composicoes: 'VCEP', orcamento: 'VCEP', contratos: 'V', documentos: 'V', fornecedores: 'V' }),
+  engenheiro: perms({ dashboard: 'V', crm: 'VE', propostas: 'VCE', obras: 'VCEAP', cronograma: 'VCEAP', diario: 'VCEA', qualidade: 'VCEA', compras: 'VCEA', cotacoes: 'VCEA', estoque: 'V', tarefas: 'VCE', medicoes: 'VCEA', documentos: 'VE', contratos: 'VE', composicoes: 'VCE', orcamento: 'VCEA', financeiro: 'V', indicadores: 'V', clientes: 'VE', fornecedores: 'V', posvenda: 'VCE', rh: 'V' }),
+  encarregado: perms({ dashboard: 'V', obras: 'VE', cronograma: 'V', diario: 'VCE', qualidade: 'VCE', compras: 'VC', estoque: 'V', tarefas: 'VCE', medicoes: 'V', documentos: 'V', contratos: 'V', posvenda: 'V', rh: 'V' }),
+  financeiro: perms({ dashboard: 'V', crm: 'V', propostas: 'V', obras: 'V', cronograma: 'V', compras: 'V', cotacoes: 'V', estoque: 'V', tarefas: 'V', medicoes: 'VA', documentos: 'V', contratos: 'VCE', composicoes: 'V', orcamento: 'V', financeiro: 'VCEAP', indicadores: 'VP', clientes: 'VCE', fornecedores: 'VCE', posvenda: 'V', rh: 'V', auditoria: 'V' }),
+  administrativo: perms({ dashboard: 'V', crm: 'VCE', propostas: 'VCE', clientes: 'VCE', obras: 'VCE', cronograma: 'V', diario: 'V', qualidade: 'V', compras: 'VCE', cotacoes: 'VCE', estoque: 'VCE', tarefas: 'VCE', medicoes: 'V', documentos: 'VCE', contratos: 'VCE', composicoes: 'V', orcamento: 'V', financeiro: 'V', indicadores: 'V', fornecedores: 'VCE', posvenda: 'VCE', rh: 'VCE', usuarios: 'V', auditoria: 'V' }),
+  compras: perms({ dashboard: 'V', obras: 'V', cronograma: 'V', compras: 'VCEA', cotacoes: 'VCEA', estoque: 'VCE', tarefas: 'V', documentos: 'V', composicoes: 'V', orcamento: 'V', fornecedores: 'VCE', financeiro: 'V' }),
+  rh: perms({ dashboard: 'V', obras: 'V', cronograma: 'V', diario: 'V', qualidade: 'V', tarefas: 'VCE', documentos: 'V', posvenda: 'V', rh: 'VCE' }),
+  campo: perms({ dashboard: 'V', obras: 'V', cronograma: 'V', diario: 'VC', qualidade: 'V', estoque: 'V', tarefas: 'VE' }),
 };
 
-const TENANT_COLLECTIONS = ['propostas', 'obras', 'clientes', 'fornecedores', 'compras', 'cotacoes', 'estoque', 'tarefas', 'medicoes', 'documentos', 'orcamento', 'composicoes', 'oportunidades', 'contratos', 'checklists', 'pendencias', 'contasBancarias', 'presencas', 'rhDocumentos', 'assistencias', 'metas', 'lancamentos', 'diario', 'rh', 'transacoesBanco', 'auditoria', 'convites'];
+const TENANT_COLLECTIONS = ['propostas', 'obras', 'clientes', 'fornecedores', 'compras', 'cotacoes', 'estoque', 'tarefas', 'medicoes', 'documentos', 'orcamento', 'composicoes', 'oportunidades', 'contratos', 'checklists', 'pendencias', 'contasBancarias', 'presencas', 'rhDocumentos', 'assistencias', 'metas', 'lancamentos', 'diario', 'rh', 'transacoesBanco', 'auditoria', 'convites', 'orcamentos', 'orcamentoVersoes', 'lixeira'];
 function emptyTenantData() {
   const dados = Object.fromEntries(TENANT_COLLECTIONS.map((c) => [c, []]));
   return {
@@ -70,6 +79,8 @@ function emptyTenantData() {
     seedConfirmacoesDonoV4: false,
     seedRealidadeFinanceiraV5: false,
     realidadeFinanceira: null,
+    permissoesCargos: null,
+    idempotencia: {},
   };
 }
 function emptyDb() { return emptyTenantData(); }
@@ -208,10 +219,20 @@ function verifyPassword(password, stored) {
   return candidate.length === expected.length && crypto.timingSafeEqual(candidate, expected);
 }
 
-function audit(user, acao, detalhe) {
+function audit(user, acao, detalhe, extra = {}) {
   const empresa = empresaAtual();
-  db.auditoria.unshift({ id: uid(), empresaId: empresa ? empresa.id : null, em: now(), usuarioId: user ? user.id : null, usuarioNome: user ? user.nome : 'sistema', acao, detalhe });
+  db.auditoria.unshift({ id: uid(), empresaId: empresa ? empresa.id : null, em: now(), usuarioId: user ? user.id : null, usuarioNome: user ? user.nome : 'sistema', cargo: user ? user.cargo : 'sistema', acao, detalhe, colecao: extra.colecao || null, registroId: extra.registroId || null, alteracoes: Array.isArray(extra.alteracoes) ? extra.alteracoes : [] });
   db.auditoria = db.auditoria.slice(0, 2000);
+}
+function diffRegistros(antes, depois) {
+  const out = [];
+  const chaves = new Set([...Object.keys(antes || {}), ...Object.keys(depois || {})]);
+  for (const campo of chaves) {
+    if (['senhaHash', 'tokenHash'].includes(campo)) continue;
+    const a = antes ? antes[campo] : undefined; const b = depois ? depois[campo] : undefined;
+    if (JSON.stringify(a) !== JSON.stringify(b)) out.push({ campo, antes: a === undefined ? null : a, depois: b === undefined ? null : b });
+  }
+  return out.slice(0, 80);
 }
 
 /*
@@ -1233,31 +1254,114 @@ function empresaDoUsuario(user) { return user ? empresaPorId(user.empresaId) : n
 function logErroSeguro(contexto, erro) {
   console.error(`[${contexto}]`, erro && erro.message ? erro.message : 'erro desconhecido');
 }
-function normalizePerms(input, role) {
-  const base = JSON.parse(JSON.stringify(ROLE_PERMS[role] || ROLE_PERMS.campo));
-  if (!input || typeof input !== 'object') return base;
-  for (const m of MODULES) {
-    if (input[m] && typeof input[m] === 'object') {
-      base[m] = { view: !!input[m].view || !!input[m].edit, edit: !!input[m].edit };
+function rolePermsEfetivas(empresa) {
+  const base = JSON.parse(JSON.stringify(ROLE_PERMS));
+  const custom = empresa && empresa.dados ? empresa.dados.permissoesCargos : null;
+  if (custom && typeof custom === 'object') {
+    for (const cargo of ROLES) {
+      if (cargo === 'dono' || !custom[cargo]) continue;
+      base[cargo] = normalizePerms(custom[cargo], cargo, base[cargo]);
     }
   }
   return base;
 }
+function normalizePerms(input, role, baseInput) {
+  const base = JSON.parse(JSON.stringify(baseInput || ROLE_PERMS[role] || ROLE_PERMS.campo));
+  if (!input || typeof input !== 'object') return base;
+  for (const m of MODULES) {
+    if (input[m] && typeof input[m] === 'object') {
+      const bruto = input[m];
+      const temAcoes = ACOES.some((a) => a in bruto);
+      if (temAcoes) {
+        base[m] = Object.fromEntries(ACOES.map((a) => [a, !!bruto[a]]));
+        if (ACOES.some((a) => a !== 'view' && base[m][a])) base[m].view = true;
+      } else {
+        // Compatibilidade com o formato antigo { view, edit }.
+        base[m] = { view: !!bruto.view || !!bruto.edit, create: !!bruto.edit, edit: !!bruto.edit, delete: !!bruto.edit, approve: !!(base[m] && base[m].approve && bruto.view), export: !!(base[m] && base[m].export && bruto.view) };
+      }
+    }
+  }
+  return base;
+}
+function permissoesUsuario(user) {
+  if (!user) return perms({});
+  if (user.cargo === 'dono') return JSON.parse(JSON.stringify(ROLE_PERMS.dono));
+  const empresa = empresaPorId(user.empresaId) || empresaAtual();
+  const matriz = rolePermsEfetivas(empresa)[user.cargo] || ROLE_PERMS.campo;
+  if (user.permissoesPersonalizadas && user.permissoes) return normalizePerms(user.permissoes, user.cargo, matriz);
+  if (user.permissoes && Object.values(user.permissoes).some((v) => v && ACOES.some((a) => a !== 'view' && a !== 'edit' && a in v))) {
+    return normalizePerms(user.permissoes, user.cargo, matriz);
+  }
+  // Usuários antigos guardavam {view,edit}; a matriz aprovada passa a valer,
+  // preservando exceções antigas de visualização/edição quando divergem do cargo.
+  if (user.permissoes) {
+    const legado = normalizePerms(user.permissoes, user.cargo, matriz);
+    const resultado = JSON.parse(JSON.stringify(matriz));
+    for (const m of MODULES) {
+      const bruto = user.permissoes[m];
+      if (bruto && !('create' in bruto)) {
+        resultado[m].view = legado[m].view;
+        resultado[m].create = legado[m].create && matriz[m].create !== false ? legado[m].create : resultado[m].create;
+        resultado[m].edit = legado[m].edit;
+        resultado[m].delete = legado[m].delete && matriz[m].delete ? true : resultado[m].delete;
+        if (!legado[m].view) for (const a of ACOES) resultado[m][a] = false;
+      }
+    }
+    return resultado;
+  }
+  return matriz;
+}
 function can(user, module, level = 'view') {
   if (!user || !user.ativo) return false;
   if (user.cargo === 'dono') return true;
-  const p = (user.permissoes && user.permissoes[module])
-    || (ROLE_PERMS[user.cargo] && ROLE_PERMS[user.cargo][module]);
+  const p = permissoesUsuario(user)[module];
   return !!(p && p[level]);
 }
 const isRestricted = (user) => ['encarregado', 'campo'].includes(user.cargo);
 function canAccessObra(user, obraId) {
-  if (!obraId) return true;
+  if (!obraId) return !isRestricted(user);
   if (!isRestricted(user)) return true;
   return Array.isArray(user.obraIds) && user.obraIds.includes(obraId);
 }
 function visibleObras(user) {
   return db.obras.filter((o) => canAccessObra(user, o.id));
+}
+
+function podeVerSensivel(user, tipo) {
+  if (!user) return false;
+  if (user.cargo === 'dono') return true;
+  if (tipo === 'bancario') return user.cargo === 'financeiro';
+  if (tipo === 'rh') return ['financeiro', 'administrativo', 'rh'].includes(user.cargo);
+  if (tipo === 'custo') return ['engenheiro', 'orcamentista', 'financeiro', 'administrativo', 'compras'].includes(user.cargo);
+  if (tipo === 'resultado') return ['engenheiro', 'financeiro', 'administrativo'].includes(user.cargo);
+  return false;
+}
+function redigirRegistro(user, colecao, item) {
+  if (!item || typeof item !== 'object') return item;
+  const out = JSON.parse(JSON.stringify(item));
+  const restrito = isRestricted(user);
+  if (colecao === 'obras' && (restrito || user.cargo === 'comercial')) { delete out.orcamento; delete out.orcamentoLegado; delete out.valorContratado; delete out.margem; delete out.resultado; }
+  if (colecao === 'orcamento' && !podeVerSensivel(user, 'custo')) { delete out.precoUnitario; delete out.bdiPercentual; delete out.custoUnitario; delete out.margem; }
+  if (colecao === 'composicoes' && !podeVerSensivel(user, 'custo')) { delete out.custoUnitario; if (Array.isArray(out.itens)) out.itens = out.itens.map(({ precoUnitario, ...resto }) => resto); }
+  if (colecao === 'estoque' && (restrito || user.cargo === 'comercial')) delete out.custoUnitario;
+  if (colecao === 'contratos' && (restrito || user.cargo === 'comercial')) { delete out.valor; delete out.valorOriginal; if (Array.isArray(out.aditivos)) out.aditivos = out.aditivos.map(({ valorImpacto, ...resto }) => resto); }
+  if (colecao === 'medicoes' && restrito) { delete out.valor; delete out.valorBruto; delete out.valorLiquido; delete out.retencaoValor; delete out.impostosValor; delete out.descontosValor; }
+  if (colecao === 'rh' && !podeVerSensivel(user, 'rh')) { delete out.salario; delete out.documento; delete out.avaliacao; }
+  if (colecao === 'rhDocumentos' && !podeVerSensivel(user, 'rh')) { delete out.numero; delete out.arquivo; }
+  if (colecao === 'contasBancarias' && !podeVerSensivel(user, 'bancario')) { delete out.agencia; delete out.conta; delete out.saldoInicial; }
+  if (colecao === 'lancamentos' && restrito) { delete out.valor; }
+  return out;
+}
+function moverParaLixeira(user, colecao, item, contexto = {}) {
+  const registro = { id: uid(), colecao, registroId: item.id, item: JSON.parse(JSON.stringify(item)), contexto, excluidoEm: now(), excluidoPor: user ? user.nome : 'sistema', purgaApos: new Date(Date.now() + 30 * 864e5).toISOString() };
+  db.lixeira.unshift(registro);
+  return registro;
+}
+function purgarLixeiraVencida() {
+  const limite = now();
+  const antes = db.lixeira.length;
+  db.lixeira = db.lixeira.filter((i) => !i.purgaApos || i.purgaApos > limite);
+  return antes - db.lixeira.length;
 }
 
 function sendJson(res, status, obj) {
@@ -1332,7 +1436,7 @@ const COLLECTIONS = {
   obras: { module: 'obras', fields: ['nome', 'clienteId', 'clienteNome', 'endereco', 'responsavel', 'status', 'dataInicio', 'dataPrevisao', 'orcamento', 'progresso', 'areaM2', 'observacoes'], numbers: ['orcamento', 'progresso', 'areaM2'] },
   compras: { module: 'compras', fields: ['obraId', 'etapa', 'item', 'quantidade', 'unidade', 'urgencia', 'observacoes', 'status', 'fornecedorId', 'fornecedorNome', 'valorEstimado', 'dataPedido', 'dataPrometida', 'dataEntrega'], numbers: ['quantidade', 'valorEstimado'] },
   lancamentos: { module: 'financeiro', fields: ['obraId', 'tipo', 'descricao', 'categoria', 'centroCusto', 'contaBancariaId', 'valor', 'competencia', 'vencimento', 'pagoEm', 'status', 'fornecedorId', 'clienteId', 'natureza', 'comportamento', 'recorrente', 'observacoes'], numbers: ['valor'] },
-  rh: { module: 'rh', fields: ['nome', 'cargo', 'obraId', 'telefone', 'documento', 'admissao', 'desligamento', 'motivoDesligamento', 'status', 'avaliacao', 'asoVencimento', 'nrVencimento', 'observacoes'], numbers: [] },
+  rh: { module: 'rh', fields: ['nome', 'cargo', 'obraId', 'telefone', 'documento', 'salario', 'admissao', 'desligamento', 'motivoDesligamento', 'status', 'avaliacao', 'asoVencimento', 'nrVencimento', 'observacoes'], numbers: ['salario'] },
   estoque: { module: 'estoque', fields: ['nome', 'categoria', 'unidade', 'quantidade', 'estoqueMinimo', 'custoUnitario', 'obraId', 'local', 'observacoes'], numbers: ['quantidade', 'estoqueMinimo', 'custoUnitario'] },
   cotacoes: { module: 'cotacoes', fields: ['obraId', 'compraId', 'item', 'fornecedorId', 'fornecedorNome', 'valor', 'prazoDias', 'condicoes', 'status', 'observacoes'], numbers: ['valor', 'prazoDias'] },
   tarefas: { module: 'tarefas', fields: ['titulo', 'descricao', 'responsavel', 'obraId', 'prazo', 'prioridade', 'status'], numbers: [] },
@@ -1359,7 +1463,7 @@ function pickFields(cfg, body) {
 }
 function filterByObra(user, items) {
   if (!isRestricted(user)) return items;
-  return items.filter((i) => !i.obraId || canAccessObra(user, i.obraId));
+  return items.filter((i) => !!i.obraId && canAccessObra(user, i.obraId));
 }
 
 function savePhoto(dataUrl) {
@@ -1473,6 +1577,77 @@ function orcamentoValor(i) {
     return round2(num(i.quantidade) * preco * (1 + num(i.bdiPercentual) / 100));
   }
   return num(i.valorPrevisto);
+}
+function normalizarItemOrcamento(i, ordem = 0) {
+  const item = {
+    itemId: str(i.itemId || i.id || uid(), 80), categoria: str(i.categoria || 'Geral', 120),
+    descricao: str(i.descricao || i.nome || '', 300), codigo: str(i.codigo, 60),
+    unidade: str(i.unidade, 30), quantidade: Math.max(0, num(i.quantidade)),
+    precoUnitario: Math.max(0, num(i.precoUnitario)), bdiPercentual: num(i.bdiPercentual),
+    composicaoId: str(i.composicaoId, 80), ordem: Number.isFinite(Number(i.ordem)) ? Number(i.ordem) : ordem,
+  };
+  item.subtotal = orcamentoValor({ ...item, valorPrevisto: num(i.valorPrevisto) });
+  return item;
+}
+function totaisVersao(itens) {
+  const custo = round2((itens || []).reduce((a, i) => a + num(i.quantidade) * num(i.precoUnitario), 0));
+  const preco = round2((itens || []).reduce((a, i) => a + orcamentoValor(i), 0));
+  return { custo, bdi: round2(preco - custo), preco };
+}
+function diferencaVersoes(anterior, atual) {
+  const mapaAntes = new Map(((anterior && anterior.itens) || []).map((i) => [i.itemId, i]));
+  const mapaAtual = new Map(((atual && atual.itens) || []).map((i) => [i.itemId, i]));
+  const adicionados = []; const removidos = []; const alterados = [];
+  for (const [id, item] of mapaAtual) {
+    if (!mapaAntes.has(id)) adicionados.push(item);
+    else {
+      const antes = mapaAntes.get(id);
+      const alteracoes = diffRegistros(antes, item).filter((a) => a.campo !== 'subtotal');
+      if (alteracoes.length) alterados.push({ itemId: id, descricao: item.descricao, alteracoes, diferencaValor: round2(orcamentoValor(item) - orcamentoValor(antes)) });
+    }
+  }
+  for (const [id, item] of mapaAntes) if (!mapaAtual.has(id)) removidos.push(item);
+  return { adicionados, removidos, alterados, diferencaTotal: round2(((atual && atual.totais && atual.totais.preco) || 0) - ((anterior && anterior.totais && anterior.totais.preco) || 0)) };
+}
+function sincronizarOrcamentoVigente(orcamento, versao) {
+  const obra = db.obras.find((o) => o.id === orcamento.obraId);
+  if (!obra || !versao) return;
+  if (obra.orcamentoLegado === undefined) obra.orcamentoLegado = num(obra.orcamento);
+  obra.orcamento = versao.totais.preco;
+  orcamento.versaoVigenteId = versao.id;
+  db.orcamento = db.orcamento.filter((i) => i.obraId !== obra.id);
+  for (const item of versao.itens) {
+    db.orcamento.push({ id: item.itemId, obraId: obra.id, categoria: item.categoria, descricao: item.descricao, codigo: item.codigo, unidade: item.unidade, quantidade: item.quantidade, precoUnitario: item.precoUnitario, bdiPercentual: item.bdiPercentual, composicaoId: item.composicaoId, ordem: item.ordem, valorPrevisto: orcamentoValor(item), criadoEm: versao.criadoEm, criadoPor: versao.autorNome });
+  }
+}
+function migrarOrcamentos(user) {
+  let criados = 0;
+  for (const obra of db.obras) {
+    if (db.orcamentos.some((o) => o.obraId === obra.id)) continue;
+    const itensAtuais = db.orcamento.filter((i) => i.obraId === obra.id).sort((a, b) => num(a.ordem) - num(b.ordem));
+    if (!itensAtuais.length && !num(obra.orcamento)) continue;
+    const itens = itensAtuais.map((i, idx) => normalizarItemOrcamento(i, idx));
+    const totais = totaisVersao(itens);
+    const orcamento = { id: uid(), obraId: obra.id, status: 'vigente', versaoVigenteId: null, valorContratado: 0, criadoEm: now(), criadoPor: user ? user.nome : 'sistema', migracao: true };
+    const versao = { id: uid(), orcamentoId: orcamento.id, obraId: obra.id, numero: 1, tipo: 'original', status: 'vigente', motivo: 'Versão original criada por migração dos itens existentes.', autorId: user ? user.id : null, autorNome: user ? user.nome : 'sistema', criadoEm: now(), aprovadoEm: now(), aprovadoPor: user ? user.nome : 'sistema', itens, totais, divergenciaMigracao: round2(num(obra.orcamento) - totais.preco), valorGeralLegado: num(obra.orcamento) };
+    orcamento.versaoVigenteId = versao.id;
+    db.orcamentos.push(orcamento); db.orcamentoVersoes.push(versao);
+    if (itens.length) sincronizarOrcamentoVigente(orcamento, versao);
+    else if (obra.orcamentoLegado === undefined) obra.orcamentoLegado = num(obra.orcamento);
+    criados += 1;
+  }
+  return criados;
+}
+function valoresObraOrcamento(obraId) {
+  migrarOrcamentos(null);
+  const orcamento = db.orcamentos.find((o) => o.obraId === obraId) || null;
+  const versoes = orcamento ? db.orcamentoVersoes.filter((v) => v.orcamentoId === orcamento.id).sort((a, b) => a.numero - b.numero) : [];
+  const vigente = versoes.find((v) => v.id === (orcamento && orcamento.versaoVigenteId)) || versoes.filter((v) => v.status === 'vigente').at(-1) || null;
+  const contratadoContratos = round2(db.contratos.filter((c) => c.obraId === obraId).reduce((a, c) => a + num(c.valor), 0));
+  const medido = round2(db.medicoes.filter((m) => m.obraId === obraId && ['aprovada', 'paga'].includes(m.status)).reduce((a, m) => a + num(medicaoValores(m).valorBruto ?? m.valor), 0));
+  const realizado = round2(db.lancamentos.filter((l) => l.obraId === obraId && l.tipo === 'despesa' && l.status === 'pago').reduce((a, l) => a + Math.abs(num(l.valor)), 0));
+  const orcado = vigente ? vigente.totais.preco : 0;
+  return { orcamento, versoes, vigente, valores: { orcado, contratado: contratadoContratos || num(orcamento && orcamento.valorContratado), medido, realizado, saldo: round2(orcado - realizado), saldoContratado: round2((contratadoContratos || num(orcamento && orcamento.valorContratado)) - medido) } };
 }
 function parseCsv(content) {
   const linhas = String(content || '').replace(/^\uFEFF/, '').split(/\r?\n/).filter((l) => l.trim());
@@ -2193,11 +2368,11 @@ function dashboardData(user) {
       receitas: sum(db.lancamentos.filter((l) => l.obraId === o.id && l.tipo === 'receita')),
       orcamento: num(o.orcamento),
     })).sort((a, b) => b.despesas - a.despesas),
-    estoqueBaixo: estoqueVisivel.filter((i) => num(i.quantidade) <= num(i.estoqueMinimo)),
+    estoqueBaixo: estoqueVisivel.filter((i) => num(i.quantidade) <= num(i.estoqueMinimo)).map((i) => redigirRegistro(user, 'estoque', i)),
     tarefasPendentes: filterByObra(user, db.tarefas).filter((t) => t.status !== 'concluida').length,
     medicoesPendentes: filterByObra(user, db.medicoes).filter((m) => m.status === 'pendente').length,
     obras: obras.map((o) => ({
-      ...o,
+      ...redigirRegistro(user, 'obras', o),
       progresso: obraProgresso(o),
       ultimoDiario: db.diario.filter((d) => d.obraId === o.id).sort((a, b) => b.criadoEm.localeCompare(a.criadoEm))[0] || null,
     })),
@@ -2301,7 +2476,7 @@ async function handleApiInterno(req, res, url) {
       appMode: APP_MODE,
       needsSetup: MODO_J4 && !store.users.some((u) => u.empresaId === 'empresa-j4'),
       user: publicUser(user), empresa: publicEmpresa(empresa), produto: PRODUCT,
-      modules: MODULES, roles: ROLES, rolePerms: ROLE_PERMS,
+      modules: MODULES, roles: ROLES, rolePerms: rolePermsEfetivas(empresa), acoes: ACOES,
     });
   }
   if (parts[1] === 'legal' && method === 'GET' && ['termos', 'privacidade'].includes(parts[2])) {
@@ -2576,9 +2751,61 @@ async function handleApiInterno(req, res, url) {
     return sendJson(res, 200, { itens: db.auditoria.slice(0, 300) });
   }
 
+  if (parts[1] === 'permissoes-cargos') {
+    if (method === 'GET') {
+      if (!can(user, 'usuarios')) return fail(res, 403, 'Sem permissão para ver cargos e permissões.');
+      return sendJson(res, 200, { cargos: ROLES, modulos: MODULES, acoes: ACOES, matriz: rolePermsEfetivas(empresaUsuario) });
+    }
+    if (method === 'PUT') {
+      if (user.cargo !== 'dono') return fail(res, 403, 'Somente a Diretoria altera a matriz de permissões.');
+      const entrada = body.matriz && typeof body.matriz === 'object' ? body.matriz : {};
+      const nova = {};
+      for (const cargo of ROLES) if (cargo !== 'dono' && entrada[cargo]) nova[cargo] = normalizePerms(entrada[cargo], cargo);
+      const antes = JSON.parse(JSON.stringify(empresaUsuario.dados.permissoesCargos || {}));
+      empresaUsuario.dados.permissoesCargos = nova;
+      audit(user, 'permissoes-cargos.alterar', 'Alterou a matriz de permissões por cargo.', { colecao: 'permissoesCargos', alteracoes: diffRegistros(antes, nova) });
+      await save();
+      return sendJson(res, 200, { cargos: ROLES, modulos: MODULES, acoes: ACOES, matriz: rolePermsEfetivas(empresaUsuario) });
+    }
+  }
+  if (parts[1] === 'lixeira') {
+    purgarLixeiraVencida();
+    if (method === 'GET') {
+      if (!can(user, 'auditoria') && user.cargo !== 'dono') return fail(res, 403, 'Sem permissão para a lixeira.');
+      return sendJson(res, 200, { itens: db.lixeira.map(({ item, ...resto }) => resto) });
+    }
+    const registro = db.lixeira.find((i) => i.id === parts[2]);
+    if (!registro) return fail(res, 404, 'Registro excluído não encontrado.');
+    if (parts[3] === 'restaurar' && method === 'POST') {
+      const cfgLixeira = COLLECTIONS[registro.colecao];
+      const modulo = cfgLixeira ? cfgLixeira.module : registro.colecao;
+      if (user.cargo !== 'dono' && !can(user, modulo, 'delete')) return fail(res, 403, 'Sem permissão para restaurar este registro.');
+      if (registro.colecao === 'etapas') {
+        const obra = db.obras.find((o) => o.id === registro.contexto.obraId);
+        if (!obra) return fail(res, 409, 'A obra da etapa não existe mais.');
+        obra.etapas = obra.etapas || [];
+        if (!obra.etapas.some((e) => e.id === registro.item.id)) obra.etapas.push(registro.item);
+        syncObraProgresso(obra);
+      } else if (Array.isArray(db[registro.colecao])) {
+        if (!db[registro.colecao].some((i) => i.id === registro.item.id)) db[registro.colecao].push(registro.item);
+      } else return fail(res, 409, 'Coleção não restaurável.');
+      db.lixeira = db.lixeira.filter((i) => i.id !== registro.id);
+      audit(user, 'lixeira.restaurar', `Restaurou registro de ${registro.colecao}.`, { colecao: registro.colecao, registroId: registro.registroId });
+      await save();
+      return sendJson(res, 200, { ok: true, restaurado: true, item: registro.item });
+    }
+    if (method === 'DELETE') {
+      if (user.cargo !== 'dono') return fail(res, 403, 'Somente a Diretoria purga registros excluídos.');
+      db.lixeira = db.lixeira.filter((i) => i.id !== registro.id);
+      audit(user, 'lixeira.purgar', `Purgou registro de ${registro.colecao}.`, { colecao: registro.colecao, registroId: registro.registroId });
+      await save();
+      return sendJson(res, 200, { ok: true });
+    }
+  }
+
   /* Usuários / funcionários com login */
   if (parts[1] === 'usuarios') {
-    if (!can(user, 'usuarios', method === 'GET' ? 'view' : 'edit')) return fail(res, 403, 'Sem permissão para gerenciar usuários.');
+    if (!can(user, 'usuarios', method === 'GET' ? 'view' : method === 'POST' ? 'create' : method === 'DELETE' ? 'delete' : 'edit')) return fail(res, 403, 'Sem permissão para gerenciar usuários.');
     if (method === 'GET') return sendJson(res, 200, { itens: store.users.filter((u) => u.empresaId === user.empresaId).map(publicUser) });
     if (method === 'POST' && !parts[2]) {
       const nome = str(body.nome, 120); const email = str(body.email, 160).toLowerCase();
@@ -2588,7 +2815,7 @@ async function handleApiInterno(req, res, url) {
       if (store.users.some((u) => u.email === email)) return fail(res, 409, 'Já existe usuário com esse e-mail.');
       const novo = {
         id: uid(), empresaId: user.empresaId, nome, email, senhaHash: hashPassword(String(body.senha)), cargo,
-        permissoes: normalizePerms(body.permissoes, cargo),
+        permissoes: normalizePerms(body.permissoes, cargo), permissoesPersonalizadas: !!body.permissoes,
         obraIds: Array.isArray(body.obraIds) ? body.obraIds.filter((id) => db.obras.some((o) => o.id === id)) : [],
         ativo: true, criadoEm: now(),
       };
@@ -2626,7 +2853,7 @@ async function handleApiInterno(req, res, url) {
         alvo.email = email;
       }
       if (body.cargo !== undefined && ROLES.includes(body.cargo)) alvo.cargo = body.cargo;
-      if (body.permissoes !== undefined) alvo.permissoes = normalizePerms(body.permissoes, alvo.cargo);
+      if (body.permissoes !== undefined) { alvo.permissoes = normalizePerms(body.permissoes, alvo.cargo); alvo.permissoesPersonalizadas = true; }
       if (body.obraIds !== undefined) alvo.obraIds = Array.isArray(body.obraIds) ? body.obraIds.filter((id) => db.obras.some((o) => o.id === id)) : [];
       if (body.ativo !== undefined) {
         if (alvo.id === user.id && !body.ativo) return fail(res, 400, 'Você não pode desativar a si mesmo.');
@@ -2645,7 +2872,7 @@ async function handleApiInterno(req, res, url) {
 
   /* Etapas dentro da obra */
   if (parts[1] === 'obras' && parts[3] === 'etapas') {
-    if (!can(user, 'obras', 'edit')) return fail(res, 403, 'Sem permissão para editar obras/etapas.');
+    if (!can(user, 'obras', method === 'POST' ? 'create' : method === 'DELETE' ? 'delete' : 'edit')) return fail(res, 403, 'Sem permissão para editar obras/etapas.');
     const obra = db.obras.find((o) => o.id === parts[2]);
     if (!obra) return fail(res, 404, 'Obra não encontrada.');
     if (!canAccessObra(user, obra.id)) return fail(res, 403, 'Você só acessa as obras atribuídas a você.');
@@ -2681,9 +2908,10 @@ async function handleApiInterno(req, res, url) {
       if (!etapa) return fail(res, 404, 'Etapa não encontrada.');
       obra.etapas = obra.etapas.filter((e) => e.id !== etapa.id);
       syncObraProgresso(obra);
-      audit(user, 'obra.etapa.excluir', `${obra.nome}: excluiu a etapa "${etapa.nome}".`);
+      const excluido = moverParaLixeira(user, 'etapas', etapa, { obraId: obra.id });
+      audit(user, 'obra.etapa.excluir', `${obra.nome}: excluiu a etapa "${etapa.nome}".`, { colecao: 'etapas', registroId: etapa.id, alteracoes: diffRegistros(etapa, {}) });
       await save();
-      return sendJson(res, 200, { ok: true, obra });
+      return sendJson(res, 200, { ok: true, obra, lixeiraId: excluido.id, desfazer: `/api/lixeira/${excluido.id}/restaurar` });
     }
   }
 
@@ -2696,7 +2924,7 @@ async function handleApiInterno(req, res, url) {
       return sendJson(res, 200, { itens });
     }
     if (method === 'POST') {
-      if (!can(user, 'diario', 'edit')) return fail(res, 403, 'Sem permissão para lançar no diário.');
+      if (!can(user, 'diario', 'create')) return fail(res, 403, 'Sem permissão para lançar no diário.');
       const obra = db.obras.find((o) => o.id === body.obraId);
       if (!obra) return fail(res, 400, 'Selecione uma obra válida.');
       if (!canAccessObra(user, obra.id)) return fail(res, 403, 'Você só acessa as obras atribuídas a você.');
@@ -2722,7 +2950,7 @@ async function handleApiInterno(req, res, url) {
   }
 
   if (parts[1] === 'diario' && parts[2] && ['PATCH', 'DELETE'].includes(method)) {
-    if (!can(user, 'diario', 'edit')) return fail(res, 403, 'Sem permissão para editar o diário.');
+    if (!can(user, 'diario', method === 'DELETE' ? 'delete' : 'edit')) return fail(res, 403, 'Sem permissão para editar o diário.');
     const entrada = db.diario.find((d) => d.id === parts[2]);
     if (!entrada) return fail(res, 404, 'Registro do diário não encontrado.');
     if (!canAccessObra(user, entrada.obraId)) return fail(res, 403, 'Você só acessa as obras atribuídas a você.');
@@ -2731,9 +2959,10 @@ async function handleApiInterno(req, res, url) {
     }
     if (method === 'DELETE') {
       db.diario = db.diario.filter((d) => d.id !== entrada.id);
-      audit(user, 'diario.excluir', `Excluiu diário de ${entrada.data}.`);
+      const excluido = moverParaLixeira(user, 'diario', entrada);
+      audit(user, 'diario.excluir', `Excluiu diário de ${entrada.data}.`, { colecao: 'diario', registroId: entrada.id, alteracoes: diffRegistros(entrada, {}) });
       await save();
-      return sendJson(res, 200, { ok: true });
+      return sendJson(res, 200, { ok: true, lixeiraId: excluido.id, desfazer: `/api/lixeira/${excluido.id}/restaurar` });
     }
     const obraDestino = body.obraId !== undefined ? db.obras.find((o) => o.id === body.obraId) : db.obras.find((o) => o.id === entrada.obraId);
     if (!obraDestino) return fail(res, 400, 'Selecione uma obra válida.');
@@ -2760,7 +2989,7 @@ async function handleApiInterno(req, res, url) {
 
   /* Financeiro: extrato OFX + conciliação */
   if (parts[1] === 'financeiro' && parts[2] === 'ofx' && method === 'POST') {
-    if (!can(user, 'financeiro', 'edit')) return fail(res, 403, 'Sem permissão para importar extrato.');
+    if (!can(user, 'financeiro', 'create')) return fail(res, 403, 'Sem permissão para importar extrato.');
     const parsed = parseOfx(body.conteudo);
     if (!parsed.length) return fail(res, 400, 'Nenhuma movimentação encontrada. Confira se é um arquivo OFX do Santander Empresas.');
     let novas = 0; let conciliadas = 0; let duplicadas = 0;
@@ -2802,16 +3031,17 @@ async function handleApiInterno(req, res, url) {
     return sendJson(res, 200, { ok: true });
   }
   if (parts[1] === 'financeiro' && parts[2] === 'extrato' && parts[3] && ['PATCH', 'DELETE'].includes(method)) {
-    if (!can(user, 'financeiro', 'edit')) return fail(res, 403, 'Sem permissão para editar o extrato.');
+    if (!can(user, 'financeiro', method === 'DELETE' ? 'delete' : 'edit')) return fail(res, 403, 'Sem permissão para editar o extrato.');
     const tx = db.transacoesBanco.find((x) => x.id === parts[3]);
     if (!tx) return fail(res, 404, 'Transação não encontrada.');
     if (method === 'DELETE') {
       const lanc = tx.lancamentoId ? db.lancamentos.find((x) => x.id === tx.lancamentoId) : null;
       if (lanc && lanc.conciliadoCom === tx.id) lanc.conciliadoCom = null;
       db.transacoesBanco = db.transacoesBanco.filter((x) => x.id !== tx.id);
-      audit(user, 'financeiro.extrato.excluir', `Excluiu movimentação do extrato "${tx.descricao}".`);
+      const excluido = moverParaLixeira(user, 'transacoesBanco', tx);
+      audit(user, 'financeiro.extrato.excluir', `Excluiu movimentação do extrato "${tx.descricao}".`, { colecao: 'transacoesBanco', registroId: tx.id, alteracoes: diffRegistros(tx, {}) });
       await save();
-      return sendJson(res, 200, { ok: true });
+      return sendJson(res, 200, { ok: true, lixeiraId: excluido.id, desfazer: `/api/lixeira/${excluido.id}/restaurar` });
     }
     if (body.descricao !== undefined) tx.descricao = str(body.descricao, 300);
     if (body.data !== undefined) tx.data = str(body.data, 10);
@@ -2837,6 +3067,60 @@ async function handleApiInterno(req, res, url) {
     return sendJson(res, 200, { fluxoCaixa: dash.fluxoCaixa, saldoBancario: saldoBancarioData(), empresa: empresaIndicadores(), faturamento: faturamentoData(), cicloCaixa: cicloCaixaData(user), porObra,
       despesasPorCategoria: dash.despesasPorCategoria, fluxo6Meses: dash.fluxo6Meses,
       fluxoProjetado: fluxoProjetado(), dre: dreData('', '', ''), contasBancarias: saldoBancarioData().contas });
+  }
+
+  if (parts[1] === 'orcamentos') {
+    if (!can(user, 'orcamento')) return fail(res, 403, 'Sem permissão para o orçamento.');
+    migrarOrcamentos(user);
+    if (method === 'GET' && !parts[2]) {
+      const obraId = url.searchParams.get('obraId') || '';
+      const obrasAlvo = visibleObras(user).filter((o) => !obraId || o.id === obraId);
+      const itens = obrasAlvo.map((o) => {
+        const dados = valoresObraOrcamento(o.id);
+        const versoes = dados.versoes.map((v, idx) => ({ ...v, diferenca: diferencaVersoes(dados.versoes[idx - 1] || null, v) }));
+        return { obra: redigirRegistro(user, 'obras', o), orcamento: dados.orcamento, versoes: user.cargo === 'comercial' ? versoes.map((v) => ({ ...v, itens: v.itens.map((i) => { const copia = { ...i }; delete copia.precoUnitario; delete copia.bdiPercentual; return copia; }), totais: { preco: v.totais.preco } })) : versoes, vigente: dados.vigente ? versoes.find((v) => v.id === dados.vigente.id) : null, versaoVigente: dados.vigente ? (user.cargo === 'comercial' ? (() => { const v = versoes.find((x) => x.id === dados.vigente.id); return v ? { ...v, itens: v.itens.map((i) => { const copia = { ...i }; delete copia.precoUnitario; delete copia.bdiPercentual; return copia; }), totais: { preco: v.totais.preco } } : null; })() : versoes.find((v) => v.id === dados.vigente.id)) : null, valores: user.cargo === 'comercial' ? { orcado: dados.valores.orcado } : dados.valores };
+      }).filter((i) => i.orcamento || i.valores.orcado);
+      return sendJson(res, 200, { itens, obras: itens });
+    }
+    const obra = db.obras.find((o) => o.id === parts[2]);
+    if (!obra) return fail(res, 404, 'Obra não encontrada.');
+    if (!canAccessObra(user, obra.id)) return fail(res, 403, 'Você só acessa as obras atribuídas a você.');
+    if (parts[3] === 'revisao' && method === 'POST') {
+      if (!can(user, 'orcamento', 'create') && !can(user, 'orcamento', 'edit')) return fail(res, 403, 'Sem permissão para revisar o orçamento.');
+      if (!Array.isArray(body.itens)) return fail(res, 400, 'Informe os itens do orçamento.');
+      let dados = valoresObraOrcamento(obra.id);
+      let orcamento = dados.orcamento;
+      if (!orcamento) {
+        orcamento = { id: uid(), obraId: obra.id, status: 'vigente', versaoVigenteId: null, valorContratado: 0, criadoEm: now(), criadoPor: user.nome };
+        db.orcamentos.push(orcamento); dados = { ...dados, orcamento, versoes: [] };
+      }
+      const itens = body.itens.slice(0, 500).map((i, idx) => normalizarItemOrcamento(i, idx)).filter((i) => i.descricao || i.categoria);
+      const numero = Math.max(0, ...dados.versoes.map((v) => v.numero)) + 1;
+      const tipo = ['original', 'revisao', 'aditivo'].includes(body.tipo) ? body.tipo : (numero === 1 ? 'original' : 'revisao');
+      const podeAprovar = can(user, 'orcamento', 'approve');
+      const versao = { id: uid(), orcamentoId: orcamento.id, obraId: obra.id, numero, tipo, status: podeAprovar ? 'vigente' : 'rascunho', motivo: str(body.motivo, 500) || 'Revisão do orçamento.', autorId: user.id, autorNome: user.nome, criadoEm: now(), aprovadoEm: podeAprovar ? now() : null, aprovadoPor: podeAprovar ? user.nome : null, baseVersaoId: dados.vigente ? dados.vigente.id : null, itens, totais: totaisVersao(itens) };
+      if (podeAprovar) for (const v of db.orcamentoVersoes.filter((x) => x.orcamentoId === orcamento.id && x.status === 'vigente')) v.status = 'substituida';
+      db.orcamentoVersoes.push(versao);
+      if (podeAprovar) sincronizarOrcamentoVigente(orcamento, versao);
+      audit(user, 'orcamento.revisao', `${obra.nome}: versão ${numero} (${tipo}, ${versao.status}) no valor de ${versao.totais.preco}.`, { colecao: 'orcamentoVersoes', registroId: versao.id, alteracoes: diferencaVersoes(dados.vigente, versao).alterados });
+      await save();
+      const atualizado = valoresObraOrcamento(obra.id);
+      return sendJson(res, 201, { item: versao, versao, valores: atualizado.valores, diferenca: diferencaVersoes(dados.vigente, versao) });
+    }
+  }
+  if (parts[1] === 'orcamento-versoes' && parts[3] === 'aprovar' && method === 'POST') {
+    if (!can(user, 'orcamento', 'approve')) return fail(res, 403, 'Sem permissão para aprovar orçamento.');
+    const versao = db.orcamentoVersoes.find((v) => v.id === parts[2]);
+    if (!versao) return fail(res, 404, 'Versão não encontrada.');
+    if (!canAccessObra(user, versao.obraId)) return fail(res, 403, 'Você só acessa as obras atribuídas a você.');
+    const orcamento = db.orcamentos.find((o) => o.id === versao.orcamentoId);
+    if (!orcamento) return fail(res, 404, 'Orçamento não encontrado.');
+    for (const v of db.orcamentoVersoes.filter((x) => x.orcamentoId === orcamento.id && x.status === 'vigente')) v.status = 'substituida';
+    versao.status = 'vigente'; versao.aprovadoEm = now(); versao.aprovadoPor = user.nome;
+    sincronizarOrcamentoVigente(orcamento, versao);
+    audit(user, 'orcamento.aprovar', `Aprovou a versão ${versao.numero} do orçamento.`, { colecao: 'orcamentoVersoes', registroId: versao.id });
+    await save();
+    return sendJson(res, 200, { item: versao, versao, valores: valoresObraOrcamento(versao.obraId).valores });
   }
 
   /* Orçamento: previsto × realizado por item/categoria da obra.
@@ -2880,12 +3164,12 @@ async function handleApiInterno(req, res, url) {
         diferencaGeralItens: round2(num(o.orcamento) - somaItens), realizado,
         saldoItens: round2(somaItens - realizado), saldoGeral: round2(num(o.orcamento) - realizado) };
     }).filter((o) => o.somaItens || o.orcamentoGeral);
-    return sendJson(res, 200, { itens, resumoPorObra });
+    return sendJson(res, 200, { itens: itens.map((i) => redigirRegistro(user, 'orcamento', i)), resumoPorObra: user.cargo === 'comercial' || isRestricted(user) ? resumoPorObra.map(({ realizado, saldoItens, saldoGeral, ...resto }) => resto) : resumoPorObra });
   }
 
   /* Cotação escolhida: marca as demais do mesmo item/obra como recusadas */
   if (parts[1] === 'cotacoes' && parts[3] === 'escolher' && method === 'POST') {
-    if (!can(user, 'cotacoes', 'edit')) return fail(res, 403, 'Sem permissão para escolher cotação.');
+    if (!can(user, 'cotacoes', 'approve')) return fail(res, 403, 'Sem permissão para escolher cotação.');
     const alvo = db.cotacoes.find((c) => c.id === parts[2]);
     if (!alvo) return fail(res, 404, 'Cotação não encontrada.');
     if (alvo.obraId && !canAccessObra(user, alvo.obraId)) return fail(res, 403, 'Você só acessa as obras atribuídas a você.');
@@ -2902,7 +3186,7 @@ async function handleApiInterno(req, res, url) {
   /* Medição aprovada gera conta a receber pelo valor líquido (uma única vez).
    * Marcar como paga reflete no lançamento correspondente, sem duplicar. */
   if (parts[1] === 'medicoes' && parts[3] === 'aprovar' && method === 'POST') {
-    if (!can(user, 'medicoes', 'edit')) return fail(res, 403, 'Sem permissão para aprovar medição.');
+    if (!can(user, 'medicoes', 'approve')) return fail(res, 403, 'Sem permissão para aprovar medição.');
     const med = db.medicoes.find((m) => m.id === parts[2]);
     if (!med) return fail(res, 404, 'Medição não encontrada.');
     if (med.obraId && !canAccessObra(user, med.obraId)) return fail(res, 403, 'Você só acessa as obras atribuídas a você.');
@@ -2931,7 +3215,7 @@ async function handleApiInterno(req, res, url) {
 
   /* Aditivo de contrato/escopo: impacto em valor e prazo, com histórico */
   if (parts[1] === 'contratos' && parts[3] === 'aditivos' && method === 'POST') {
-    if (!can(user, 'contratos', 'edit')) return fail(res, 403, 'Sem permissão para aditivar contrato.');
+    if (!can(user, 'contratos', 'create')) return fail(res, 403, 'Sem permissão para aditivar contrato.');
     const contrato = db.contratos.find((c) => c.id === parts[2]);
     if (!contrato) return fail(res, 404, 'Contrato não encontrado.');
     if (contrato.obraId && !canAccessObra(user, contrato.obraId)) return fail(res, 403, 'Você só acessa as obras atribuídas a você.');
@@ -2953,9 +3237,37 @@ async function handleApiInterno(req, res, url) {
     return sendJson(res, 201, { item: contrato, aditivo });
   }
 
+  if (parts[1] === 'contratos' && parts[3] === 'aditivos' && parts[4] && ['PATCH', 'DELETE'].includes(method)) {
+    if (!can(user, 'contratos', method === 'DELETE' ? 'delete' : 'edit')) return fail(res, 403, 'Sem permissão para alterar aditivo.');
+    const contrato = db.contratos.find((c) => c.id === parts[2]);
+    if (!contrato) return fail(res, 404, 'Contrato não encontrado.');
+    if (contrato.obraId && !canAccessObra(user, contrato.obraId)) return fail(res, 403, 'Você só acessa as obras atribuídas a você.');
+    contrato.aditivos = contrato.aditivos || [];
+    const aditivo = contrato.aditivos.find((a) => a.id === parts[4]);
+    if (!aditivo) return fail(res, 404, 'Aditivo não encontrado.');
+    const antesAditivo = JSON.parse(JSON.stringify(aditivo));
+    if (method === 'DELETE') {
+      contrato.aditivos = contrato.aditivos.filter((a) => a.id !== aditivo.id);
+      contrato.valor = round2(num(contrato.valorOriginal ?? contrato.valor) + contrato.aditivos.reduce((acc, a) => acc + num(a.valorImpacto), 0));
+      audit(user, 'contratos.aditivo.excluir', `${contrato.titulo}: excluiu aditivo "${aditivo.descricao}".`, { colecao: 'contratos', registroId: contrato.id, alteracoes: diffRegistros(antesAditivo, {}) });
+      await save();
+      return sendJson(res, 200, { ok: true, item: redigirRegistro(user, 'contratos', contrato) });
+    }
+    if (body.descricao !== undefined) aditivo.descricao = str(body.descricao, 500);
+    if (body.data !== undefined) aditivo.data = str(body.data, 10);
+    if (body.valorImpacto !== undefined) aditivo.valorImpacto = round2(num(body.valorImpacto));
+    if (body.prazoDias !== undefined) aditivo.prazoDias = Math.round(num(body.prazoDias));
+    if (!aditivo.descricao) return fail(res, 400, 'Descreva o aditivo.');
+    contrato.valor = round2(num(contrato.valorOriginal ?? contrato.valor) + contrato.aditivos.reduce((acc, a) => acc + num(a.valorImpacto), 0));
+    aditivo.alteradoEm = now(); aditivo.alteradoPor = user.nome;
+    audit(user, 'contratos.aditivo.alterar', `${contrato.titulo}: alterou aditivo "${aditivo.descricao}".`, { colecao: 'contratos', registroId: contrato.id, alteracoes: diffRegistros(antesAditivo, aditivo) });
+    await save();
+    return sendJson(res, 200, { item: redigirRegistro(user, 'contratos', contrato), aditivo });
+  }
+
   /* Documentos da obra com arquivo (PDF/foto) */
   if (parts[1] === 'documentos' && method === 'POST') {
-    if (!can(user, 'documentos', 'edit')) return fail(res, 403, 'Sem permissão para enviar documentos.');
+    if (!can(user, 'documentos', 'create')) return fail(res, 403, 'Sem permissão para enviar documentos.');
     const obra = db.obras.find((o) => o.id === body.obraId);
     if (!obra) return fail(res, 400, 'Selecione uma obra válida.');
     if (!canAccessObra(user, obra.id)) return fail(res, 403, 'Você só acessa as obras atribuídas a você.');
@@ -2980,7 +3292,7 @@ async function handleApiInterno(req, res, url) {
 
   /* Indicadores / BI */
   if (parts[1] === 'indicadores' && parts[2] === 'exportar.csv' && method === 'GET') {
-    if (!can(user, 'indicadores')) return fail(res, 403, 'Sem permissão para indicadores.');
+    if (!can(user, 'indicadores', 'export')) return fail(res, 403, 'Sem permissão para indicadores.');
     const ind = indicadoresData(user);
     return sendCsv(res, 'indicadores-j4.csv', [
       ['Obra', 'Progresso %', 'Orçamento', 'Receitas', 'Despesas', 'Resultado', 'Margem %', 'Área m²', 'Custo por m²'],
@@ -3018,7 +3330,7 @@ async function handleApiInterno(req, res, url) {
     return sendJson(res, 200, dreData(url.searchParams.get('inicio') || '', url.searchParams.get('fim') || '', url.searchParams.get('obraId') || ''));
   }
   if (parts[1] === 'financeiro' && parts[2] === 'exportar.csv' && method === 'GET') {
-    if (!can(user, 'financeiro')) return fail(res, 403, 'Sem permissão para o financeiro.');
+    if (!can(user, 'financeiro', 'export')) return fail(res, 403, 'Sem permissão para o financeiro.');
     const obraNomeCsv = (id) => (db.obras.find((o) => o.id === id) || {}).nome || '';
     return sendCsv(res, 'lancamentos-j4.csv', [
       ['Descrição', 'Tipo', 'Categoria', 'Centro de custo', 'Obra', 'Valor', 'Competência', 'Vencimento', 'Pago em', 'Status', 'OPEX/CAPEX', 'Fixo/Variável', 'Recorrente', 'Observações'],
@@ -3028,7 +3340,7 @@ async function handleApiInterno(req, res, url) {
 
   /* Composições: custo calculado + importação CSV (tabelas do usuário) */
   if (parts[1] === 'composicoes' && parts[2] === 'importar-csv' && method === 'POST') {
-    if (!can(user, 'composicoes', 'edit')) return fail(res, 403, 'Sem permissão para importar composições.');
+    if (!can(user, 'composicoes', 'create')) return fail(res, 403, 'Sem permissão para importar composições.');
     const linhas = parseCsv(body.conteudo);
     if (!linhas.length) return fail(res, 400, 'CSV vazio ou sem cabeçalho. Use: codigo;nome;unidade;fonte;tipoItem;descricaoItem;unidadeItem;coeficiente;precoUnitario');
     const porChave = new Map();
@@ -3057,7 +3369,7 @@ async function handleApiInterno(req, res, url) {
   }
   if (parts[1] === 'composicoes' && method === 'GET' && !parts[2]) {
     if (!can(user, 'composicoes')) return fail(res, 403, 'Sem permissão para composições.');
-    return sendJson(res, 200, { itens: db.composicoes.map(withComposicaoCusto) });
+    return sendJson(res, 200, { itens: db.composicoes.map(withComposicaoCusto).map((i) => redigirRegistro(user, 'composicoes', i)) });
   }
 
   /* Orçamento detalhado: curva ABC + importação CSV */
@@ -3066,7 +3378,7 @@ async function handleApiInterno(req, res, url) {
     return sendJson(res, 200, { itens: curvaAbc(url.searchParams.get('obraId') || '') });
   }
   if (parts[1] === 'orcamento' && parts[2] === 'importar-csv' && method === 'POST') {
-    if (!can(user, 'orcamento', 'edit')) return fail(res, 403, 'Sem permissão para importar orçamento.');
+    if (!can(user, 'orcamento', 'create')) return fail(res, 403, 'Sem permissão para importar orçamento.');
     const obra = db.obras.find((o) => o.id === body.obraId);
     if (!obra) return fail(res, 400, 'Selecione uma obra válida.');
     if (!canAccessObra(user, obra.id)) return fail(res, 403, 'Você só acessa as obras atribuídas a você.');
@@ -3117,7 +3429,7 @@ async function handleApiInterno(req, res, url) {
 
   /* Checklist com itens: concluir gera pendências dos não conformes */
   if (parts[1] === 'checklists' && method === 'POST' && !parts[2]) {
-    if (!can(user, 'qualidade', 'edit')) return fail(res, 403, 'Sem permissão para qualidade/segurança.');
+    if (!can(user, 'qualidade', 'create')) return fail(res, 403, 'Sem permissão para qualidade/segurança.');
     const obra = db.obras.find((o) => o.id === body.obraId);
     if (!obra) return fail(res, 400, 'Selecione uma obra válida.');
     if (!canAccessObra(user, obra.id)) return fail(res, 403, 'Você só acessa as obras atribuídas a você.');
@@ -3157,10 +3469,24 @@ async function handleApiInterno(req, res, url) {
         itens = itens.map((f) => ({ ...f, desempenho: desempenho.find((d) => d.nome === f.nome) || null }));
       }
       if (parts[1] === 'contratos') itens = itens.map((c) => ({ ...c, valorOriginal: c.valorOriginal ?? c.valor, aditivos: c.aditivos || [] }));
-      return sendJson(res, 200, { itens });
+      itens = itens.map((i) => redigirRegistro(user, parts[1], i));
+      const limite = Math.min(500, Math.max(0, Number(url.searchParams.get('limite') || 0)));
+      const deslocamento = Math.max(0, Number(url.searchParams.get('deslocamento') || 0));
+      const total = itens.length;
+      if (limite) itens = itens.slice(deslocamento, deslocamento + limite);
+      return sendJson(res, 200, { itens, total, limite: limite || total, deslocamento });
     }
-    if (!can(user, cfg.module, 'edit')) return fail(res, 403, 'Sem permissão de edição neste módulo.');
+    if (!can(user, cfg.module, method === 'POST' ? 'create' : method === 'DELETE' ? 'delete' : 'edit')) return fail(res, 403, 'Sem permissão para esta ação neste módulo.');
     if (method === 'POST') {
+      const chaveIdempotencia = str(body.idempotencyKey || req.headers['idempotency-key'] || '', 120);
+      if (chaveIdempotencia) {
+        db.idempotencia = db.idempotencia || {};
+        const anterior = db.idempotencia[`${parts[1]}:${chaveIdempotencia}`];
+        if (anterior) {
+          const existente = collection.find((i) => i.id === anterior);
+          if (existente) return sendJson(res, 200, { item: redigirRegistro(user, parts[1], existente), idempotente: true });
+        }
+      }
       const refInvalida = validarReferenciasTenant(body);
       if (refInvalida) return fail(res, 400, `Referência não encontrada nesta empresa: ${refInvalida}.`);
       if (parts[1] === 'metas') {
@@ -3208,13 +3534,14 @@ async function handleApiInterno(req, res, url) {
       const required = { propostas: 'titulo', clientes: 'nome', fornecedores: 'nome', obras: 'nome', compras: 'item', lancamentos: 'descricao', rh: 'nome', estoque: 'nome', cotacoes: 'item', tarefas: 'titulo', medicoes: 'titulo', documentos: 'titulo', orcamento: 'categoria', composicoes: 'nome', oportunidades: 'nome', contratos: 'titulo', checklists: 'titulo', pendencias: 'titulo', contasBancarias: 'banco', presencas: 'nome', rhDocumentos: 'tipo', assistencias: 'titulo', metas: 'mes' }[parts[1]];
       if (required && !item[required]) return fail(res, 400, `Informe: ${required}.`);
       collection.push(item);
+      if (chaveIdempotencia) { db.idempotencia = db.idempotencia || {}; db.idempotencia[`${parts[1]}:${chaveIdempotencia}`] = item.id; }
       if (parts[1] === 'obras') {
         const empresa = empresaAtual();
         if (empresa) empresa.onboarding.primeiraObra = true;
       }
-      audit(user, `${parts[1]}.criar`, `Criou "${item.nome || item.titulo || item.item || item.descricao || item.id}".`);
+      audit(user, `${parts[1]}.criar`, `Criou "${item.nome || item.titulo || item.item || item.descricao || item.id}".`, { colecao: parts[1], registroId: item.id, alteracoes: diffRegistros({}, item) });
       await save();
-      return sendJson(res, 201, { item });
+      return sendJson(res, 201, { item: redigirRegistro(user, parts[1], item) });
     }
     const item = collection.find((i) => i.id === parts[2]);
     if (!item) return fail(res, 404, 'Registro não encontrado.');
@@ -3235,6 +3562,14 @@ async function handleApiInterno(req, res, url) {
           && ['encarregado', 'campo'].includes(user.cargo)) {
         return fail(res, 403, 'Quem solicita não aprova a própria compra. Aguarde o dono/engenheiro/compras.');
       }
+      const transicaoAprovacao = (parts[1] === 'compras' && ['aprovada', 'recusada'].includes(changes.status))
+        || (parts[1] === 'propostas' && ['aprovada', 'recusada'].includes(changes.status))
+        || (parts[1] === 'medicoes' && ['aprovada', 'paga'].includes(changes.status))
+        || (parts[1] === 'cotacoes' && changes.status === 'escolhida');
+      if (transicaoAprovacao && changes.status !== item.status && !can(user, cfg.module, 'approve')) {
+        return fail(res, 403, 'Sem permissão para aprovar neste módulo.');
+      }
+      const antesPatch = JSON.parse(JSON.stringify(item));
       Object.assign(item, changes);
       if (parts[1] === 'obras' && Array.isArray(body.enderecos)) item.enderecos = body.enderecos.map((e) => str(e, 300)).filter(Boolean);
       if (parts[1] === 'documentos') {
@@ -3288,9 +3623,9 @@ async function handleApiInterno(req, res, url) {
       if (parts[1] === 'estoque') item.custoUnitario = Math.abs(num(item.custoUnitario));
       if (parts[1] === 'obras' && item.progresso !== undefined) item.progresso = Math.min(100, Math.max(0, num(item.progresso)));
       item.alteradoEm = now(); item.alteradoPor = user.nome;
-      audit(user, `${parts[1]}.alterar`, `Alterou "${item.nome || item.titulo || item.item || item.descricao || item.id}"${changes.status ? ` → ${changes.status}` : ''}.`);
+      audit(user, `${parts[1]}.alterar`, `Alterou "${item.nome || item.titulo || item.item || item.descricao || item.id}"${changes.status ? ` para ${changes.status}` : ''}.`, { colecao: parts[1], registroId: item.id, alteracoes: diffRegistros(antesPatch, item) });
       await save();
-      return sendJson(res, 200, { item });
+      return sendJson(res, 200, { item: redigirRegistro(user, parts[1], item) });
     }
     if (method === 'DELETE') {
       if (parts[1] === 'obras' && user.cargo !== 'dono') return fail(res, 403, 'Só o dono exclui obra.');
@@ -3305,9 +3640,10 @@ async function handleApiInterno(req, res, url) {
         for (const l of db.lancamentos) if (l.contaBancariaId === item.id) l.contaBancariaId = '';
       }
       db[parts[1]] = collection.filter((i) => i.id !== item.id);
-      audit(user, `${parts[1]}.excluir`, `Excluiu "${item.nome || item.titulo || item.item || item.descricao || item.id}".`);
+      const excluido = moverParaLixeira(user, parts[1], item);
+      audit(user, `${parts[1]}.excluir`, `Excluiu "${item.nome || item.titulo || item.item || item.descricao || item.id}".`, { colecao: parts[1], registroId: item.id, alteracoes: diffRegistros(item, {}) });
       await save();
-      return sendJson(res, 200, { ok: true });
+      return sendJson(res, 200, { ok: true, lixeiraId: excluido.id, desfazer: `/api/lixeira/${excluido.id}/restaurar` });
     }
   }
   return fail(res, 404, 'Rota não encontrada.');
@@ -3380,6 +3716,9 @@ const server = http.createServer(async (req, res) => {
     }
   }
 });
+let orcamentosMigrados = 0;
+for (const empresa of store.empresas) comEmpresa(empresa.id, () => { orcamentosMigrados += migrarOrcamentos(null); });
+if (orcamentosMigrados) save();
 backupDiario();
 setInterval(backupDiario, 24 * 60 * 60 * 1000).unref();
 server.listen(PORT, () => console.log(`${MODO_J4 ? 'Sistema J4 (interno)' : PRODUCT.nome + ' (produto)'} em http://localhost:${PORT} (APP_MODE=${APP_MODE}, dados em ${DATA_DIR})`));

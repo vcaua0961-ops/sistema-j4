@@ -382,11 +382,11 @@ check('editar tudo: editor abrir/voltar e ações em todos os setores no front-e
   && appJsMapa.includes('data-excluir-registro') && appJsMapa.includes('Editar ${esc(cfg.titulo')
   && appJsMapa.includes("id=\"editor-voltar\"") && appJsMapa.includes('data-fin-marcar-pago')
   && ['propostas', 'obras', 'diario', 'compras', 'lancamentos', 'contasBancarias', 'estoque', 'cotacoes',
-    'tarefas', 'medicoes', 'documentos', 'orcamento', 'composicoes', 'oportunidades', 'contratos',
+    'tarefas', 'medicoes', 'documentos', 'composicoes', 'oportunidades', 'contratos',
     'checklists', 'pendencias', 'assistencias', 'rh', 'presencas', 'rhDocumentos', 'metas']
     .every((c) => appJsMapa.includes(`acoesRegistro('${c}'`))
   && appJsMapa.includes("acoesRegistro(tipo, i)") && appJsMapa.includes('acoesEtapa')
-  && stylesCss.includes('.acoes-registro'));
+  && appJsMapa.includes('orcamento-item') && stylesCss.includes('.acoes-registro'));
 
 
 // Redesenho aprovado: sem emojis/simbolos-icone, SVG consistente e abas de sessao.
@@ -427,7 +427,7 @@ check('redesenho: teclado numerico, foco visivel e tabelas em cartoes no celular
   && stylesCss.includes('table.tabela-cartoes') && stylesCss.includes('content:attr(data-label)')
   && stylesCss.includes('min-height:44px'));
 check('redesenho: PWA e service worker atualizados',
-  swJs.includes('app-shell-v17-redesenho-abas') && manifest.start_url === '/app'
+  swJs.includes('app-shell-v18-plano-auditado') && manifest.start_url === '/app'
   && manifest.display === 'standalone' && indexHtml.includes('skeleton-pagina'));
 
 // Financeiro editável por quem tem editar; somente leitura é recusado no servidor.
@@ -455,9 +455,16 @@ check('somente leitura não edita lançamento (403)', r.status === 403);
 r = await leitura(`/api/lancamentos/${lancEditId}`, { method: 'DELETE' });
 check('somente leitura não exclui lançamento (403)', r.status === 403);
 r = await financeira(`/api/lancamentos/${lancEditId}`, { method: 'DELETE' });
-check('quem tem editar no financeiro exclui lançamento', r.status === 200);
+check('matriz aprovada: Financeiro cria/edita/aprova/exporta, mas não exclui (403)', r.status === 403);
+r = await dono(`/api/lancamentos/${lancEditId}`, { method: 'DELETE' });
+check('exclusão lógica retorna desfazer', r.status === 200 && !!r.data.desfazer && !!r.data.lixeiraId);
+const desfazerLanc = r.data.desfazer;
 r = await financeira('/api/lancamentos');
 check('lançamento excluído some da lista', !r.data.itens.some((l) => l.id === lancEditId));
+r = await dono(desfazerLanc, { method: 'POST', body: {} });
+check('desfazer restaura lançamento excluído', r.status === 200 && r.data.restaurado === true);
+r = await dono(`/api/lancamentos/${lancEditId}`, { method: 'DELETE' });
+check('exclusão definitiva posterior continua possível pela lixeira', r.status === 200 && !!r.data.lixeiraId);
 
 // Amostras de edição em outros setores + especiais (diário, etapa, meta, login).
 r = await dono('/api/clientes', { method: 'POST', body: { nome: 'Cliente Editável' } });
@@ -604,7 +611,7 @@ check('dashboard traz fluxo de 6 meses e despesas por categoria',
 r = await encarregado('/api/estoque');
 check('encarregado vê estoque da obra atribuída', r.status === 200 && r.data.itens.length === 2 && r.data.itens.every((i) => i.obraId === obraA.id));
 r = await encarregado('/api/medicoes');
-check('encarregado sem acesso a medições (403)', r.status === 403);
+check('encarregado vê medições físicas da obra, sem valores monetários', r.status === 200 && r.data.itens.every((m) => m.obraId === obraA.id && m.valor === undefined));
 
 r = await dono('/api/cotacoes', { method: 'POST', body: { obraId: obraA.id, item: 'Cimento teste', fornecedorNome: 'Fornecedor Caro', valor: 4200, prazoDias: 5 } });
 check('cotação 1 criada', r.status === 201);
@@ -727,10 +734,12 @@ check('indicadores: margem, custo/m², conversão e alertas',
 r = await dono('/api/indicadores/exportar.csv');
 check('exportação CSV de indicadores responde 200', r.status === 200);
 
-for (const rota of ['/api/oportunidades', '/api/indicadores', '/api/contratos', '/api/composicoes']) {
+for (const rota of ['/api/oportunidades', '/api/indicadores', '/api/composicoes']) {
   r = await encarregado(rota);
   check(`encarregado sem acesso a ${rota} (403)`, r.status === 403);
 }
+r = await encarregado('/api/contratos');
+check('encarregado vê contratos só da obra própria, sem valores', r.status === 200 && r.data.itens.every((c) => c.obraId === obraA.id && c.valor === undefined));
 r = await dono('/api/dashboard');
 check('dashboard traz alertas da expansão', !!r.data.alertas && r.data.alertas.cronogramaAtrasadas >= 1 && r.data.alertas.pendenciasAbertas >= 1);
 
@@ -855,6 +864,80 @@ check('dashboard traz metas e alertas legais/pós-venda sem expor ao encarregado
 r = await encarregado('/api/dashboard');
 check('encarregado não vê metas nem saldo no painel', r.data.metas === null && r.data.fluxoCaixa === null && r.data.cicloCaixa === null);
 
+
+
+// Plano auditado: permissões por ação/campo, orçamento versionado e navegação.
+r = await dono('/api/permissoes-cargos');
+check('matriz por cargo inclui novos cargos e seis ações',
+  r.status === 200 && ['comercial', 'orcamentista', 'administrativo'].every((cargo) => r.data.cargos.includes(cargo))
+  && r.data.acoes.length === 6 && r.data.matriz.financeiro.financeiro.delete === false
+  && r.data.matriz.comercial.orcamento.view === true && r.data.matriz.encarregado.financeiro.view === false);
+for (const [nome, email, cargo] of [
+  ['Comercial Teste', 'comercial@teste.local', 'comercial'],
+  ['Orçamentista Teste', 'orcamentista@teste.local', 'orcamentista'],
+  ['Administrativo Teste', 'administrativo@teste.local', 'administrativo'],
+]) {
+  r = await dono('/api/usuarios', { method: 'POST', body: { nome, email, senha: 'senha-teste-123', cargo } });
+  check(`cargo ${cargo} criado`, r.status === 201);
+}
+const comercial = client();
+r = await comercial('/api/login', { method: 'POST', body: { email: 'comercial@teste.local', senha: 'senha-teste-123' } });
+check('comercial loga', r.status === 200);
+r = await comercial('/api/orcamentos');
+const orcComercial = r.data.obras.find((o) => o.obra.id === obraA.id);
+check('comercial vê só preço final do orçamento, sem BDI/custo/contratado',
+  r.status === 200 && !!orcComercial && orcComercial.valores.contratado === undefined
+  && (!orcComercial.versaoVigente || orcComercial.versaoVigente.itens.every((i) => i.bdiPercentual === undefined && i.precoUnitario === undefined)));
+r = await comercial('/api/financeiro/resumo');
+check('comercial não acessa Financeiro (403)', r.status === 403);
+const orcamentista = client();
+await orcamentista('/api/login', { method: 'POST', body: { email: 'orcamentista@teste.local', senha: 'senha-teste-123' } });
+r = await orcamentista('/api/orcamentos');
+check('orçamentista acessa orçamento versionado', r.status === 200 && Array.isArray(r.data.obras));
+r = await orcamentista(`/api/orcamentos/${obraA.id}/revisao`, { method: 'POST', body: {
+  motivo: 'Revisão de teste', tipo: 'revisao',
+  itens: [{ itemId: 'item-teste-plano', categoria: 'Material', descricao: 'Item inline', unidade: 'un', quantidade: 2, precoUnitario: 100, bdiPercentual: 10 }],
+} });
+check('revisão inline recalcula subtotal/BDI e nasce rascunho sem aprovar',
+  r.status === 201 && r.data.versao.status === 'rascunho' && r.data.versao.totais.custo === 200
+  && r.data.versao.totais.bdi === 20 && r.data.versao.totais.preco === 220 && !!r.data.diferenca);
+const versaoRascunhoId = r.data.versao.id;
+r = await orcamentista(`/api/orcamento-versoes/${versaoRascunhoId}/aprovar`, { method: 'POST', body: {} });
+check('orçamentista sem aprovar não aprova versão (403)', r.status === 403);
+r = await dono(`/api/orcamento-versoes/${versaoRascunhoId}/aprovar`, { method: 'POST', body: {} });
+check('Diretoria aprova versão e valores diferenciam orçado/contratado/medido/realizado',
+  r.status === 200 && r.data.versao.status === 'vigente' && r.data.valores.orcado === 220
+  && ['contratado', 'medido', 'realizado'].every((campo) => typeof r.data.valores[campo] === 'number'));
+r = await dono('/api/orcamentos');
+const orcObraA = r.data.obras.find((o) => o.obra.id === obraA.id);
+check('migração/versionamento preserva histórico e não duplica versão original',
+  !!orcObraA && orcObraA.versoes.filter((v) => v.tipo === 'original').length <= 1
+  && orcObraA.versoes.some((v) => v.id === versaoRascunhoId && v.motivo === 'Revisão de teste'));
+const administrativo = client();
+await administrativo('/api/login', { method: 'POST', body: { email: 'administrativo@teste.local', senha: 'senha-teste-123' } });
+r = await administrativo('/api/permissoes-cargos', { method: 'PUT', body: { matriz: { comercial: { propostas: { view: true } } } } });
+check('administrativo vê acessos, mas não concede permissão (403)', r.status === 403);
+r = await dono('/api/permissoes-cargos', { method: 'PUT', body: { matriz: { comercial: { propostas: { view: true, create: true, edit: true, delete: false, approve: true, export: true } } } } });
+check('Diretoria configura matriz por cargo sem código', r.status === 200 && r.data.matriz.comercial.propostas.delete === false);
+r = await dono('/api/auditoria');
+check('auditoria estruturada registra quem/quando/campo/antes/depois',
+  r.data.itens.some((a) => a.usuarioNome && a.em && Array.isArray(a.alteracoes) && a.alteracoes.length > 0));
+r = await dono('/api/clientes', { method: 'POST', body: { nome: 'Cliente Idempotente', idempotencyKey: 'teste-idempotencia-plano' } });
+const clienteIdempotenteId = r.data.item.id;
+r = await dono('/api/clientes', { method: 'POST', body: { nome: 'Cliente Idempotente', idempotencyKey: 'teste-idempotencia-plano' } });
+check('idempotência evita duplicar criação', r.status === 200 && r.data.idempotente === true && r.data.item.id === clienteIdempotenteId);
+r = await dono('/api/clientes?limite=1&deslocamento=0');
+check('paginação retorna total e limite', r.status === 200 && r.data.itens.length === 1 && r.data.total >= 1 && r.data.limite === 1);
+const appJsPlano = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+const stylesPlano = fs.readFileSync(new URL('../public/styles.css', import.meta.url), 'utf8');
+check('front: painel/indicadores acionáveis, detalhe de leitura e filtros persistidos',
+  appJsPlano.includes('data-painel-acao') && appJsPlano.includes('data-ind-acao')
+  && appJsPlano.includes('abrirRegistroDetalhe') && appJsPlano.includes('prepararListaInterativa')
+  && appJsPlano.includes('filtroLista') && appJsPlano.includes('data-grafico-financeiro'));
+check('front: orçamento inline, matriz seis ações, desfazer e layout responsivo',
+  appJsPlano.includes('orcamento-item') && appJsPlano.includes('Salvar revisão')
+  && appJsPlano.includes('ACOES_PERMISSAO') && appJsPlano.includes("rotulo: 'Desfazer'")
+  && stylesPlano.includes('@media(min-width:1180px)') && stylesPlano.includes('.lista-ferramentas'));
 
 // 9e) Produto SaaS (servidor separado APP_MODE=produto, banco limpo):
 // multi-empresa, onboarding, convite, senha, plano, backup/exportação

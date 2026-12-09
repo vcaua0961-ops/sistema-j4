@@ -546,3 +546,49 @@ button.secundario{background:var(--superficie);color:var(--texto)}
 .legal pre{color:var(--texto-2)}
 .auth-detalhe{background:var(--fundo)}
 input[type=file]{background:var(--superficie)}
+
+/* Plano auditado: listas acionáveis, orçamento versionado e permissões */
+main{max-width:1320px}
+button.metrica-acionavel,button.lista-acionavel,button.linha-acionavel{background:var(--cartao);color:var(--texto);text-align:left}
+button.metrica-acionavel{min-height:88px;border:1px solid var(--separador)}
+button.lista-acionavel{width:100%;min-height:52px}
+button.linha-acionavel{width:100%;min-height:48px;padding:10px 4px}
+.barra-acionavel{display:block;width:100%;min-height:52px;padding:8px 4px;background:transparent;color:var(--texto);text-align:left}
+.barra-acionavel .barra{display:block}.barra-acionavel .barra>span{display:block;height:100%;background:var(--marinho);border-radius:inherit}
+.grafico-barra{border:0;padding:0;min-width:18px}
+.lista-ferramentas{display:grid;grid-template-columns:minmax(0,1fr) 168px;gap:8px;margin:12px 0}
+.lista-busca{display:flex;align-items:center;gap:8px;min-height:48px;padding:0 12px;background:var(--cartao);border:1px solid var(--separador);border-radius:var(--raio-menor)}
+.lista-busca .icone-svg{width:19px;height:19px;color:var(--muted);flex:0 0 auto}
+.lista-busca input{margin:0;border:0;background:transparent;box-shadow:none!important;min-width:0}
+.lista-ferramentas select{margin:0;min-height:48px}
+.lista-mais{width:100%;min-height:48px;margin-top:10px}
+.toast{display:flex;align-items:center;gap:14px}.toast-acao{min-height:44px;padding:8px 12px;background:transparent;color:inherit;border:1px solid currentColor}
+.perm-grade{grid-template-columns:minmax(120px,1fr) repeat(6,52px);overflow-x:auto;padding-bottom:8px}
+.perm-grade input{width:24px;height:24px;justify-self:center}
+.seletor-obra{max-width:520px}
+.orcamento-item{padding:14px 0;border-bottom:1px solid var(--separador)}
+.orcamento-item-topo{display:flex;justify-content:space-between;align-items:center;min-height:32px}
+.orcamento-subtotal{font-variant-numeric:tabular-nums;font-weight:750}
+.orcamento-campos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}
+.orcamento-totais{padding:14px 0;border-top:2px solid var(--separador)}
+.versao-linha{padding:14px 0;border-bottom:1px solid var(--separador)}
+.versao-linha:last-child{border-bottom:0}
+.extrato-edicao{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px;margin:10px 0}
+.aditivo-editar{padding:12px 0;border-top:1px solid var(--separador)}
+.detalhe-registro{max-width:820px}
+@media(max-width:640px){
+  main{padding-left:10px;padding-right:10px}
+  .lista-ferramentas{grid-template-columns:minmax(0,1fr) 132px}
+  .orcamento-campos,.extrato-edicao{grid-template-columns:1fr 1fr}
+  .cartao{padding:14px}
+  .perm-grade{grid-template-columns:minmax(104px,1fr) repeat(6,46px)}
+}
+@media(min-width:861px){
+  .grade{grid-template-columns:repeat(auto-fill,minmax(320px,1fr))}
+  .orcamento-campos{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .detalhe-registro{margin-right:auto}
+}
+@media(min-width:1180px){
+  .grade{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .metricas{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
