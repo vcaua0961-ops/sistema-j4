@@ -17,7 +17,91 @@ const ehJ4 = () => meta.appMode !== 'produto';
 const logoImg = (cls) => (ehJ4() && window.LOGO_J4 ? `<img class="${cls}" src="${window.LOGO_J4}" alt="Logo J4 Projetos e Construções">` : `<div class="marca">${esc((minhaEmpresa && minhaEmpresa.nome || produto.nome || 'O').trim().slice(0, 2).toUpperCase())}</div>`);
 const aplicarSessao = (data) => { me = data.user; minhaEmpresa = data.empresa || minhaEmpresa; produto = data.produto || produto; };
 
-const MODULE_ICONS = { conta: '◉', dashboard: '▦', crm: '◎', propostas: '✎', obras: '⌂', cronograma: '▬', diario: '☰', qualidade: '✔', compras: '🛒', cotacoes: '⚖', estoque: '▤', tarefas: '✓', medicoes: '📐', documentos: '🗂', contratos: '✒', composicoes: 'Σ', orcamento: '◈', financeiro: 'R$', indicadores: '📊', clientes: '☺', fornecedores: '▣', posvenda: '★', rh: '⚑', usuarios: '⚿', auditoria: '◷' };
+
+/* Icones vetoriais inline, traco fino e espessura uniforme (estilo Lucide). */
+const ICON_PATHS = {
+  painel: '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
+  obras: '<path d="M3 21h18"/><path d="M5 21V8l7-5 7 5v13"/><path d="M9 21v-6h6v6"/>',
+  financeiro: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18"/><path d="M7 15h4"/>',
+  diario: '<path d="M6 3h12a2 2 0 0 1 2 2v16l-4-3-4 3-4-3-4 3V5a2 2 0 0 1 2-2Z"/><path d="M8 8h8"/><path d="M8 12h5"/>',
+  comercial: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+  propostas: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5"/><path d="M9 13h6"/><path d="M9 17h4"/>',
+  clientes: '<circle cx="9" cy="8" r="3.5"/><path d="M3.5 20c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><path d="M16 5.5a3.5 3.5 0 0 1 0 5.6"/><path d="M17.5 15.3c1.7.7 2.7 2.3 3 4.7"/>',
+  contratos: '<path d="M6 3h9l4 4v14H6Z"/><path d="M15 3v4h4"/><path d="m9 16 2 2 4-4"/>',
+  posvenda: '<path d="M12 3l2.5 5.3 5.5.7-4 4 1 5.7L12 16l-5 2.7 1-5.7-4-4 5.5-.7Z"/>',
+  compras: '<circle cx="9" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/><path d="M3 3h2l2.4 12.2a1.5 1.5 0 0 0 1.5 1.2h7.9a1.5 1.5 0 0 0 1.5-1.2L20 7H6"/>',
+  cotacoes: '<path d="M12 3v18"/><path d="M5 7h14"/><path d="m5 7-2.5 6a3.8 3.8 0 0 0 5 0Z"/><path d="m19 7-2.5 6a3.8 3.8 0 0 0 5 0Z"/><path d="M8 21h8"/>',
+  estoque: '<path d="M4 8 12 4l8 4v8l-8 4-8-4Z"/><path d="m4 8 8 4 8-4"/><path d="M12 12v8"/>',
+  fornecedores: '<path d="M4 21V10l5 3v-3l5 3V6h6v15"/><path d="M3 21h18"/><path d="M8 17h2"/><path d="M14 17h2"/>',
+  cronograma: '<path d="M4 5h10"/><path d="M4 12h16"/><path d="M4 19h7"/><circle cx="17" cy="5" r="2"/><circle cx="14" cy="19" r="2"/>',
+  qualidade: '<path d="M12 3 5 5.5V11c0 4.6 3 8.4 7 10 4-1.6 7-5.4 7-10V5.5Z"/><path d="m9 11.5 2 2 4-4"/>',
+  tarefas: '<rect x="4" y="4" width="16" height="17" rx="2"/><path d="m8 12 2.5 2.5L16 9"/>',
+  medicoes: '<path d="M4 20 20 4"/><path d="m7 17 2 2"/><path d="m11 13 2 2"/><path d="m15 9 2 2"/><path d="M4 4h6"/><path d="M4 4v6"/>',
+  documentos: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
+  composicoes: '<path d="M5 4h14"/><path d="M5 12h14"/><path d="M5 20h14"/><circle cx="9" cy="4" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="20" r="1.6"/>',
+  orcamento: '<circle cx="12" cy="12" r="9"/><path d="M12 7v10"/><path d="M15 9.2c-.7-.8-1.7-1.2-3-1.2-1.9 0-3.2 1-3.2 2.4 0 3.3 6.5 1.7 6.5 4.3 0 1.4-1.4 2.3-3.3 2.3-1.4 0-2.5-.5-3.2-1.4"/>',
+  indicadores: '<path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-8"/><path d="M22 20H2"/>',
+  rh: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.4 3.6-5.2 7-5.2s6.2 1.8 7 5.2"/>',
+  usuarios: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.4"/>',
+  auditoria: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  conta: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.4 3.6-5.2 7-5.2s6.2 1.8 7 5.2"/>',
+  busca: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/>',
+  menu: '<path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/>',
+  fechar: '<path d="m6 6 12 12"/><path d="M18 6 6 18"/>',
+  voltar: '<path d="m14 6-6 6 6 6"/>',
+  avancar: '<path d="m10 6 6 6-6 6"/>',
+  sair: '<path d="M9 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
+  sol: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.9 4.9 1.4 1.4"/><path d="m17.7 17.7 1.4 1.4"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m4.9 19.1 1.4-1.4"/><path d="m17.7 6.3 1.4-1.4"/>',
+  lua: '<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5Z"/>',
+  abas: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18"/><path d="M7 5v4"/><path d="M13 5v4"/>',
+  mais: '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>',
+  adicionar: '<path d="M12 5v14"/><path d="M5 12h14"/>',
+  vazio: '<path d="M4 13h5l2 3h2l2-3h5"/><path d="M5 5h14l1 8v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-5Z"/>',
+  editar: '<path d="M16.5 4.5a2.1 2.1 0 0 1 3 3L8 19l-4 1 1-4Z"/>',
+  excluir: '<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="m6 7 1 13h10l1-13"/><path d="M10 11v6"/><path d="M14 11v6"/>',
+};
+const MODULE_ICON_NAMES = { conta:'conta', dashboard:'painel', crm:'comercial', propostas:'propostas', obras:'obras', cronograma:'cronograma', diario:'diario', qualidade:'qualidade', compras:'compras', cotacoes:'cotacoes', estoque:'estoque', tarefas:'tarefas', medicoes:'medicoes', documentos:'documentos', contratos:'contratos', composicoes:'composicoes', orcamento:'orcamento', financeiro:'financeiro', indicadores:'indicadores', clientes:'clientes', fornecedores:'fornecedores', posvenda:'posvenda', rh:'rh', usuarios:'usuarios', auditoria:'auditoria' };
+const icon = (nome, classe = '') => `<svg class="icone-svg ${classe}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICON_PATHS[nome] || ICON_PATHS.painel}</svg>`;
+const moduleIcon = (m) => icon(MODULE_ICON_NAMES[m] || 'painel');
+
+/* Tema claro padrao, escuro opcional e persistente. */
+const aplicarTema = (tema) => {
+  const escolhido = tema === 'escuro' ? 'escuro' : 'claro';
+  document.documentElement.dataset.theme = escolhido;
+  try { localStorage.setItem('j4-tema', escolhido); } catch { /* armazenamento indisponivel */ }
+  const metaTema = document.querySelector('meta[name="theme-color"]');
+  if (metaTema) metaTema.setAttribute('content', escolhido === 'escuro' ? '#10141b' : '#f4f5f7');
+  document.querySelectorAll('[data-tema-alternar]').forEach((b) => {
+    b.innerHTML = icon(escolhido === 'escuro' ? 'sol' : 'lua');
+    b.setAttribute('aria-label', escolhido === 'escuro' ? 'Ativar modo claro' : 'Ativar modo escuro');
+  });
+};
+try { aplicarTema(localStorage.getItem('j4-tema') || 'claro'); } catch { aplicarTema('claro'); }
+
+/* Avisos discretos, sem interromper o trabalho. */
+function toast(texto, tipo = 'ok') {
+  let caixa = document.getElementById('toasts');
+  if (!caixa) { caixa = document.createElement('div'); caixa.id = 'toasts'; caixa.setAttribute('aria-live', 'polite'); document.body.appendChild(caixa); }
+  const item = document.createElement('div');
+  item.className = `toast ${tipo}`; item.textContent = texto;
+  caixa.appendChild(item);
+  requestAnimationFrame(() => item.classList.add('visivel'));
+  setTimeout(() => { item.classList.remove('visivel'); setTimeout(() => item.remove(), 220); }, tipo === 'erro' ? 5200 : 3400);
+}
+let sincronizando = 0;
+let ultimoBotaoAcao = null;
+function atualizarConexao() {
+  document.querySelectorAll('[data-conexao]').forEach((el) => {
+    const offline = !navigator.onLine;
+    el.hidden = !offline && sincronizando === 0;
+    el.textContent = offline ? 'Sem conexão' : 'Sincronizando';
+    el.classList.toggle('offline', offline);
+  });
+}
+window.addEventListener('online', atualizarConexao);
+window.addEventListener('offline', atualizarConexao);
+document.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) ultimoBotaoAcao = b; }, true);
+
 const MODULE_LABELS = { conta: 'Conta', dashboard: 'Painel', crm: 'Comercial', propostas: 'Propostas', obras: 'Obras', cronograma: 'Cronograma', diario: 'Diário', qualidade: 'Qualidade', compras: 'Compras', cotacoes: 'Cotações', estoque: 'Estoque', tarefas: 'Tarefas', medicoes: 'Medições', documentos: 'Documentos', contratos: 'Contratos', composicoes: 'Composições', orcamento: 'Orçamento', financeiro: 'Financeiro', indicadores: 'Indicadores', clientes: 'Clientes', fornecedores: 'Fornecedores', posvenda: 'Pós-venda', rh: 'Equipe', usuarios: 'Acessos', auditoria: 'Auditoria' };
 const ROLE_LABELS = { dono: 'Dono', engenheiro: 'Engenheiro', encarregado: 'Encarregado', financeiro: 'Financeiro', compras: 'Compras', rh: 'RH', campo: 'Equipe de campo' };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -25,14 +109,23 @@ const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', c
 const can = (m, level = 'view') => me && (me.cargo === 'dono' || ((me.permissoes[m] || (meta.rolePerms[me.cargo] || {})[m] || {})[level]));
 
 async function api(path, opts = {}) {
-  const resp = await fetch(path, {
-    method: opts.method || 'GET',
-    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' },
-    body: opts.body ? JSON.stringify(opts.body) : undefined,
-  });
-  const data = await resp.json().catch(() => ({}));
-  if (!resp.ok) throw new Error(data.erro || 'Algo deu errado. Tente de novo.');
-  return data;
+  const metodo = opts.method || 'GET';
+  const botao = metodo !== 'GET' ? ultimoBotaoAcao : null;
+  if (metodo !== 'GET') { sincronizando += 1; atualizarConexao(); }
+  if (botao && botao.isConnected) { botao.disabled = true; botao.classList.add('processando'); botao.setAttribute('aria-busy', 'true'); }
+  try {
+    const resp = await fetch(path, {
+      method: metodo,
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' },
+      body: opts.body ? JSON.stringify(opts.body) : undefined,
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(data.erro || 'Não foi possível concluir a operação. Verifique os dados e tente novamente.');
+    return data;
+  } finally {
+    if (metodo !== 'GET') { sincronizando = Math.max(0, sincronizando - 1); atualizarConexao(); }
+    if (botao && botao.isConnected) { botao.disabled = false; botao.classList.remove('processando'); botao.removeAttribute('aria-busy'); }
+  }
 }
 function formData(form) {
   const out = {};
@@ -40,13 +133,15 @@ function formData(form) {
   return out;
 }
 function showError(e) {
+  const mensagem = (e && e.message) || 'Não foi possível concluir a operação.';
   const el = document.getElementById('msg');
-  if (el) { el.className = 'erro'; el.textContent = e.message; el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
-  else alert(e.message);
+  if (el && !document.querySelector('.layout')) { el.className = 'erro'; el.textContent = mensagem; }
+  toast(mensagem, 'erro');
 }
 function showOk(texto) {
   const el = document.getElementById('msg');
-  if (el) { el.className = 'aviso'; el.textContent = texto; }
+  if (el && !document.querySelector('.layout')) { el.className = 'aviso'; el.textContent = texto; }
+  toast(texto, 'ok');
 }
 
 const dadosLinhas = (linhas) => {
@@ -60,7 +155,7 @@ const dadosGrade = (linhas) => {
   return `<div class="dados-grade">${validas.map(([rotulo, valor, classe]) => `<div class="dado ${esc(classe || '')}"><span>${esc(rotulo)}</span><strong>${valor}</strong></div>`).join('')}</div>`;
 };
 const detalhesHtml = (titulo, conteudo, classe = '') => (conteudo
-  ? `<details class="detalhes-bloco ${esc(classe)}"><summary><span>${esc(titulo)}</span><span class="chevron" aria-hidden="true">›</span></summary><div class="detalhes-conteudo">${conteudo}</div></details>`
+  ? `<details class="detalhes-bloco ${esc(classe)}"><summary><span>${esc(titulo)}</span><span class="chevron" aria-hidden="true">${icon('avancar')}</span></summary><div class="detalhes-conteudo">${conteudo}</div></details>`
   : '');
 const chipsHtml = (chips) => {
   const validos = (chips || []).filter(Boolean);
@@ -155,7 +250,7 @@ function cicloCaixaHtml(c, detalhado = false) {
       ['A pagar', brl(c.componentes.aPagar)],
       ['Capital em operação', brl(c.capitalPreso)],
       c.medicoesPendentes.quantidade ? ['Medições aguardando aprovação', `${c.medicoesPendentes.quantidade} · ${brl(c.medicoesPendentes.valor)}`] : null,
-      c.tendencia ? ['Tendência em 90 dias', `${fmtDias(c.tendencia.cicloAnteriorDias)} → ${fmtDias(c.tendencia.cicloRecenteDias)}`] : null,
+      c.tendencia ? ['Tendência em 90 dias', `${fmtDias(c.tendencia.cicloAnteriorDias)} a ${fmtDias(c.tendencia.cicloRecenteDias)}`] : null,
     ])}
     ${c.medicoesPendentes.quantidade ? '<p class="texto-explicativo">Medições aguardando aprovação ainda não entram no capital em operação.</p>' : ''}
     <h3 class="subsecao">Projeção</h3>
@@ -230,7 +325,7 @@ function renderLogin() {
 function renderCadastro() {
   if (!modoProduto()) return renderLogin();
   app.innerHTML = `<div class="auth-wrap"><div class="auth auth-larga"><div class="marca">${esc(produto.nome.slice(0, 2).toUpperCase())}</div><h1>${esc(produto.nome)}</h1>
-    <p class="auth-intro">Teste grátis por ${produto.testeDias} dias. Sem cartão.</p><div id="msg"></div>
+    <p class="auth-intro">Período de teste de ${produto.testeDias} dias. Sem necessidade de cartão.</p><div id="msg"></div>
     <form id="f">
       <label>Nome da construtora<input name="empresaNome" required autocomplete="organization"></label>
       <label>CNPJ (opcional)<input name="documento" autocomplete="off"></label>
@@ -293,8 +388,7 @@ async function renderLegal(tipo) {
   app.innerHTML = `<div class="auth-wrap legal-wrap"><div class="auth auth-larga legal"><h1>${esc(d.titulo)}</h1><pre>${esc(d.texto)}</pre><a class="btn" href="/app">Voltar</a></div></div>`;
 }
 
-/* ---------- Estrutura principal ---------- */
-// Setores agrupados: no notebook viram a sidebar; no celular, a folha dos três pontinhos.
+/* ---------- Estrutura principal e abas de sessão ---------- */
 const MENU_GROUPS = [
   { titulo: 'Obra', modulos: ['obras', 'cronograma', 'diario', 'qualidade', 'tarefas', 'medicoes', 'documentos'] },
   { titulo: 'Comercial', modulos: ['crm', 'propostas', 'clientes', 'contratos', 'posvenda'] },
@@ -302,94 +396,465 @@ const MENU_GROUPS = [
   { titulo: 'Financeiro', modulos: ['financeiro', 'orcamento', 'composicoes', 'indicadores'] },
   { titulo: 'Gestão', modulos: ['rh', 'usuarios', 'auditoria', 'conta'] },
 ];
-// Atalhos da barra inferior do celular (máx. 4 + "Mais"), na ordem de importância.
-// Se o cargo não tiver algum deles, a barra é completada com os permitidos seguintes.
-const SHORTCUT_PRIORITY = ['dashboard', 'obras', 'diario', 'compras', 'financeiro', 'propostas', 'tarefas', 'cronograma', 'crm', 'estoque'];
+const SHORTCUT_PRIORITY = ['dashboard', 'obras', 'financeiro', 'diario', 'compras', 'propostas', 'tarefas', 'cronograma', 'crm', 'estoque'];
 const SHORT_LABELS = { dashboard: 'Painel', obras: 'Obras', diario: 'Diário', compras: 'Compras', financeiro: 'Financeiro', propostas: 'Propostas', tarefas: 'Tarefas', cronograma: 'Cronograma', crm: 'Comercial', estoque: 'Estoque' };
+const FIN_TITULOS = { menu: 'Financeiro', receber: 'Financeiro · Contas a receber', pagar: 'Financeiro · Contas a pagar', lancamentos: 'Financeiro · Lançamentos', fluxo: 'Financeiro · Fluxo de caixa', obras: 'Financeiro · Por obra', dre: 'Financeiro · DRE', bancos: 'Financeiro · Contas e conciliação', novo: 'Financeiro · Novo lançamento' };
+
+let abas = [];
+let abaAtivaId = null;
+let historicoAbas = [];
+let shellUsuarioChave = null;
+let abaCarregandoId = null;
+let abaRenderizandoId = null;
+let buscaCache = { em: 0, itens: [] };
+
+const modulosPermitidos = () => [...meta.modules.filter((m) => can(m)), ...(me && me.cargo === 'dono' ? ['conta'] : [])];
+const chaveAbas = () => `j4-abas:${meta.appMode}:${minhaEmpresa ? minhaEmpresa.id : ''}:${me ? me.id : ''}`;
+const abaAtiva = () => abas.find((a) => a.id === abaAtivaId) || null;
+const skeletonHtml = () => `<div class="skeleton-pagina" aria-label="Carregando conteúdo"><div class="skeleton skeleton-titulo"></div><div class="skeleton-grade"><div class="skeleton skeleton-cartao"></div><div class="skeleton skeleton-cartao"></div></div><div class="skeleton skeleton-lista"></div><div class="skeleton skeleton-lista curta"></div></div>`;
+
+function persistirAbas() {
+  if (!me) return;
+  try {
+    const dados = abas.map(({ pane, item, rendered, ...resto }) => resto);
+    localStorage.setItem(chaveAbas(), JSON.stringify({ abas: dados, ativa: abaAtivaId, historico: historicoAbas.slice(-30) }));
+  } catch { /* armazenamento indisponivel */ }
+}
+function abaPermitida(aba) {
+  const permitidos = modulosPermitidos();
+  if (aba.tipo === 'setor') return permitidos.includes(aba.view);
+  if (aba.tipo === 'obra') return permitidos.includes('obras');
+  if (aba.tipo === 'financeiro') return permitidos.includes('financeiro');
+  if (aba.tipo === 'editor') {
+    const cfg = editConfig()[aba.params.colecao];
+    return !!cfg && can(cfg.modulo, 'edit');
+  }
+  return false;
+}
+function restaurarAbas() {
+  abas = []; abaAtivaId = null; historicoAbas = [];
+  try {
+    const salvo = JSON.parse(localStorage.getItem(chaveAbas()) || 'null');
+    if (salvo && Array.isArray(salvo.abas)) {
+      abas = salvo.abas.filter((a) => a && a.id && a.chave && abaPermitida(a)).map((a) => ({ ...a, pane: null, rendered: false, drafts: a.drafts || {}, scroll: a.scroll || 0 }));
+      abaAtivaId = abas.some((a) => a.id === salvo.ativa) ? salvo.ativa : (abas[0] && abas[0].id);
+      historicoAbas = Array.isArray(salvo.historico) ? salvo.historico.filter((id) => abas.some((a) => a.id === id)) : [];
+    }
+  } catch { abas = []; }
+  if (!abas.length) {
+    const inicial = modulosPermitidos().includes('dashboard') ? 'dashboard' : modulosPermitidos()[0];
+    if (inicial) criarAba({ chave: `setor:${inicial}`, tipo: 'setor', view: inicial, titulo: MODULE_LABELS[inicial] || inicial, params: {} }, false);
+  }
+}
+function criarAba(def, ativar = true) {
+  const existente = abas.find((a) => a.chave === def.chave);
+  if (existente) {
+    if (def.titulo) existente.titulo = def.titulo;
+    if (def.item) existente.item = def.item;
+    if (ativar) ativarAba(existente.id);
+    return existente;
+  }
+  const aba = { id: `aba-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, pane: null, rendered: false, drafts: {}, scroll: 0, ...def };
+  abas.push(aba);
+  persistirAbas();
+  if (ativar) ativarAba(aba.id);
+  else abaAtivaId = aba.id;
+  return aba;
+}
+function abrirSetor(modulo) {
+  if (!modulosPermitidos().includes(modulo)) return;
+  if (modulo === 'financeiro') return abrirFinanceiro('menu');
+  return criarAba({ chave: `setor:${modulo}`, tipo: 'setor', view: modulo, titulo: MODULE_LABELS[modulo] || modulo, params: {} });
+}
+function abrirFinanceiro(tela = 'menu', lancamentoId = null, tituloLancamento = '') {
+  if (!can('financeiro')) return;
+  if (tela === 'lancamento' && lancamentoId) {
+    return criarAba({ chave: `financeiro:lancamento:${lancamentoId}`, tipo: 'financeiro', view: 'financeiro',
+      titulo: `Lançamento · ${String(tituloLancamento || 'Detalhe').slice(0, 42)}`,
+      params: { tela, lancamentoId, voltarPara: financeiroVoltarPara || 'lancamentos' } });
+  }
+  return criarAba({ chave: `financeiro:${tela}`, tipo: 'financeiro', view: 'financeiro', titulo: FIN_TITULOS[tela] || 'Financeiro', params: { tela } });
+}
+function abrirObra(id, titulo) {
+  if (!can('obras') || !id) return;
+  const obra = obrasCache.find((o) => o.id === id);
+  return criarAba({ chave: `obra:${id}`, tipo: 'obra', view: 'obra-detalhe', titulo: `Obra · ${String(titulo || (obra && obra.nome) || 'Detalhe').slice(0, 42)}`, params: { obraId: id } });
+}
+function sincronizarGlobais(aba) {
+  view = aba.view;
+  if (aba.tipo === 'obra') obraDetalheId = aba.params.obraId;
+  if (aba.tipo === 'financeiro') {
+    financeiroTela = aba.params.tela || 'menu';
+    financeiroLancamentoId = aba.params.lancamentoId || null;
+    financeiroVoltarPara = aba.params.voltarPara || 'lancamentos';
+  }
+  if (aba.tipo === 'editor') view = aba.view || view;
+}
+function atualizarShell() {
+  const ativa = abaAtiva();
+  if (!ativa) return;
+  sincronizarGlobais(ativa);
+  document.querySelectorAll('button[data-view]').forEach((b) => {
+    const moduloAtivo = ativa.tipo === 'financeiro' ? 'financeiro' : ativa.view;
+    b.classList.toggle('ativo', b.dataset.view === moduloAtivo);
+    if (b.dataset.view === moduloAtivo) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
+  const titulo = document.getElementById('titulo-atual');
+  if (titulo) titulo.textContent = ativa.titulo;
+  const barra = document.getElementById('barra-abas');
+  if (barra) {
+    barra.innerHTML = abas.map((a) => `<div class="aba ${a.id === abaAtivaId ? 'ativa' : ''}" role="tab" aria-selected="${a.id === abaAtivaId}">
+      <button type="button" class="aba-titulo" data-aba="${esc(a.id)}" title="${esc(a.titulo)}">${icon(a.tipo === 'financeiro' ? 'financeiro' : a.tipo === 'obra' ? 'obras' : a.tipo === 'editor' ? 'editar' : (MODULE_ICON_NAMES[a.view] || 'painel'))}<span>${esc(a.titulo)}</span></button>
+      <button type="button" class="aba-fechar" data-fechar-aba="${esc(a.id)}" aria-label="Fechar aba ${esc(a.titulo)}">${icon('fechar')}</button></div>`).join('')
+      + `<button type="button" class="abas-todas" id="abas-todas" aria-label="Ver todas as abas abertas">${icon('abas')}</button>`;
+    barra.querySelectorAll('[data-aba]').forEach((b) => { b.onclick = () => ativarAba(b.dataset.aba); });
+    barra.querySelectorAll('[data-fechar-aba]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); fecharAba(b.dataset.fecharAba); }; });
+    const todas = document.getElementById('abas-todas');
+    if (todas) todas.onclick = abrirListaAbas;
+    const ativaEl = barra.querySelector('.aba.ativa');
+    if (ativaEl) ativaEl.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+  atualizarConexao();
+}
+function montarPane(aba) {
+  if (!aba.pane) {
+    aba.pane = document.createElement('section');
+    aba.pane.className = 'tab-pane';
+    aba.pane.dataset.abaId = aba.id;
+    aba.pane.innerHTML = skeletonHtml();
+  }
+  const destino = document.getElementById('conteudo');
+  if (destino && aba.pane.parentNode !== destino) destino.replaceChildren(aba.pane);
+}
+async function ativarAba(id, opcoes = {}) {
+  const aba = abas.find((a) => a.id === id);
+  if (!aba || abaCarregandoId) return;
+  const anterior = abaAtiva();
+  if (anterior && anterior.id !== id) {
+    anterior.scroll = window.scrollY;
+    historicoAbas = historicoAbas.filter((x) => x !== anterior.id);
+    historicoAbas.push(anterior.id);
+  }
+  abaAtivaId = id;
+  sincronizarGlobais(aba);
+  montarPane(aba);
+  atualizarShell();
+  persistirAbas();
+  if (!opcoes.semHistorico) {
+    try { history.pushState({ abaId: id }, '', location.pathname); } catch { /* historico indisponivel */ }
+  }
+  if (!aba.rendered || opcoes.forcar) await renderizarAba(aba, opcoes.forcar);
+  else window.scrollTo(0, aba.scroll || 0);
+}
+async function fecharAba(id, opcoes = {}) {
+  const indice = abas.findIndex((a) => a.id === id);
+  if (indice < 0) return;
+  const eraAtiva = id === abaAtivaId;
+  abas.splice(indice, 1);
+  historicoAbas = historicoAbas.filter((x) => x !== id);
+  if (!abas.length) {
+    const inicial = modulosPermitidos().includes('dashboard') ? 'dashboard' : modulosPermitidos()[0];
+    if (inicial) criarAba({ chave: `setor:${inicial}`, tipo: 'setor', view: inicial, titulo: MODULE_LABELS[inicial] || inicial, params: {} }, false);
+  }
+  persistirAbas();
+  if (eraAtiva) {
+    const proximaId = [...historicoAbas].reverse().find((x) => abas.some((a) => a.id === x)) || (abas[Math.min(indice, abas.length - 1)] || {}).id;
+    if (proximaId) await ativarAba(proximaId, { forcar: !!opcoes.atualizarProxima, semHistorico: true });
+  } else atualizarShell();
+}
+function voltarAba() {
+  const anteriorId = [...historicoAbas].reverse().find((id) => id !== abaAtivaId && abas.some((a) => a.id === id));
+  if (anteriorId) ativarAba(anteriorId, { semHistorico: true });
+}
+window.addEventListener('popstate', (e) => {
+  const id = e.state && e.state.abaId;
+  if (id && abas.some((a) => a.id === id) && id !== abaAtivaId) ativarAba(id, { semHistorico: true });
+  else voltarAba();
+});
+async function renderizarAba(aba, forcar = false) {
+  if (abaCarregandoId) return;
+  montarPane(aba);
+  if (forcar || !aba.rendered) aba.pane.innerHTML = skeletonHtml();
+  abaCarregandoId = aba.id;
+  abaRenderizandoId = aba.id;
+  sincronizarGlobais(aba);
+  try {
+    if (aba.tipo === 'editor') await renderizarEditorAba(aba);
+    else {
+      const views = { dashboard: vDashboard, crm: vCrm, propostas: vPropostas, obras: vObras, cronograma: vCronograma, diario: vDiario, qualidade: vQualidade, compras: vCompras, cotacoes: vCotacoes, estoque: vEstoque, tarefas: vTarefas, medicoes: vMedicoes, documentos: vDocumentos, contratos: vContratos, composicoes: vComposicoes, orcamento: vOrcamento, financeiro: vFinanceiro, indicadores: vIndicadores, clientes: () => vCadastro('clientes'), fornecedores: () => vCadastro('fornecedores'), posvenda: vPosvenda, rh: vRh, usuarios: vUsuarios, auditoria: vAuditoria, 'obra-detalhe': vObraDetalhe, conta: vConta };
+      await (views[aba.view] || vDashboard)();
+    }
+    aba.rendered = true;
+    if (!forcar && aba.scroll) window.scrollTo(0, aba.scroll);
+  } catch (err) {
+    aba.rendered = false;
+    if (aba.pane) aba.pane.innerHTML = `<div class="vazio"><span class="vazio-icone" data-icon="vazio"></span><p>Não foi possível carregar esta aba.</p><button type="button" class="secundario" data-recarregar-aba>Tentar novamente</button></div>`;
+    const btn = aba.pane && aba.pane.querySelector('[data-recarregar-aba]');
+    if (btn) btn.onclick = () => renderizarAba(aba, true);
+    showError(err);
+  } finally {
+    abaCarregandoId = null;
+    abaRenderizandoId = null;
+    atualizarShell();
+    persistirAbas();
+  }
+}
+function abrirListaAbas() {
+  fecharDialogos();
+  const fundo = document.createElement('div');
+  fundo.className = 'dialogo-fundo'; fundo.id = 'dialogo-abas';
+  fundo.innerHTML = `<div class="dialogo" role="dialog" aria-modal="true" aria-label="Abas abertas">
+    <div class="dialogo-cabecalho"><h2>Abas abertas</h2><button type="button" class="botao-icone" data-fechar-dialogo aria-label="Fechar">${icon('fechar')}</button></div>
+    <div class="lista-abas">${abas.map((a) => `<div class="lista-aba ${a.id === abaAtivaId ? 'ativa' : ''}">
+      <button type="button" data-ir-aba="${esc(a.id)}"><span>${esc(a.titulo)}</span></button>
+      <button type="button" class="botao-icone" data-fechar-aba-lista="${esc(a.id)}" aria-label="Fechar aba ${esc(a.titulo)}">${icon('fechar')}</button></div>`).join('')}</div></div>`;
+  document.body.appendChild(fundo);
+  fundo.addEventListener('click', (e) => { if (e.target === fundo) fecharDialogos(); });
+  fundo.querySelector('[data-fechar-dialogo]').onclick = fecharDialogos;
+  fundo.querySelectorAll('[data-ir-aba]').forEach((b) => { b.onclick = () => { fecharDialogos(); ativarAba(b.dataset.irAba); }; });
+  fundo.querySelectorAll('[data-fechar-aba-lista]').forEach((b) => { b.onclick = async () => { await fecharAba(b.dataset.fecharAbaLista); if (document.getElementById('dialogo-abas')) abrirListaAbas(); }; });
+}
+function fecharDialogos() { document.querySelectorAll('.dialogo-fundo').forEach((el) => el.remove()); }
+
+const BUSCA_FONTES = [
+  ['obras', 'obras', 'Obra'], ['propostas', 'propostas', 'Proposta'], ['clientes', 'clientes', 'Cliente'],
+  ['fornecedores', 'fornecedores', 'Fornecedor'], ['lancamentos', 'financeiro', 'Lançamento'],
+  ['compras', 'compras', 'Compra'], ['contratos', 'contratos', 'Contrato'], ['documentos', 'documentos', 'Documento'],
+  ['tarefas', 'tarefas', 'Tarefa'], ['oportunidades', 'crm', 'Oportunidade'],
+];
+async function carregarBusca() {
+  if (Date.now() - buscaCache.em < 30000 && buscaCache.itens.length) return buscaCache.itens;
+  const fontes = BUSCA_FONTES.filter(([, modulo]) => can(modulo));
+  const respostas = await Promise.all(fontes.map(async ([colecao, modulo, rotulo]) => {
+    try {
+      const dados = await api(`/api/${colecao}`);
+      return (dados.itens || []).map((item) => ({ colecao, modulo, rotulo, item,
+        titulo: item.nome || item.titulo || item.descricao || item.item || rotulo,
+        detalhe: item.clienteNome || item.fornecedorNome || item.categoria || item.status || '' }));
+    } catch { return []; }
+  }));
+  buscaCache = { em: Date.now(), itens: respostas.flat() };
+  return buscaCache.itens;
+}
+function abrirBuscaGlobal() {
+  fecharDialogos();
+  const fundo = document.createElement('div');
+  fundo.className = 'dialogo-fundo'; fundo.id = 'dialogo-busca';
+  fundo.innerHTML = `<div class="dialogo dialogo-busca" role="dialog" aria-modal="true" aria-label="Busca global">
+    <div class="busca-campo">${icon('busca')}<input id="busca-global" type="search" inputmode="search" autocomplete="off" placeholder="Buscar obra, cliente, proposta ou lançamento" aria-label="Buscar no sistema">
+    <button type="button" class="botao-icone" data-fechar-dialogo aria-label="Fechar busca">${icon('fechar')}</button></div>
+    <div class="busca-resultados" id="busca-resultados"><p class="muted">Digite pelo menos dois caracteres.</p></div></div>`;
+  document.body.appendChild(fundo);
+  const input = fundo.querySelector('#busca-global');
+  const resultados = fundo.querySelector('#busca-resultados');
+  fundo.addEventListener('click', (e) => { if (e.target === fundo) fecharDialogos(); });
+  fundo.querySelector('[data-fechar-dialogo]').onclick = fecharDialogos;
+  input.focus();
+  input.oninput = async () => {
+    const termo = input.value.trim().toLowerCase();
+    if (termo.length < 2) { resultados.innerHTML = '<p class="muted">Digite pelo menos dois caracteres.</p>'; return; }
+    resultados.innerHTML = skeletonHtml();
+    const itens = (await carregarBusca()).filter((r) => `${r.titulo} ${r.detalhe} ${r.rotulo}`.toLowerCase().includes(termo)).slice(0, 30);
+    resultados.innerHTML = itens.length ? itens.map((r, i) => `<button type="button" class="busca-resultado" data-busca="${i}">
+      ${icon(MODULE_ICON_NAMES[r.modulo] || 'busca')}<span><strong>${esc(r.titulo)}</strong><small>${esc(r.rotulo)}${r.detalhe ? ` · ${esc(r.detalhe)}` : ''}</small></span>${icon('avancar')}</button>`).join('')
+      : '<div class="vazio">Nenhum resultado encontrado.</div>';
+    resultados.querySelectorAll('[data-busca]').forEach((b) => {
+      b.onclick = () => {
+        const r = itens[Number(b.dataset.busca)];
+        fecharDialogos();
+        if (r.colecao === 'obras') abrirObra(r.item.id, r.titulo);
+        else if (r.colecao === 'lancamentos') { financeiroVoltarPara = 'lancamentos'; abrirFinanceiro('lancamento', r.item.id, r.titulo); }
+        else if (editConfig()[r.colecao] && podeEditarRegistro(r.colecao, r.item)) abrirEditor(r.colecao, r.item);
+        else abrirSetor(r.modulo);
+      };
+    });
+  };
+}
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && me) { e.preventDefault(); abrirBuscaGlobal(); }
+  if (e.key === 'Escape') fecharDialogos();
+});
 
 function renderApp() {
-  const permitidos = [...meta.modules.filter((m) => can(m)), ...(me.cargo === 'dono' ? ['conta'] : [])];
-  if (!permitidos.includes(view) && view !== 'obra-detalhe') view = permitidos[0] || 'dashboard';
-  const tituloAtual = view === 'obra-detalhe' ? 'Detalhe da obra' : (MODULE_LABELS[view] || produto.nome);
-  const botaoMenu = (m) => `<button data-view="${m}" class="${view === m ? 'ativo' : ''}" ${view === m ? 'aria-current="page"' : ''}><span class="icone" aria-hidden="true">${MODULE_ICONS[m] || '•'}</span><span>${MODULE_LABELS[m]}</span></button>`;
+  const permitidos = modulosPermitidos();
+  const chaveUsuario = `${meta.appMode}:${minhaEmpresa ? minhaEmpresa.id : ''}:${me ? me.id : ''}`;
+  if (shellUsuarioChave === chaveUsuario && document.querySelector('.layout')) {
+    const ativa = abaAtiva();
+    if (ativa) renderizarAba(ativa, true);
+    return;
+  }
+  shellUsuarioChave = chaveUsuario;
+  restaurarAbas();
+  const botaoMenu = (m) => `<button type="button" data-view="${m}">${moduleIcon(m)}<span>${MODULE_LABELS[m]}</span></button>`;
   const gruposHtml = MENU_GROUPS.map((g) => {
     const itens = g.modulos.filter((m) => permitidos.includes(m));
     if (!itens.length) return '';
     return `<div class="menu-grupo"><p class="menu-grupo-titulo">${g.titulo}</p>${itens.map(botaoMenu).join('')}</div>`;
   }).join('');
   const painelBtn = permitidos.includes('dashboard') ? `<div class="menu-grupo">${botaoMenu('dashboard')}</div>` : '';
-  // Barra inferior: até 5 destinos, sem rolagem horizontal.
-  let atalhos = SHORTCUT_PRIORITY.filter((m) => permitidos.includes(m));
-  if (permitidos.length > 5) atalhos = atalhos.slice(0, 4);
-  else atalhos = permitidos.slice(0, 5);
+  const preferidos = ['dashboard', 'obras', 'financeiro', 'diario'];
+  let atalhos = preferidos.filter((m) => permitidos.includes(m));
+  for (const m of SHORTCUT_PRIORITY) { if (atalhos.length >= 4) break; if (permitidos.includes(m) && !atalhos.includes(m)) atalhos.push(m); }
   const temMais = permitidos.length > atalhos.length;
-  const maisAtivo = temMais && !atalhos.includes(view);
   const barraInferior = atalhos.map((m) =>
-    `<button data-view="${m}" class="${view === m ? 'ativo' : ''}" ${view === m ? 'aria-current="page"' : ''}><span class="icone" aria-hidden="true">${MODULE_ICONS[m] || '•'}</span><span class="rotulo">${SHORT_LABELS[m] || MODULE_LABELS[m]}</span></button>`).join('')
-    + (temMais ? `<button id="abrir-mais" class="${maisAtivo ? 'ativo' : ''}" aria-haspopup="dialog"><span class="icone" aria-hidden="true">⋯</span><span class="rotulo">Mais</span></button>` : '');
+    `<button type="button" data-view="${m}">${moduleIcon(m)}<span class="rotulo">${SHORT_LABELS[m] || MODULE_LABELS[m]}</span></button>`).join('')
+    + (temMais ? `<button type="button" id="abrir-mais" aria-haspopup="dialog">${icon('menu')}<span class="rotulo">Mais</span></button>` : '');
   const quemHtml = `<strong>${esc(me.nome)}</strong><span>${esc(ROLE_LABELS[me.cargo] || me.cargo)}</span>`;
   app.innerHTML = `<div class="layout">
-    <header class="topo-mobile">
-      ${ehJ4() && window.LOGO_J4 ? `<img class="logo-topo" src="${window.LOGO_J4}" alt="Logo J4">` : `<span class="logo-topo-texto">${esc((minhaEmpresa && minhaEmpresa.nome || produto.nome).trim().slice(0, 2).toUpperCase())}</span>`}
-      <div class="topo-titulos"><strong>${esc(tituloAtual)}</strong><span>${esc(minhaEmpresa ? minhaEmpresa.nome : produto.nome)}</span></div>
-      <button id="tres-pontinhos" class="tres-pontinhos" aria-label="Abrir todos os setores" aria-haspopup="dialog">⋯</button>
-    </header>
     <nav class="menu" aria-label="Setores do sistema">${logoImg('logo-menu')}<div class="logo-sub">${esc(minhaEmpresa ? minhaEmpresa.nome : produto.nome)}</div>
       <div class="quem">${quemHtml}</div>
       <div class="menu-scroll">${painelBtn}${gruposHtml}</div>
-      <button id="sair"><span class="icone" aria-hidden="true">⎋</span><span>Sair</span></button></nav>
-    <main><div id="msg"></div><div id="conteudo"><p class="carregando">Carregando…</p></div></main>
+      <button type="button" id="sair">${icon('sair')}<span>Sair</span></button></nav>
+    <div class="coluna-principal">
+      <header class="topo">
+        <button type="button" class="botao-icone apenas-mobile" id="abrir-gaveta" aria-label="Abrir setores">${icon('menu')}</button>
+        ${ehJ4() && window.LOGO_J4 ? `<img class="logo-topo apenas-mobile" src="${window.LOGO_J4}" alt="Logo J4">` : ''}
+        <div class="topo-titulos"><strong id="titulo-atual"></strong><span>${esc(minhaEmpresa ? minhaEmpresa.nome : produto.nome)}</span></div>
+        <span class="conexao" data-conexao hidden></span>
+        <button type="button" class="botao-icone" id="abrir-busca" aria-label="Buscar no sistema">${icon('busca')}</button>
+        <button type="button" class="botao-icone" data-tema-alternar aria-label="Alternar tema"></button>
+      </header>
+      <div class="barra-abas" id="barra-abas" role="tablist" aria-label="Abas abertas"></div>
+      <main><div id="msg"></div><div id="conteudo"></div></main>
+    </div>
     <nav class="barra-inferior" aria-label="Atalhos principais">${barraInferior}</nav>
     <div class="folha-fundo" id="folha-fundo" hidden>
-      <div class="folha" role="dialog" aria-modal="true" aria-label="Todos os setores">
+      <aside class="gaveta" role="dialog" aria-modal="true" aria-label="Todos os setores">
         <div class="folha-cabecalho">
           ${ehJ4() && window.LOGO_J4 ? `<img class="logo-folha" src="${window.LOGO_J4}" alt="Logo J4">` : ''}
           <div class="folha-quem">${quemHtml}</div>
-          <button id="fechar-folha" class="fechar-folha" aria-label="Fechar menu">✕</button>
+          <button type="button" id="fechar-folha" class="botao-icone" aria-label="Fechar menu">${icon('fechar')}</button>
         </div>
         <div class="folha-scroll">${painelBtn}${gruposHtml}</div>
-        <button id="sair-folha" class="sair-folha"><span aria-hidden="true">⎋</span> Sair</button>
-      </div>
+        <button type="button" id="sair-folha" class="sair-folha">${icon('sair')} Sair</button>
+      </aside>
     </div></div>`;
+  aplicarTema(document.documentElement.dataset.theme || 'claro');
   const fundo = document.getElementById('folha-fundo');
   const fecharFolha = () => { fundo.hidden = true; document.body.classList.remove('menu-aberto'); };
   const abrirFolha = () => { fundo.hidden = false; document.body.classList.add('menu-aberto'); };
-  document.getElementById('tres-pontinhos').onclick = abrirFolha;
+  document.getElementById('abrir-gaveta').onclick = abrirFolha;
   const btnMais = document.getElementById('abrir-mais');
   if (btnMais) btnMais.onclick = abrirFolha;
   document.getElementById('fechar-folha').onclick = fecharFolha;
   fundo.addEventListener('click', (e) => { if (e.target === fundo) fecharFolha(); });
-  document.onkeydown = (e) => { if (e.key === 'Escape' && !fundo.hidden) fecharFolha(); };
+  document.getElementById('abrir-busca').onclick = abrirBuscaGlobal;
+  document.querySelector('[data-tema-alternar]').onclick = () => aplicarTema(document.documentElement.dataset.theme === 'escuro' ? 'claro' : 'escuro');
   document.querySelectorAll('button[data-view]').forEach((b) => {
-    b.onclick = () => { view = b.dataset.view; if (view === 'financeiro') { financeiroTela = 'menu'; financeiroLancamentoId = null; } fecharFolha(); renderApp(); window.scrollTo(0, 0); };
+    b.onclick = () => { fecharFolha(); abrirSetor(b.dataset.view); };
   });
-  const sair = async () => { fecharFolha(); await api('/api/logout', { method: 'POST', body: {} }); me = null; minhaEmpresa = null; renderLogin(); };
+  const sair = async () => {
+    fecharFolha(); persistirAbas();
+    await api('/api/logout', { method: 'POST', body: {} });
+    me = null; minhaEmpresa = null; shellUsuarioChave = null; abas = []; abaAtivaId = null;
+    renderLogin();
+  };
   document.getElementById('sair').onclick = sair;
   document.getElementById('sair-folha').onclick = sair;
-  const views = { dashboard: vDashboard, crm: vCrm, propostas: vPropostas, obras: vObras, cronograma: vCronograma, diario: vDiario, qualidade: vQualidade, compras: vCompras, cotacoes: vCotacoes, estoque: vEstoque, tarefas: vTarefas, medicoes: vMedicoes, documentos: vDocumentos, contratos: vContratos, composicoes: vComposicoes, orcamento: vOrcamento, financeiro: vFinanceiro, indicadores: vIndicadores, clientes: () => vCadastro('clientes'), fornecedores: () => vCadastro('fornecedores'), posvenda: vPosvenda, rh: vRh, usuarios: vUsuarios, auditoria: vAuditoria, 'obra-detalhe': vObraDetalhe, conta: vConta };
-  (views[view] || vDashboard)().catch(showError);
+  const ativa = abaAtiva();
+  if (ativa) ativarAba(ativa.id, { semHistorico: true });
+}
+
+function aplicarRascunhos(aba, raiz) {
+  if (!aba || !aba.drafts) return;
+  raiz.querySelectorAll('input, select, textarea').forEach((campo, indice) => {
+    if (!campo.name || campo.type === 'password' || campo.type === 'file') return;
+    const chave = `${campo.name}:${indice}`;
+    if (!(chave in aba.drafts)) return;
+    if (campo.type === 'checkbox' || campo.type === 'radio') campo.checked = !!aba.drafts[chave];
+    else campo.value = aba.drafts[chave];
+  });
+}
+function prepararCampos(raiz) {
+  raiz.querySelectorAll('[data-icon]').forEach((el) => { el.innerHTML = icon(el.dataset.icon); });
+  raiz.querySelectorAll('input').forEach((campo) => {
+    const nome = (campo.name || '').toLowerCase();
+    if (campo.type === 'number') campo.setAttribute('inputmode', campo.step && campo.step !== '1' ? 'decimal' : 'numeric');
+    if (/telefone|whatsapp|celular/.test(nome)) { campo.type = 'tel'; campo.setAttribute('inputmode', 'tel'); campo.setAttribute('autocomplete', 'tel'); }
+    if (/documento|cnpj|cpf/.test(nome)) campo.setAttribute('inputmode', 'numeric');
+    if (campo.type === 'email') campo.setAttribute('inputmode', 'email');
+    if (/valor|preco|quantidade|custo|orcamento|saldo|meta/.test(nome) && campo.type === 'text') campo.setAttribute('inputmode', 'decimal');
+  });
+  raiz.querySelectorAll('table').forEach((tabela) => {
+    if (tabela.closest('.tabela-desktop')) return;
+    const cabecalhos = [...tabela.querySelectorAll('tr:first-child th')].map((th) => th.textContent.trim());
+    tabela.querySelectorAll('tr').forEach((linha) => {
+      [...linha.children].forEach((celula, i) => { if (celula.tagName === 'TD' && cabecalhos[i]) celula.dataset.label = cabecalhos[i]; });
+    });
+    tabela.classList.add('tabela-cartoes');
+  });
+  raiz.querySelectorAll('form').forEach((form) => {
+    const campos = form.querySelectorAll('input, select, textarea');
+    if (campos.length < 9 || form.querySelector('.form-progresso')) return;
+    const progresso = document.createElement('div');
+    progresso.className = 'form-progresso';
+    progresso.innerHTML = '<span>Preenchimento</span><div class="barra"><div></div></div><strong>0%</strong>';
+    form.prepend(progresso);
+    const atualizar = () => {
+      const obrigatorios = [...form.querySelectorAll('[required]')];
+      const base = obrigatorios.length ? obrigatorios : [...campos];
+      const preenchidos = base.filter((c) => c.type === 'checkbox' ? c.checked : String(c.value || '').trim()).length;
+      const percentual = base.length ? Math.round((preenchidos / base.length) * 100) : 100;
+      progresso.querySelector('.barra > div').style.width = `${percentual}%`;
+      progresso.querySelector('strong').textContent = `${percentual}%`;
+    };
+    form.addEventListener('input', atualizar);
+    atualizar();
+  });
+  const novo = raiz.querySelector('.novo-details');
+  if (novo) raiz.querySelectorAll('.vazio').forEach((vazio) => {
+    if (vazio.querySelector('button')) return;
+    const botao = document.createElement('button');
+    botao.type = 'button'; botao.className = 'secundario vazio-acao'; botao.textContent = 'Cadastrar';
+    botao.onclick = () => { novo.open = true; novo.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+    vazio.appendChild(botao);
+  });
 }
 const content = (html) => {
-  const el = document.getElementById('conteudo');
+  const aba = abas.find((a) => a.id === (abaRenderizandoId || abaAtivaId));
+  const el = aba && aba.pane ? aba.pane : document.getElementById('conteudo');
+  if (!el) return;
   el.innerHTML = html;
-  // Formulários ficam recolhidos: a tela abre limpa e o cadastro aparece ao tocar.
   el.querySelectorAll(':scope > form.cartao').forEach((form) => {
-    const titulo = (form.querySelector('h3') || {}).textContent || 'Novo';
+    const titulo = (form.querySelector('h3') || {}).textContent || 'Novo registro';
     const details = document.createElement('details');
     details.className = 'novo-details';
     const summary = document.createElement('summary');
-    summary.innerHTML = `<span>${esc(titulo)}</span><span class="novo-mais" aria-hidden="true">+</span>`;
+    summary.innerHTML = `<span>${esc(titulo)}</span><span class="novo-mais" aria-hidden="true">${icon('adicionar')}</span>`;
     form.parentNode.insertBefore(details, form);
     details.appendChild(summary);
     details.appendChild(form);
     form.classList.add('form-recolhido');
   });
-  // Tabelas ganham rolagem própria para nunca espremer nem estourar a tela do celular.
   el.querySelectorAll('table').forEach((t) => {
+    if (t.parentNode.classList && t.parentNode.classList.contains('tabela-wrap')) return;
     const wrap = document.createElement('div'); wrap.className = 'tabela-wrap';
     t.parentNode.insertBefore(wrap, t); wrap.appendChild(t);
   });
+  prepararCampos(el);
+  aplicarRascunhos(aba, el);
 };
+document.addEventListener('input', (e) => {
+  const campo = e.target.closest && e.target.closest('input, select, textarea');
+  const aba = abaAtiva();
+  if (!campo || !aba || !aba.pane || !aba.pane.contains(campo)) return;
+  if (!campo.name || campo.type === 'password' || campo.type === 'file') return;
+  const campos = [...aba.pane.querySelectorAll('input, select, textarea')];
+  aba.drafts[`${campo.name}:${campos.indexOf(campo)}`] = (campo.type === 'checkbox' || campo.type === 'radio') ? campo.checked : campo.value;
+  persistirAbas();
+});
+document.addEventListener('submit', (e) => {
+  const aba = abaAtiva();
+  if (aba && aba.tipo !== 'editor') { aba.drafts = {}; persistirAbas(); }
+  const botao = e.target.querySelector && e.target.querySelector('button[type="submit"], button:not([type])');
+  if (botao) ultimoBotaoAcao = botao;
+}, true);
+document.addEventListener('focusin', (e) => {
+  const campo = e.target.closest && e.target.closest('input, select, textarea');
+  if (!campo) return;
+  setTimeout(() => campo.scrollIntoView({ behavior: 'smooth', block: 'center' }), 280);
+});
+
 
 /* ---------- Edição de registros (abrir/voltar) ----------
  * Todo registro editável tem botão Editar no cartão/detalhe. Tocar abre uma
@@ -559,8 +1024,8 @@ function acoesRegistro(colecao, item) {
   const cfg = editConfig()[colecao];
   const podeExcluir = !cfg.excluirSoDono || me.cargo === 'dono';
   return `<div class="linha acoes-registro">
-    <button type="button" class="secundario" data-editar="${colecao}:${esc(item.id)}">Editar</button>
-    ${podeExcluir ? `<button type="button" class="perigo" data-excluir-registro="${colecao}:${esc(item.id)}">Excluir</button>` : ''}
+    <button type="button" class="secundario" data-editar="${colecao}:${esc(item.id)}">${icon('editar')} Editar</button>
+    ${podeExcluir ? `<button type="button" class="perigo" data-excluir-registro="${colecao}:${esc(item.id)}">${icon('excluir')} Excluir</button>` : ''}
   </div>`;
 }
 function acoesEtapa(obra, etapa) {
@@ -595,9 +1060,32 @@ function valorEditor(colecao, item, campo) {
   }
   return item[campo] ?? '';
 }
-async function abrirEditor(colecao, item) {
+function abrirEditor(colecao, item) {
   const cfg = editConfig()[colecao];
-  if (!cfg || !podeEditarRegistro(colecao, item)) return;
+  if (!cfg || !podeEditarRegistro(colecao, item)) return null;
+  const nome = item.nome || item.titulo || item.item || item.descricao || cfg.titulo;
+  return criarAba({ chave: `editor:${colecao}:${item.id}`, tipo: 'editor', view: cfg.modulo,
+    titulo: `Editar · ${String(nome).slice(0, 42)}`, params: { colecao, itemId: item.id, obraId: item.obraId || null }, item });
+}
+async function carregarItemEditor(aba) {
+  if (aba.item) return aba.item;
+  const { colecao, itemId, obraId } = aba.params;
+  if (colecao === 'etapas') {
+    await loadObras();
+    const obra = obrasCache.find((o) => o.id === obraId) || obrasCache.find((o) => (o.etapas || []).some((e) => e.id === itemId));
+    const etapa = obra && (obra.etapas || []).find((e) => e.id === itemId);
+    if (etapa) aba.item = { ...etapa, obraId: obra.id };
+    return aba.item;
+  }
+  const dados = await api(`/api/${colecao}`);
+  aba.item = (dados.itens || []).find((i) => i.id === itemId) || null;
+  return aba.item;
+}
+async function renderizarEditorAba(aba) {
+  const colecao = aba.params.colecao;
+  const item = await carregarItemEditor(aba);
+  const cfg = editConfig()[colecao];
+  if (!cfg || !item || !podeEditarRegistro(colecao, item)) throw new Error('Registro não encontrado ou sem permissão de edição.');
   editorScroll = window.scrollY;
   await loadObras();
   const campos = [];
@@ -617,14 +1105,19 @@ async function abrirEditor(colecao, item) {
     ? `<label>Trocar foto (opcional)<input name="arquivoEditor" type="file" accept="image/jpeg,image/png,image/webp"></label>`
     : cfg.arquivo === 'documento'
       ? `<label>Trocar arquivo (opcional)<input name="arquivoEditor" type="file" accept="application/pdf,image/jpeg,image/png,image/webp"></label>` : '';
+  const secoes = [];
+  for (let i = 0; i < campos.length; i += 6) {
+    const tituloSecao = i === 0 ? 'Dados principais' : (i + 6 >= campos.length ? 'Detalhes finais' : 'Detalhes');
+    secoes.push(`<details class="editor-secao" ${i === 0 ? 'open' : ''}><summary><span>${tituloSecao}</span>${icon('avancar')}</summary><div class="editor-secao-conteudo">${campos.slice(i, i + 6).join('')}</div></details>`);
+  }
   content(`<div class="fin-cabecalho">
-    <button type="button" class="fin-voltar" id="editor-voltar">‹ Voltar</button>
+    <button type="button" class="fin-voltar" id="editor-voltar">${icon('voltar')} Voltar</button>
     <h2>Editar ${esc(cfg.titulo.toLowerCase())}</h2></div>
-  <form class="cartao" id="form-editor">${campos.join('')}${arquivoHtml}
-    <div class="linha"><button type="submit">Salvar</button>
+  <form class="cartao" id="form-editor">${secoes.join('')}${arquivoHtml}
+    <div class="linha acoes-fixas"><button type="submit">Salvar</button>
     <button type="button" class="secundario" id="editor-cancelar">Cancelar</button></div></form>`);
-  window.scrollTo(0, 0);
-  const voltar = () => { renderApp(); setTimeout(() => window.scrollTo(0, editorScroll), 60); };
+  const voltar = () => fecharAba(aba.id);
+  const voltarAtualizando = () => fecharAba(aba.id, { atualizarProxima: true });
   document.getElementById('editor-voltar').onclick = voltar;
   document.getElementById('editor-cancelar').onclick = voltar;
   document.getElementById('form-editor').onsubmit = async (e) => {
@@ -670,8 +1163,9 @@ async function abrirEditor(colecao, item) {
       }
       const rota = colecao === 'etapas' ? `/api/obras/${item.obraId}/etapas/${item.id}` : `/api/${colecao}/${item.id}`;
       await api(rota, { method: 'PATCH', body: dados });
-      showOk('Salvo.');
-      voltar();
+      showOk('Registro salvo.');
+      aba.drafts = {};
+      voltarAtualizando();
     } catch (err) { showError(err); }
   };
 }
@@ -679,7 +1173,7 @@ async function excluirRegistro(colecao, item) {
   const cfg = editConfig()[colecao];
   if (!cfg || !podeEditarRegistro(colecao, item)) return;
   const nome = item.nome || item.titulo || item.item || item.descricao || cfg.titulo;
-  if (!confirm(`Excluir "${nome}"? Essa ação não tem desfazer.`)) return;
+  if (!confirm(`Excluir "${nome}"? Esta ação não pode ser desfeita.`)) return;
   try {
     const rota = colecao === 'etapas' ? `/api/obras/${item.obraId}/etapas/${item.id}` : `/api/${colecao}/${item.id}`;
     await api(rota, { method: 'DELETE' });
@@ -687,8 +1181,11 @@ async function excluirRegistro(colecao, item) {
       financeiroTela = financeiroVoltarPara || 'lancamentos';
       financeiroLancamentoId = null;
     }
-    showOk('Excluído.');
-    renderApp();
+    showOk('Registro excluído.');
+    const relacionadas = abas.filter((a) => a.chave === `editor:${colecao}:${item.id}` || (colecao === 'obras' && a.chave === `obra:${item.id}`) || (colecao === 'lancamentos' && a.chave === `financeiro:lancamento:${item.id}`));
+    for (const aba of relacionadas) await fecharAba(aba.id, { atualizarProxima: true });
+    if (!relacionadas.length) renderApp();
+    buscaCache.em = 0;
   } catch (err) { showError(err); }
 }
 document.addEventListener('click', (e) => {
@@ -741,8 +1238,8 @@ async function vDashboard() {
        <div class="linha">${!minhaEmpresa.onboarding.primeiraObra ? '<button data-ir="obras">Criar obra</button>' : ''}${!minhaEmpresa.onboarding.funcionarioConvidado ? '<button class="secundario" data-ir="usuarios">Convidar funcionário</button>' : ''}</div></section>` : '';
   const assinatura = minhaEmpresa && minhaEmpresa.assinatura;
   const avisoAssinatura = assinatura && assinatura.estado !== 'ativa' && me.cargo === 'dono'
-    ? `<section class="cartao aviso-assinatura"><strong>${assinatura.estado === 'teste' ? `Teste: ${assinatura.diasRestantesTeste} dias restantes` : 'Assinatura pendente'}</strong><button class="botao-texto" data-ir="conta">Ver conta ›</button></section>` : '';
-  content(`<header class="pagina-cabecalho"><p class="pagina-eyebrow">${esc(minhaEmpresa ? minhaEmpresa.nome : produto.nome)}</p><h2>${primeiroNome ? `Olá, ${esc(primeiroNome)}` : 'Painel'}</h2></header>
+    ? `<section class="cartao aviso-assinatura"><strong>${assinatura.estado === 'teste' ? `Teste: ${assinatura.diasRestantesTeste} dias restantes` : 'Assinatura pendente'}</strong><button class="botao-texto" data-ir="conta">Ver conta ${icon('avancar')}</button></section>` : '';
+  content(`<header class="pagina-cabecalho"><p class="pagina-eyebrow">${esc(minhaEmpresa ? minhaEmpresa.nome : produto.nome)}</p><h2>${primeiroNome ? `Painel` : 'Painel'}</h2></header>
   ${onboarding}${avisoAssinatura}
   ${metricas.length ? `<section class="metricas" aria-label="Resumo">${metricas.map((m) => `
     <div class="metrica"><span>${esc(m.rotulo)}</span><strong>${esc(m.valor)}</strong>${m.sub ? `<small>${esc(m.sub)}</small>` : ''}</div>`).join('')}</section>` : ''}
@@ -751,12 +1248,12 @@ async function vDashboard() {
     ${dadosLinhas([['Cliente', esc(obraAtual.clienteNome || '—')], etapaAtual ? ['Etapa atual', esc(etapaAtual.nome)] : null])}</div>
     <strong class="progresso-numero">${obraAtual.progresso}%</strong></div>
     <div class="barra"><div style="width:${obraAtual.progresso}%"></div></div>
-    ${can('obras') ? `<button class="botao-texto" data-detalhe="${obraAtual.id}">Detalhes <span aria-hidden="true">›</span></button>` : ''}
+    ${can('obras') ? `<button class="botao-texto" data-detalhe="${obraAtual.id}">Detalhes ${icon('avancar')}</button>` : ''}
   </section>` : '<div class="vazio">Nenhuma obra em andamento.</div>'}
   ${atalhos.length ? `<nav class="atalhos" aria-label="Atalhos">${atalhos.map((m) =>
-    `<button class="atalho" data-ir="${m}"><span aria-hidden="true">${MODULE_ICONS[m] || '•'}</span>${esc(SHORT_LABELS[m] || MODULE_LABELS[m])}</button>`).join('')}</nav>` : ''}
+    `<button class="atalho" data-ir="${m}">${moduleIcon(m)}${esc(SHORT_LABELS[m] || MODULE_LABELS[m])}</button>`).join('')}</nav>` : ''}
   ${alertas.length ? `<section class="lista-simples" aria-label="Atenção">${alertas.map(([rotulo, quantidade]) => `<div class="lista-linha"><span>${esc(rotulo)}</span><strong>${esc(quantidade)}</strong></div>`).join('')}</section>` : ''}
-  <details class="ver-mais"><summary><span>Ver mais</span><span class="chevron" aria-hidden="true">›</span></summary>
+  <details class="ver-mais"><summary><span>Ver mais</span><span class="chevron" aria-hidden="true">${icon('avancar')}</span></summary>
     <div class="ver-mais-conteudo">
       ${d.cicloCaixa ? cicloCaixaHtml(d.cicloCaixa) : ''}
       ${d.metas ? metasHtml(d.metas) : ''}
@@ -779,10 +1276,10 @@ async function vDashboard() {
     </div>
   </details>`);
   document.querySelectorAll('button[data-ir]').forEach((b) => {
-    b.onclick = () => { view = b.dataset.ir; if (view === 'financeiro') { financeiroTela = 'menu'; financeiroLancamentoId = null; } renderApp(); window.scrollTo(0, 0); };
+    b.onclick = () => abrirSetor(b.dataset.ir);
   });
   document.querySelectorAll('button[data-detalhe]').forEach((b) => {
-    b.onclick = () => { obraDetalheId = b.dataset.detalhe; view = 'obra-detalhe'; renderApp(); };
+    b.onclick = () => abrirObra(b.dataset.detalhe);
   });
 }
 
@@ -803,7 +1300,7 @@ async function vPropostas() {
       <button class="secundario" data-status="pendente" data-id="${p.id}">Pendente</button>
       <button class="perigo" data-status="recusada" data-id="${p.id}">Recusar</button></div>` : ''}
     ${acoesRegistro('propostas', p)}
-  </div>`).join('') || '<div class="vazio"><span class="vazio-icone">✎</span>Nenhuma proposta ainda.</div>'}</div>`);
+  </div>`).join('') || '<div class="vazio"><span class="vazio-icone" data-icon="vazio"></span>Nenhuma proposta ainda.</div>'}</div>`);
   const f = document.getElementById('f');
   if (f) f.onsubmit = async (e) => { e.preventDefault(); await api('/api/propostas', { method: 'POST', body: { ...formData(f), status: 'pendente' } }); vPropostas(); };
   document.querySelectorAll('button[data-status]').forEach((b) => {
@@ -827,7 +1324,7 @@ async function vObras() {
     return `<div class="cartao"><h3>${esc(o.nome)}</h3>
     ${dadosLinhas([['Cliente', esc(o.clienteNome || '—')], ['Endereço', esc(o.endereco || '—')], ['Orçamento', brl(o.orcamento)], o.responsavel ? ['Responsável', esc(o.responsavel)] : null, o.status ? ['Status', esc(o.status)] : null])}${descricaoHtml(o.observacoes)}
     <div class="barra"><div style="width:${prog}%"></div></div><p class="valor-rotulo"><strong>${prog}%</strong> concluído</p>
-    ${(o.etapas || []).map((e) => `<div class="linha"><span>${esc(e.nome)} — <strong>${e.percentual}%</strong>${e.dataInicio || e.dataFim ? `<br><span class="muted">${esc(e.dataInicio || '')} → ${esc(e.dataFim || '')}</span>` : ''}</span>
+    ${(o.etapas || []).map((e) => `<div class="linha"><span>${esc(e.nome)} — <strong>${e.percentual}%</strong>${e.dataInicio || e.dataFim ? `<br><span class="muted">${esc(e.dataInicio || '')} a ${esc(e.dataFim || '')}</span>` : ''}</span>
       ${can('obras', 'edit') ? `<input type="range" min="0" max="100" value="${e.percentual}" data-etapa="${e.id}" data-obra="${o.id}">` : ''}</div>${acoesEtapa(o, e)}`).join('')}
     <button class="secundario" data-detalhe="${o.id}">Ver detalhe da obra</button>
     ${acoesRegistro('obras', o)}
@@ -835,7 +1332,7 @@ async function vObras() {
       <div class="linha"><label>Início<input name="dataInicio" type="date"></label><label>Previsão fim<input name="dataFim" type="date"></label></div>
       <label>Depende de<select name="dependeDeNome"><option value="">— nenhuma —</option>${(o.etapas || []).map((e) => `<option value="${esc(e.nome)}">${esc(e.nome)}</option>`).join('')}</select></label>
       <button>Adicionar etapa</button></form>` : ''}
-  </div>`; }).join('') || '<div class="vazio"><span class="vazio-icone">⌂</span>Nenhuma obra ainda.</div>'}</div>`);
+  </div>`; }).join('') || '<div class="vazio"><span class="vazio-icone" data-icon="vazio"></span>Nenhuma obra ainda.</div>'}</div>`);
   const f = document.getElementById('f');
   if (f) f.onsubmit = async (e) => {
     e.preventDefault(); const d = formData(f);
@@ -847,7 +1344,7 @@ async function vObras() {
     r.onchange = async () => { await api(`/api/obras/${r.dataset.obra}/etapas/${r.dataset.etapa}`, { method: 'PATCH', body: { percentual: r.value } }); vObras(); };
   });
   document.querySelectorAll('button[data-detalhe]').forEach((b) => {
-    b.onclick = () => { obraDetalheId = b.dataset.detalhe; view = 'obra-detalhe'; renderApp(); };
+    b.onclick = () => abrirObra(b.dataset.detalhe);
   });
   document.querySelectorAll('form.nova-etapa').forEach((form) => {
     form.onsubmit = async (e) => { e.preventDefault(); await api(`/api/obras/${form.dataset.obra}/etapas`, { method: 'POST', body: formData(form) }); vObras(); };
@@ -864,7 +1361,7 @@ async function vDiario() {
     <label>Andamento dessa etapa (%)<input name="percentualEtapa" type="number" min="0" max="100" placeholder="Ex.: 60"></label>
     <label>O que foi concluído hoje<textarea name="concluidoHoje" rows="3" required placeholder="Ex.: concretamos a laje do térreo"></textarea></label>
     <div class="linha"><label>Clima<select name="clima"><option value="">—</option><option>Sol</option><option>Nublado</option><option>Chuva leve</option><option>Chuva forte</option><option>Impediu o trabalho</option></select></label>
-    <label>Equipamentos usados<input name="equipamentos" placeholder="Betoneira, andaime, guincho…"></label></div>
+    <label>Equipamentos usados<input name="equipamentos" placeholder="Betoneira, andaime, guincho"></label></div>
     <label>Atividades executadas<textarea name="atividades" rows="2"></textarea></label>
     <label>Equipe por função<textarea name="equipePorFuncao" rows="2" placeholder="Ex.: 2 pedreiros, 3 ajudantes, 1 eletricista"></textarea></label>
     <label>Equipe presente<textarea name="equipePresente" rows="2" placeholder="Quem trabalhou hoje / quem faltou"></textarea></label>
@@ -884,7 +1381,7 @@ async function vDiario() {
       x.ocorrencias ? ['Ocorrências', esc(x.ocorrencias)] : null,
     ]))}
     ${acoesRegistro('diario', x)}
-  </div>`).join('') || '<div class="vazio"><span class="vazio-icone">☰</span>Nenhum diário enviado ainda.</div>'}</div>`);
+  </div>`).join('') || '<div class="vazio"><span class="vazio-icone" data-icon="vazio"></span>Nenhum diário enviado ainda.</div>'}</div>`);
   const obraSel = document.getElementById('obraSel');
   const etapaSel = document.getElementById('etapaSel');
   const fillEtapas = () => {
@@ -1053,7 +1550,7 @@ async function vCompras() {
     <label>Obra<select name="obraId" required>${obraOptions()}</select></label>
     <label>Item<input name="item" required placeholder="Ex.: cimento CP-II 50kg"></label>
     <div class="linha"><label>Quantidade<input name="quantidade" type="number" step="0.01" min="0"></label>
-    <label>Unidade<input name="unidade" placeholder="sacos, m³, un…"></label>
+    <label>Unidade<input name="unidade" placeholder="sacos, m³, un"></label>
     <label>Urgência<select name="urgencia"><option>normal</option><option>alta</option><option>baixa</option></select></label></div>
     <div class="linha"><label>Fornecedor<input name="fornecedorNome"></label>
     <label>Data do pedido<input name="dataPedido" type="date"></label>
@@ -1085,7 +1582,7 @@ async function vCompras() {
       <label>Entregue em<input name="dataEntrega" type="date"></label></div>
       <button class="secundario">Registrar entrega</button></form>` : ''}
     ${acoesRegistro('compras', c)}
-  </div>`).join('') || '<div class="vazio"><span class="vazio-icone">🛒</span>Nenhuma solicitação ainda.</div>'}</div>`);
+  </div>`).join('') || '<div class="vazio"><span class="vazio-icone" data-icon="vazio"></span>Nenhuma solicitação ainda.</div>'}</div>`);
   ligarMapaPertoDaObra();
   const f = document.getElementById('f');
   if (f) f.onsubmit = async (e) => { e.preventDefault(); await api('/api/compras', { method: 'POST', body: formData(f) }); vCompras(); };
@@ -1154,13 +1651,13 @@ async function vFinanceiro() {
   const valorLanc = (l) => (l.tipo === 'ajuste_saldo' ? brl(l.valor)
     : `${['receita', 'aporte'].includes(l.tipo) ? '+' : '−'} ${brl(Math.abs(l.valor))}`);
   const cabecalho = (titulo) => `<div class="fin-cabecalho">
-    <button type="button" class="fin-voltar" data-fin-voltar aria-label="Voltar ao menu do Financeiro">‹ Financeiro</button>
+    <button type="button" class="fin-voltar" data-fin-voltar aria-label="Voltar ao menu do Financeiro">${icon('voltar')} Financeiro</button>
     <h2>${esc(titulo)}</h2></div>`;
   const itemLanc = (l) => `<button type="button" class="fin-item" data-fin-lancamento="${esc(l.id)}">
       <span class="fin-item-texto"><strong>${esc(l.descricao)}</strong>
       <small>${esc(l.obraId ? obraNome(l.obraId) : 'Empresa')}${l.vencimento ? ` · vence ${esc(l.vencimento)}` : ''}</small></span>
       <span class="fin-item-valor">${valorLanc(l)}<small>${esc(rotuloStatus(l.status))}${l.conciliadoCom ? ' · conciliado' : ''}</small></span>
-      <span class="chevron" aria-hidden="true">›</span></button>`;
+      <span class="chevron" aria-hidden="true">${icon('avancar')}</span></button>`;
   const listaLanc = (itens, vazio) => (itens.length
     ? `<div class="fin-lista">${itens.map(itemLanc).join('')}</div>`
     : `<div class="vazio">${esc(vazio)}</div>`);
@@ -1184,10 +1681,10 @@ async function vFinanceiro() {
       ['bancos', 'Contas e conciliação', String((resumo.contasBancarias || []).length), extratoPendentes ? `${extratoPendentes} do extrato a conciliar` : 'banco e extrato'],
     ].map(([tela, titulo, valor, sub]) => `<button type="button" class="fin-menu-item" data-fin-tela="${tela}">
       <span class="fin-item-texto"><strong>${titulo}</strong><small>${sub}</small></span>
-      <span class="fin-item-valor">${valor}</span><span class="chevron" aria-hidden="true">›</span></button>`).join('')}
+      <span class="fin-item-valor">${valor}</span><span class="chevron" aria-hidden="true">${icon('avancar')}</span></button>`).join('')}
     ${podeEditar ? `<button type="button" class="fin-menu-item fin-menu-novo" data-fin-tela="novo">
       <span class="fin-item-texto"><strong>Novo lançamento</strong><small>receita ou despesa</small></span>
-      <span class="fin-novo-mais" aria-hidden="true">+</span></button>` : ''}
+      <span class="fin-novo-mais" aria-hidden="true">${icon('adicionar')}</span></button>` : ''}
   </nav>`,
 
     receber: () => `${cabecalho('Contas a receber')}
@@ -1205,7 +1702,7 @@ async function vFinanceiro() {
       const l = lanc.itens.find((x) => x.id === financeiroLancamentoId);
       if (!l) return `${cabecalho('Lançamento')}<div class="vazio">Lançamento não encontrado.</div>`;
       return `<div class="fin-cabecalho">
-    <button type="button" class="fin-voltar" data-fin-voltar-lista aria-label="Voltar à lista">‹ Voltar</button>
+    <button type="button" class="fin-voltar" data-fin-voltar-lista aria-label="Voltar à lista">${icon('voltar')} Voltar</button>
     <h2>${esc(l.descricao)}</h2></div>
   <div class="cartao"><div class="valor">${valorLanc(l)}</div>
     <p class="valor-rotulo">${esc(rotuloStatus(l.status))}${l.conciliadoCom ? ' · conciliado' : ''}</p>
@@ -1237,9 +1734,9 @@ async function vFinanceiro() {
     ${resumo.fluxoProjetado.map((m) => `<div class="fin-projecao"><div class="item-resumo"><h3>${mesLabel(m.mes)}</h3><span class="item-valor">${brl(m.saldoProjetado)}</span></div>
       ${dadosGrade([
         ['Entradas previstas', `+ ${brl(m.entradas)}`],
-        ['Saídas previstas', `− ${brl(m.saidas)}`],
+        ['Saídas previstas', `- ${brl(m.saidas)}`],
         m.vencidosEntradas ? ['Vencidos a receber', `+ ${brl(m.vencidosEntradas)}`] : null,
-        m.vencidosSaidas ? ['Vencidos a pagar', `− ${brl(m.vencidosSaidas)}`] : null,
+        m.vencidosSaidas ? ['Vencidos a pagar', `- ${brl(m.vencidosSaidas)}`] : null,
       ])}</div>`).join('')}</div>` : ''}
   <div class="grade" style="margin-top:1rem">
     ${resumo.fluxo6Meses ? graficoFluxo(resumo.fluxo6Meses) : ''}
@@ -1266,12 +1763,12 @@ async function vFinanceiro() {
     ${resumo.dre ? `<div class="cartao"><h3>${esc(resumo.dre.nome)}</h3>
       ${detalhesHtml('Sobre este resultado', `<p class="texto-explicativo">${esc(resumo.dre.nota)}</p>`)}
       <div class="barra-linha"><span>Receita bruta</span><strong>${brl(resumo.dre.receitaBruta)}</strong></div>
-      <div class="barra-linha"><span>Impostos</span><strong>− ${brl(resumo.dre.impostos)}</strong></div>
-      <div class="barra-linha"><span>Custo direto</span><strong>− ${brl(resumo.dre.custoDireto)}</strong></div>
+      <div class="barra-linha"><span>Impostos</span><strong>- ${brl(resumo.dre.impostos)}</strong></div>
+      <div class="barra-linha"><span>Custo direto</span><strong>- ${brl(resumo.dre.custoDireto)}</strong></div>
       <div class="barra-linha"><span>Lucro bruto${resumo.dre.margemBrutaPercentual !== null ? ` (${resumo.dre.margemBrutaPercentual}%)` : ''}</span><strong>${brl(resumo.dre.lucroBruto)}</strong></div>
-      <div class="barra-linha"><span>Despesas operacionais (OPEX)</span><strong>− ${brl(resumo.dre.despesasOperacionais)}</strong></div>
+      <div class="barra-linha"><span>Despesas operacionais (OPEX)</span><strong>- ${brl(resumo.dre.despesasOperacionais)}</strong></div>
       <div class="barra-linha"><span>Resultado operacional</span><strong>${brl(resumo.dre.resultadoOperacional)}</strong></div>
-      <div class="barra-linha"><span>CAPEX</span><strong>− ${brl(resumo.dre.capex)}</strong></div>
+      <div class="barra-linha"><span>CAPEX</span><strong>- ${brl(resumo.dre.capex)}</strong></div>
       <div class="valor">${brl(resumo.dre.resultado)}</div>
       <p class="valor-rotulo">Resultado líquido simplificado</p>
       ${dadosGrade([
@@ -1327,8 +1824,8 @@ async function vFinanceiro() {
     <label>Vencimento<input name="vencimento" type="date"></label></div>
     <div class="linha"><label>Situação<select name="status"><option value="pendente">Pendente</option><option value="pago">Pago/recebido</option></select></label>
     <label>Pago/recebido em<input name="pagoEm" type="date"></label></div>
-    <div class="linha"><label>Categoria<input name="categoria" placeholder="Material, mão de obra, medição…"></label>
-    <label>Centro de custo<input name="centroCusto" placeholder="Obra, escritório, frota…"></label></div>
+    <div class="linha"><label>Categoria<input name="categoria" placeholder="Material, mão de obra, medição"></label>
+    <label>Centro de custo<input name="centroCusto" placeholder="Obra, escritório, frota"></label></div>
     <div class="linha"><label>Classificação<select name="natureza"><option value="opex">OPEX — despesa operacional</option><option value="capex">CAPEX — investimento/ativo</option></select></label>
     <label>Comportamento<select name="comportamento"><option value="">Não classificar</option><option value="fixo">Fixo</option><option value="variavel">Variável</option></select></label>
     <label>Recorrente?<select name="recorrente"><option value="nao">Não</option><option value="sim">Sim, todo mês</option></select></label></div>
@@ -1343,14 +1840,14 @@ async function vFinanceiro() {
     b.onclick = () => {
       financeiroScrollMenu = window.scrollY;
       financeiroTela = b.dataset.finTela;
-      vFinanceiro().then(() => window.scrollTo(0, 0)).catch(showError);
+      abrirFinanceiro(financeiroTela);
     };
   });
   document.querySelectorAll('button[data-fin-voltar]').forEach((b) => {
     b.onclick = () => {
       financeiroTela = 'menu';
       financeiroLancamentoId = null;
-      vFinanceiro().then(() => window.scrollTo(0, financeiroScrollMenu)).catch(showError);
+      abrirFinanceiro('menu');
     };
   });
   document.querySelectorAll('button[data-fin-lancamento]').forEach((b) => {
@@ -1359,14 +1856,15 @@ async function vFinanceiro() {
       financeiroVoltarPara = financeiroTela;
       financeiroLancamentoId = b.dataset.finLancamento;
       financeiroTela = 'lancamento';
-      vFinanceiro().then(() => window.scrollTo(0, 0)).catch(showError);
+      const lancamento = lanc.itens.find((x) => x.id === financeiroLancamentoId);
+      abrirFinanceiro('lancamento', financeiroLancamentoId, lancamento && lancamento.descricao);
     };
   });
   document.querySelectorAll('button[data-fin-voltar-lista]').forEach((b) => {
     b.onclick = () => {
       financeiroTela = financeiroVoltarPara || 'lancamentos';
       financeiroLancamentoId = null;
-      vFinanceiro().then(() => window.scrollTo(0, financeiroScrollLista)).catch(showError);
+      abrirFinanceiro(financeiroTela);
     };
   });
   document.querySelectorAll('button[data-fin-marcar-pago]').forEach((b) => {
@@ -1376,7 +1874,7 @@ async function vFinanceiro() {
     b.onclick = async () => { try { await api(`/api/lancamentos/${b.dataset.finReabrir}`, { method: 'PATCH', body: { status: 'pendente', pagoEm: '' } }); vFinanceiro(); } catch (err) { showError(err); } };
   });
   const f = document.getElementById('f');
-  if (f) f.onsubmit = async (e) => { e.preventDefault(); await api('/api/lancamentos', { method: 'POST', body: formData(f) }); financeiroTela = 'lancamentos'; vFinanceiro(); };
+  if (f) f.onsubmit = async (e) => { e.preventDefault(); await api('/api/lancamentos', { method: 'POST', body: formData(f) }); financeiroTela = 'lancamentos'; buscaCache.em = 0; const abaNovo = abaAtiva(); if (abaNovo && abaNovo.chave === 'financeiro:novo') await fecharAba(abaNovo.id); abrirFinanceiro('lancamentos'); const abaLista = abaAtiva(); if (abaLista) renderizarAba(abaLista, true); };
   const fconta = document.getElementById('fconta');
   if (fconta) fconta.onsubmit = async (e) => { e.preventDefault(); await api('/api/contasBancarias', { method: 'POST', body: formData(fconta) }); financeiroTela = 'bancos'; vFinanceiro(); };
   const btn = document.getElementById('importar');
@@ -1420,12 +1918,12 @@ async function vEstoque() {
   ${can('estoque', 'edit') ? `<form class="cartao" id="f"><h3>Novo insumo</h3>
     <label>Material<input name="nome" required placeholder="Ex.: cimento CP-II 50kg"></label>
     <div class="linha"><label>Quantidade<input name="quantidade" type="number" step="0.01" min="0"></label>
-    <label>Unidade<input name="unidade" placeholder="sacos, m³, un…"></label>
+    <label>Unidade<input name="unidade" placeholder="sacos, m³, un"></label>
     <label>Estoque mínimo<input name="estoqueMinimo" type="number" step="0.01" min="0"></label>
     <label>Custo unitário (R$)<input name="custoUnitario" type="number" step="0.01" min="0" placeholder="Para o ciclo de caixa"></label></div>
-    <div class="linha"><label>Categoria<input name="categoria" placeholder="Estrutura, acabamento…"></label>
+    <div class="linha"><label>Categoria<input name="categoria" placeholder="Estrutura, acabamento"></label>
     <label>Obra<select name="obraId"><option value="">Estoque geral</option>${obraOptions()}</select></label></div>
-    <label>Local<input name="local" placeholder="Almoxarifado, canteiro…"></label>
+    <label>Local<input name="local" placeholder="Almoxarifado, canteiro"></label>
     <button>Salvar insumo</button></form>` : ''}
   <div class="grade">${itens.map((i) => { const baixo = Number(i.quantidade) <= Number(i.estoqueMinimo); return `<div class="cartao ${baixo ? 'alerta' : ''}">
     <h3>${esc(i.nome)} ${baixo ? '<span class="selo recusada">estoque baixo</span>' : ''}</h3>
@@ -1443,7 +1941,7 @@ async function vEstoque() {
       <input name="quantidade" type="number" step="0.01" min="0" value="${esc(i.quantidade)}" aria-label="Nova quantidade">
       <button class="secundario">Atualizar qtd.</button></form>` : ''}
     ${acoesRegistro('estoque', i)}
-  </div>`; }).join('') || '<div class="vazio"><span class="vazio-icone">▤</span>Nenhum insumo no estoque ainda.</div>'}</div>`);
+  </div>`; }).join('') || '<div class="vazio"><span class="vazio-icone" data-icon="vazio"></span>Nenhum insumo no estoque ainda.</div>'}</div>`);
   const f = document.getElementById('f');
   if (f) f.onsubmit = async (e) => { e.preventDefault(); await api('/api/estoque', { method: 'POST', body: formData(f) }); vEstoque(); };
   document.querySelectorAll('form.ajustar-estoque').forEach((form) => {
@@ -1467,7 +1965,7 @@ async function vCotacoes() {
       <datalist id="fornecedoresLista">${fornecedores.itens.map((x) => `<option value="${esc(x.nome)}">`).join('')}</datalist></label>
     <label>Valor total (R$)<input name="valor" type="number" step="0.01" min="0" required></label>
     <label>Prazo (dias)<input name="prazoDias" type="number" min="0"></label></div>
-    <label>Condições<input name="condicoes" placeholder="Frete, pagamento, validade…"></label>
+    <label>Condições<input name="condicoes" placeholder="Frete, pagamento, validade"></label>
     <button>Salvar cotação</button></form>` : ''}
   ${Object.values(grupos).map((grupo) => { const ordenado = [...grupo].sort((a, b) => Number(a.valor) - Number(b.valor));
     return `<h2>${esc(grupo[0].item)}</h2><p class="valor-rotulo">${esc(obraNome(grupo[0].obraId))}</p>
@@ -1485,7 +1983,7 @@ async function vCotacoes() {
       <div class="chips"><span class="selo ${esc(c.status)}">${esc(rotuloStatus(c.status))}</span></div>
       ${can('cotacoes', 'edit') && c.status !== 'escolhida' ? `<div style="margin-top:.6rem"><button data-escolher="${c.id}">Escolher esta</button></div>` : ''}
       ${acoesRegistro('cotacoes', c)}
-    </div>`).join('')}</div>`; }).join('') || '<div class="vazio"><span class="vazio-icone">⚖</span>Nenhuma cotação ainda.</div>'}`);
+    </div>`).join('')}</div>`; }).join('') || '<div class="vazio"><span class="vazio-icone" data-icon="vazio"></span>Nenhuma cotação ainda.</div>'}`);
   const f = document.getElementById('f');
   if (f) f.onsubmit = async (e) => { e.preventDefault(); await api('/api/cotacoes', { method: 'POST', body: formData(f) }); vCotacoes(); };
   document.querySelectorAll('button[data-escolher]').forEach((b) => {
@@ -1520,7 +2018,7 @@ async function vTarefas() {
       ${t.status === 'pendente' ? `<button class="secundario" data-tarefa="${t.id}" data-status="em andamento">Começar</button>` : ''}
       <button data-tarefa="${t.id}" data-status="concluida">Concluir</button></div>` : ''}
     ${acoesRegistro('tarefas', t)}
-  </div>`).join('') || '<div class="vazio"><span class="vazio-icone">✓</span>Nenhuma tarefa ainda.</div>'}</div>`);
+  </div>`).join('') || '<div class="vazio"><span class="vazio-icone" data-icon="vazio"></span>Nenhuma tarefa ainda.</div>'}</div>`);
   const f = document.getElementById('f');
   if (f) f.onsubmit = async (e) => { e.preventDefault(); await api('/api/tarefas', { method: 'POST', body: formData(f) }); vTarefas(); };
   document.querySelectorAll('button[data-tarefa]').forEach((b) => {
@@ -1566,7 +2064,7 @@ async function vMedicoes() {
     ${can('medicoes', 'edit') && m.status === 'pendente' ? `<div style="margin-top:.6rem"><button data-aprovar="${m.id}">Aprovar e gerar a receber</button></div>` : ''}
     ${can('medicoes', 'edit') && m.status === 'aprovada' ? `<div style="margin-top:.6rem"><button class="secundario" data-paga="${m.id}">Marcar como paga</button></div>` : ''}
     ${acoesRegistro('medicoes', m)}
-  </div>`).join('') || '<div class="vazio"><span class="vazio-icone">📐</span>Nenhuma medição ainda.</div>'}</div>`);
+  </div>`).join('') || '<div class="vazio"><span class="vazio-icone" data-icon="vazio"></span>Nenhuma medição ainda.</div>'}</div>`);
   const f = document.getElementById('f');
   if (f) f.onsubmit = async (e) => { e.preventDefault(); await api('/api/medicoes', { method: 'POST', body: formData(f) }); vMedicoes(); };
   document.querySelectorAll('button[data-aprovar]').forEach((b) => {
@@ -1590,11 +2088,11 @@ async function vDocumentos() {
       <option value="projeto_executivo">Projeto executivo</option><option value="as_built">As Built</option>
       <option value="licenca_certificado">Licença/certificado</option><option value="contrato">Contrato</option>
       <option value="outro">Outro</option></select></label></div>
-    <div class="linha"><label>Número<input name="numero" placeholder="Nº do alvará/ART…"></label>
+    <div class="linha"><label>Número<input name="numero" placeholder="Nº do alvará/ART"></label>
     <label>Responsável<input name="responsavel"></label>
     <label>Validade<input name="validade" type="date"></label></div>
     <div class="linha"><label>Status<select name="statusDocumento"><option value="vigente">Vigente</option><option value="em_analise">Em análise</option><option value="aprovado">Aprovado</option><option value="vencido">Vencido</option><option value="substituido">Substituído</option></select></label>
-    <label>Revisão<input name="revisao" placeholder="R00, R01…"></label></div>
+    <label>Revisão<input name="revisao" placeholder="R00, R01"></label></div>
     <label>Arquivo (PDF ou foto, até 5 MB)<input name="arquivo" type="file" accept="application/pdf,image/jpeg,image/png,image/webp"></label>
     <label>Observações<textarea name="observacoes" rows="2"></textarea></label>
     <button>Enviar documento</button></form>` : ''}
@@ -1615,7 +2113,7 @@ async function vDocumentos() {
     ${descricaoHtml(d.observacoes)}
     ${d.arquivo ? `<a class="btn" href="/uploads/${esc(d.arquivo)}" target="_blank" rel="noopener">Abrir arquivo</a>` : '<span class="muted">Sem arquivo anexado.</span>'}
     ${acoesRegistro('documentos', d)}
-  </div>`).join('') || '<div class="vazio"><span class="vazio-icone">🗂</span>Nenhum documento ainda.</div>'}</div>`);
+  </div>`).join('') || '<div class="vazio"><span class="vazio-icone" data-icon="vazio"></span>Nenhum documento ainda.</div>'}</div>`);
   const f = document.getElementById('f');
   if (f) f.onsubmit = async (e) => {
     e.preventDefault(); const d = formData(f); delete d.arquivo;
@@ -1638,15 +2136,15 @@ async function vOrcamento() {
   ]);
   const porObra = {};
   for (const i of itens) (porObra[i.obraId] = porObra[i.obraId] || []).push(i);
-  content(`<h2>Orçamento — previsto × realizado</h2>
+  content(`<h2>Orçamento — previsto e realizado</h2>
     ${can('orcamento', 'edit') ? `<form class="cartao" id="f"><h3>Item do orçamento</h3>
     <label>Obra<select name="obraId" required>${obraOptions()}</select></label>
-    <div class="linha"><label>Categoria<input name="categoria" required placeholder="Material, mão de obra…"></label>
+    <div class="linha"><label>Categoria<input name="categoria" required placeholder="Material, mão de obra"></label>
     <label>Descrição<input name="descricao"></label></div>
     <label>Composição de custo (opcional)<select name="composicaoId"><option value="">— preço manual —</option>
       ${comps.itens.map((c) => `<option value="${c.id}">${esc(c.nome)} (${brl(c.custoUnitario)}/${esc(c.unidade || 'un')})</option>`).join('')}</select></label>
     <div class="linha"><label>Quantidade<input name="quantidade" type="number" step="0.01" min="0"></label>
-    <label>Unidade<input name="unidade" placeholder="m², un…"></label>
+    <label>Unidade<input name="unidade" placeholder="m², un"></label>
     <label>Preço unitário (R$)<input name="precoUnitario" type="number" step="0.01" min="0"></label>
     <label>BDI (%)<input name="bdiPercentual" type="number" step="0.01" min="0"></label></div>
     <label>Ou valor previsto direto (R$)<input name="valorPrevisto" type="number" step="0.01" min="0"></label>
@@ -1694,7 +2192,7 @@ async function vOrcamento() {
     ${lista.map((i) => `<tr><td>${esc(i.categoria)}<br><span class="muted">${esc(i.descricao || '')}${i.rateado ? `<br>realizado rateado da categoria (${brl(i.realizadoCategoria)})` : ''}</span></td>
       <td>${brl(i.valorPrevisto)}</td><td>${brl(i.realizado)}</td>
       <td>${brl(i.diferenca)}</td><td>${esc(i.percentualConsumido)}%</td></tr>`).join('')}</table></div>`;
-  }).join('') || '<div class="vazio"><span class="vazio-icone">◈</span>Nenhum item de orçamento ainda.</div>'}`);
+  }).join('') || '<div class="vazio"><span class="vazio-icone" data-icon="vazio"></span>Nenhum item de orçamento ainda.</div>'}`);
   const f = document.getElementById('f');
   if (f) f.onsubmit = async (e) => { e.preventDefault(); await api('/api/orcamento', { method: 'POST', body: formData(f) }); vOrcamento(); };
   const btnOrc = document.getElementById('importarOrc');
@@ -1721,7 +2219,7 @@ async function vObraDetalhe() {
   ]);
   const fin = resumo ? resumo.porObra.find((o) => o.obraId === obra.id) : null;
   const orc = orcamento.itens.filter((i) => i.obraId === obra.id);
-  content(`<button class="secundario" id="voltar">← Obras</button>
+  content(`<button class="secundario" id="voltar">${icon('voltar')} Obras</button>
   <div class="hero" style="margin-top:1rem"><h2>${esc(obra.nome)}</h2>
     ${dadosLinhas([
       ['Cliente', esc(obra.clienteNome || '—')],
@@ -1750,11 +2248,11 @@ async function vObraDetalhe() {
       ${dadosLinhas([
         e.responsavel ? ['Responsável', esc(e.responsavel)] : null,
         e.status ? ['Status', esc(rotuloStatus(e.status))] : null,
-        ['Período', e.dataInicio || e.dataFim ? `${esc(e.dataInicio || '—')} → ${esc(e.dataFim || '—')}` : 'Sem datas'],
+        ['Período', e.dataInicio || e.dataFim ? `${esc(e.dataInicio || '—')} a ${esc(e.dataFim || '—')}` : 'Sem datas'],
       ])}${acoesEtapa(obra, e)}</div>`).join('')
       || '<div class="vazio">Nenhuma etapa cadastrada.</div>'}
   </div>
-  ${orc.length ? `<h2>Orçamento previsto × realizado</h2>
+  ${orc.length ? `<h2>Orçamento previsto e realizado</h2>
     <table><tr><th>Categoria</th><th>Previsto</th><th>Realizado</th><th>Diferença</th></tr>
     ${orc.map((i) => `<tr><td>${esc(i.categoria)}</td><td>${brl(i.valorPrevisto)}</td><td>${brl(i.realizado)}</td><td>${brl(i.diferenca)}</td></tr>`).join('')}</table>` : ''}
   <h2>Diário e fotos</h2><div class="grade">
@@ -1779,7 +2277,7 @@ async function vObraDetalhe() {
       ${d.arquivo ? `<a class="btn" href="/uploads/${esc(d.arquivo)}" target="_blank" rel="noopener">Abrir arquivo</a>` : ''}${acoesRegistro('documentos', d)}</div>`).join('')
       || '<div class="vazio">Nenhum documento ainda.</div>'}
   </div>`);
-  document.getElementById('voltar').onclick = () => { view = 'obras'; renderApp(); };
+  document.getElementById('voltar').onclick = () => abrirSetor('obras');
 }
 
 /* ---------- Expansão master: CRM, cronograma, qualidade, contratos, composições, BI ---------- */
@@ -1815,7 +2313,7 @@ async function vCrm() {
       ${can('crm', 'edit') ? `<div class="linha"><select data-funil="${i.id}">${FUNIL.map(([v, l]) => `<option value="${v}" ${v === etapa ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <button class="secundario" data-converter="${i.id}">Virar cliente + proposta</button></div>` : ''}
       ${acoesRegistro('oportunidades', i)}
-    </div>`).join('')}</div>`; }).join('') || '<div class="vazio"><span class="vazio-icone">◎</span>Nenhuma oportunidade ainda.</div>'}`);
+    </div>`).join('')}</div>`; }).join('') || '<div class="vazio"><span class="vazio-icone" data-icon="vazio"></span>Nenhuma oportunidade ainda.</div>'}`);
   const f = document.getElementById('f');
   if (f) f.onsubmit = async (e) => { e.preventDefault(); await api('/api/oportunidades', { method: 'POST', body: formData(f) }); vCrm(); };
   document.querySelectorAll('select[data-funil]').forEach((sel) => {
@@ -1832,7 +2330,7 @@ async function vCronograma() {
   const pos = (data) => Math.min(100, Math.max(0, Math.round(((new Date(data) - new Date(d.inicio)) / 864e5 / totalDias) * 100)));
   content(`<h2>Cronograma das obras (Gantt)</h2>
   <div class="cartao">${dadosGrade([
-    ['Período', `${esc(d.inicio)} → ${esc(d.fim)}`],
+    ['Período', `${esc(d.inicio)} a ${esc(d.fim)}`],
     ['Hoje', esc(d.hoje)],
     ['Atrasadas', d.atrasadas || 0],
   ])}</div>
@@ -1846,7 +2344,7 @@ async function vCronograma() {
         <div class="gantt-hoje" style="left:${pos(d.hoje)}%"></div></div>
       <div class="gantt-info"><strong>${i.percentual}% feito</strong>${i.percentualPrevisto !== null ? `<br><span class="muted">${i.percentualPrevisto}% previsto</span>` : ''}
         ${i.atrasada ? `<br><span class="selo recusada">${i.atrasoDias} dia(s) de atraso</span>` : ''}
-        <br><span class="muted">${esc(i.dataInicio || '')} → ${esc(i.dataFim || '')}</span>
+        <br><span class="muted">${esc(i.dataInicio || '')} a ${esc(i.dataFim || '')}</span>
         ${i.nome.startsWith('Tarefa: ') ? acoesRegistro('tarefas', { id: i.etapaId, titulo: i.nome.slice(8), responsavel: i.responsavel, obraId: i.obraId, prazo: i.dataFim, status: i.status })
           : acoesEtapa({ id: i.obraId }, { id: i.etapaId, nome: i.nome, percentual: i.percentual, responsavel: i.responsavel, status: i.status, dataInicio: i.dataInicio, dataFim: i.dataFim, dependeDeNome: i.dependeDeNome })}</div></div>`;
   }).join('') || '<p class="muted">Cadastre etapas com datas nas obras para ver o Gantt.</p>'}</div>`);
@@ -1886,7 +2384,7 @@ async function vQualidade() {
     <div class="chips"><span class="selo pendente">${esc(rotuloStatus(p.status))}</span></div>
     ${can('qualidade', 'edit') ? `<div style="margin-top:.6rem"><button data-pendencia="${p.id}">Concluir</button></div>` : ''}
     ${acoesRegistro('pendencias', p)}
-  </div>`).join('') || '<div class="vazio">Nenhuma pendência aberta. 🎉</div>'}</div>
+  </div>`).join('') || '<div class="vazio">Nenhuma pendência aberta.</div>'}</div>
   <h2>Checklists realizados</h2><div class="grade">
   ${checks.itens.map((c) => { const nc = (c.itens || []).filter((i) => i.resultado === 'nao_conforme').length;
     return `<div class="cartao"><h3>${esc(c.titulo)}</h3>
@@ -1896,7 +2394,7 @@ async function vQualidade() {
       ['Data', esc(c.data)],
       ['Responsável', esc(c.responsavel || '—')],
     ])}
-    ${detalhesHtml('Itens verificados', `<ul class="lista-alertas">${(c.itens || []).map((i) => `<li>${i.resultado === 'conforme' ? '✅' : i.resultado === 'nao_conforme' ? '❌' : '➖'} ${esc(i.descricao)}${i.observacao ? `<br><span class="muted">${esc(i.observacao)}</span>` : ''}</li>`).join('')}</ul>`)}
+    ${detalhesHtml('Itens verificados', `<ul class="lista-alertas">${(c.itens || []).map((i) => `<li>${i.resultado === 'conforme' ? 'Conforme' : i.resultado === 'nao_conforme' ? 'Não conforme' : 'Não se aplica'} ${esc(i.descricao)}${i.observacao ? `<br><span class="muted">${esc(i.observacao)}</span>` : ''}</li>`).join('')}</ul>`)}
     ${nc ? `<span class="selo recusada">${nc} não conformidade(s)</span>` : '<span class="selo aprovada">tudo conforme</span>'}
     ${acoesRegistro('checklists', c)}</div>`; }).join('')
     || '<div class="vazio">Nenhum checklist ainda.</div>'}</div>`);
@@ -1943,7 +2441,7 @@ async function vContratos() {
       c.parteNome ? ['Parte', esc(c.parteNome)] : null,
       ['Tipo', esc(c.tipo || '—')],
       ['Obra', esc(c.obraId ? obraNome(c.obraId) : 'Empresa')],
-      ['Vigência', `${esc(c.dataInicio || '—')} → ${esc(c.dataFim || '—')}${vencido ? '<small> · vencido</small>' : vencendo ? '<small> · vence em até 30 dias</small>' : ''}`],
+      ['Vigência', `${esc(c.dataInicio || '—')} a ${esc(c.dataFim || '—')}${vencido ? '<small> · vencido</small>' : vencendo ? '<small> · vence em até 30 dias</small>' : ''}`],
       ['Valor original', brl(c.valorOriginal ?? c.valor)],
       (c.aditivos || []).length ? ['Aditivos', c.aditivos.length] : null,
       c.garantiaAte ? ['Garantia até', esc(c.garantiaAte)] : (c.garantiaMeses ? ['Garantia', `${esc(c.garantiaMeses)} mês(es)`] : null),
@@ -1959,7 +2457,7 @@ async function vContratos() {
       <label>Data<input name="data" type="date"></label></div>
       <button class="secundario">Registrar aditivo</button></form>` : ''}
     ${acoesRegistro('contratos', c)}
-  </div>`; }).join('') || '<div class="vazio"><span class="vazio-icone">✒</span>Nenhum contrato ainda.</div>'}</div>`);
+  </div>`; }).join('') || '<div class="vazio"><span class="vazio-icone" data-icon="vazio"></span>Nenhum contrato ainda.</div>'}</div>`);
   const f = document.getElementById('f');
   if (f) f.onsubmit = async (e) => { e.preventDefault(); await api('/api/contratos', { method: 'POST', body: formData(f) }); vContratos(); };
   document.querySelectorAll('select[data-assinatura]').forEach((sel) => {
@@ -1975,8 +2473,8 @@ async function vComposicoes() {
   content(`<h2>Composições de custo unitário</h2>
     ${can('composicoes', 'edit') ? `<form class="cartao" id="f"><h3>Nova composição</h3>
     <div class="linha"><label>Código<input name="codigo" placeholder="Ex.: 0001"></label>
-    <label>Unidade<input name="unidade" placeholder="m², m³, un…"></label>
-    <label>Fonte<input name="fonte" placeholder="Própria, SINAPI importado…"></label></div>
+    <label>Unidade<input name="unidade" placeholder="m², m³, un"></label>
+    <label>Fonte<input name="fonte" placeholder="Própria, SINAPI importado"></label></div>
     <label>Nome<input name="nome" required placeholder="Ex.: alvenaria de bloco cerâmico 14cm"></label>
     <label>Itens (um por linha: tipo | descrição | unidade | coeficiente | preço unitário)
       <textarea name="itensTexto" rows="5" placeholder="insumo | bloco cerâmico | un | 12,5 | 1,20&#10;mao_obra | pedreiro | h | 0,8 | 25,00&#10;mao_obra | ajudante | h | 0,4 | 16,00"></textarea></label>
@@ -1999,7 +2497,7 @@ async function vComposicoes() {
       ['Subtotal', brl(Number(i.coeficiente) * Number(i.precoUnitario))],
     ])}</div>`).join('')) : ''}
     ${acoesRegistro('composicoes', c)}
-  </div>`).join('') || '<div class="vazio"><span class="vazio-icone">Σ</span>Nenhuma composição ainda.</div>'}</div>`);
+  </div>`).join('') || '<div class="vazio"><span class="vazio-icone" data-icon="vazio"></span>Nenhuma composição ainda.</div>'}</div>`);
   const numBr = (v) => Number(String(v || '0').replace(/\./g, '').replace(',', '.')) || 0;
   const f = document.getElementById('f');
   if (f) f.onsubmit = async (e) => {
@@ -2131,7 +2629,7 @@ async function vCadastro(tipo) {
     <div class="linha"><label>Telefone/WhatsApp<input name="telefone"></label>
     <label>E-mail<input name="email" type="email"></label></div>
     <label>${tipo === 'clientes' ? 'CPF/CNPJ' : 'CNPJ'}<input name="documento"></label>
-    ${tipo === 'fornecedores' ? '<label>Categoria<input name="categoria" placeholder="Material, locação, mão de obra…"></label>' : '<label>Endereço<input name="endereco"></label>'}
+    ${tipo === 'fornecedores' ? '<label>Categoria<input name="categoria" placeholder="Material, locação, mão de obra"></label>' : '<label>Endereço<input name="endereco"></label>'}
     <button>Salvar</button></form>` : ''}
   <div class="grade">${itens.map((i) => `<div class="cartao"><h3>${esc(i.nome)}</h3>
     ${dadosLinhas([
@@ -2143,7 +2641,7 @@ async function vCadastro(tipo) {
       i.desempenho && i.desempenho.atrasoMedioDias !== null ? ['Atraso médio', `${i.desempenho.atrasoMedioDias} dia(s)`] : null,
       i.desempenho && i.desempenho.entregasNoPrazoPercentual !== null && i.desempenho.entregasNoPrazoPercentual !== undefined ? ['Entregas no prazo', `${i.desempenho.entregasNoPrazoPercentual}%`] : null,
     ])}${descricaoHtml(i.observacoes)}${acoesRegistro(tipo, i)}</div>`).join('')
-    || '<div class="vazio"><span class="vazio-icone">▣</span>Nenhum cadastro ainda.</div>'}</div>`);
+    || '<div class="vazio"><span class="vazio-icone" data-icon="vazio"></span>Nenhum cadastro ainda.</div>'}</div>`);
   const f = document.getElementById('f');
   if (f) f.onsubmit = async (e) => { e.preventDefault(); await api(`/api/${tipo}`, { method: 'POST', body: formData(f) }); vCadastro(tipo); };
 }
@@ -2183,7 +2681,7 @@ async function vPosvenda() {
       <label>NPS após entrega (0 a 10, opcional)<input name="nps" type="number" min="0" max="10"></label>
       <button>Concluir chamado</button></form>` : ''}
     ${acoesRegistro('assistencias', i)}
-  </div>`).join('') || '<div class="vazio"><span class="vazio-icone">★</span>Nenhum chamado de pós-venda ainda.</div>'}</div>`);
+  </div>`).join('') || '<div class="vazio"><span class="vazio-icone" data-icon="vazio"></span>Nenhum chamado de pós-venda ainda.</div>'}</div>`);
   const f = document.getElementById('f');
   if (f) f.onsubmit = async (e) => { e.preventDefault(); await api('/api/assistencias', { method: 'POST', body: formData(f) }); vPosvenda(); };
   document.querySelectorAll('form.concluir-assistencia').forEach((form) => {
@@ -2202,15 +2700,15 @@ async function vRh() {
   ${detalhesHtml('Como funciona', '<p class="texto-explicativo">A presença do dia vem do diário enviado pelo encarregado. Aqui o RH mantém a ficha e a avaliação da equipe.</p>')}
   ${can('rh', 'edit') ? `<form class="cartao" id="f"><h3>Novo funcionário (ficha)</h3>
     <label>Nome<input name="nome" required></label>
-    <div class="linha"><label>Cargo/função<input name="cargo" placeholder="Pedreiro, ajudante…"></label>
+    <div class="linha"><label>Cargo/função<input name="cargo" placeholder="Pedreiro, ajudante"></label>
     <label>Obra atual<select name="obraId"><option value="">—</option>${obraOptions()}</select></label></div>
     <div class="linha"><label>Telefone<input name="telefone"></label>
     <label>Admissão<input name="admissao" type="date"></label></div>
     <div class="linha"><label>Desligamento<input name="desligamento" type="date"></label>
-    <label>Motivo do desligamento<input name="motivoDesligamento" placeholder="Pedido, término de obra…"></label></div>
+    <label>Motivo do desligamento<input name="motivoDesligamento" placeholder="Pedido, término de obra"></label></div>
     <div class="linha"><label>ASO vence em<input name="asoVencimento" type="date"></label>
     <label>Treinamento NR vence em<input name="nrVencimento" type="date"></label></div>
-    <label>Avaliação<textarea name="avaliacao" rows="2" placeholder="Execução, entendimento das tarefas, pontualidade…"></textarea></label>
+    <label>Avaliação<textarea name="avaliacao" rows="2" placeholder="Execução, entendimento das tarefas, pontualidade"></textarea></label>
     <button>Salvar ficha</button></form>
   <form class="cartao" id="fpresenca"><h3>Registrar presença / falta</h3>
     <div class="linha"><label>Funcionário<input name="nome" required list="rhNomes">
@@ -2219,9 +2717,9 @@ async function vRh() {
     <label>Situação<select name="status"><option value="presente">Presente</option><option value="falta">Falta</option><option value="atestado">Atestado</option><option value="folga">Folga</option></select></label></div>
     <label>Obra<select name="obraId"><option value="">—</option>${obraOptions()}</select></label>
     <button>Salvar presença</button></form>
-  <form class="cartao" id="frhdoc"><h3>Documento do funcionário (ASO, NR, contrato…)</h3>
+  <form class="cartao" id="frhdoc"><h3>Documento do funcionário (ASO, NR, contrato)</h3>
     <div class="linha"><label>Funcionário<input name="nome" required list="rhNomes"></label>
-    <label>Tipo<input name="tipo" required placeholder="ASO, NR-35, contrato…"></label>
+    <label>Tipo<input name="tipo" required placeholder="ASO, NR-35, contrato"></label>
     <label>Validade<input name="validade" type="date"></label></div>
     <button>Salvar documento</button></form>` : ''}
   ${rhDocs.itens.filter((d) => d.validade && d.validade <= em30Rh).length ? `<div class="cartao alerta"><h3>Documentos vencendo/vencidos</h3>
@@ -2252,7 +2750,7 @@ async function vRh() {
       <label>Motivo<input name="motivoDesligamento" value="${esc(i.motivoDesligamento || '')}"></label></div>
       <button class="secundario">Salvar ficha</button></form>` : ''}
     ${acoesRegistro('rh', i)}
-  </div>`).join('') || '<div class="vazio"><span class="vazio-icone">⚑</span>Nenhuma ficha ainda.</div>'}</div>`);
+  </div>`).join('') || '<div class="vazio"><span class="vazio-icone" data-icon="vazio"></span>Nenhuma ficha ainda.</div>'}</div>`);
   const f = document.getElementById('f');
   if (f) f.onsubmit = async (e) => { e.preventDefault(); await api('/api/rh', { method: 'POST', body: formData(f) }); vRh(); };
   document.querySelectorAll('form.avaliar').forEach((form) => {
@@ -2428,7 +2926,7 @@ async function vConta() {
     if (!confirm('Excluir a empresa e todos os dados?')) return;
     try {
       await api('/api/conta/empresa', { method: 'DELETE', body: formData(e.target) });
-      me = null; minhaEmpresa = null; renderCadastro();
+      me = null; minhaEmpresa = null; shellUsuarioChave = null; abas = []; abaAtivaId = null; renderCadastro();
     } catch (err) { showError(err); }
   };
 }
@@ -2444,6 +2942,7 @@ async function vAuditoria() {
 }
 
 (async function init() {
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
   const params = new URLSearchParams(location.search);
   try {
     const s = await api('/api/status');
@@ -2458,7 +2957,6 @@ async function vAuditoria() {
     if (s.needsSetup && !params.get('login')) return renderSetup();
     renderLogin();
   } catch (e) {
-    app.innerHTML = `<p class="carregando">Não consegui carregar. ${esc(e.message)}</p>`;
+    app.innerHTML = `<div class="auth-wrap"><div class="auth"><h1>Sistema indisponível</h1><p class="auth-intro">Não foi possível carregar o sistema. ${esc(e.message)}</p></div></div>`;
   }
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 })();

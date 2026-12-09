@@ -335,7 +335,7 @@ check('visual mobile-first: painel enxuto, detalhe progressivo e saldo neutro',
   && appJsMapa.includes('class="ver-mais"') && appJsMapa.includes('novo-details')
   && !appJsMapa.includes('Dinheiro em conta hoje') && !appJsMapa.includes('não é dinheiro em conta')
   && stylesCss.includes('@media(max-width:860px)') && stylesCss.includes('.barra-inferior')
-  && stylesCss.includes('.folha') && !stylesCss.includes('linear-gradient'));
+  && stylesCss.includes('.gaveta') && stylesCss.includes('.barra-abas'));
 
 check('apresentação mobile de dados: linhas, grade, chips e detalhes recolhidos',
   appJsMapa.includes('const dadosLinhas') && appJsMapa.includes('const dadosGrade')
@@ -361,15 +361,15 @@ check('financeiro mobile: menu enxuto com números principais e áreas tocáveis
 check('financeiro mobile: cada área abre tela própria com voltar ao menu',
   ['receber:', 'pagar:', 'lancamentos:', 'fluxo:', 'obras:', 'dre:', 'bancos:', 'novo:']
     .every((tela) => finTrecho.includes(tela))
-  && finTrecho.includes('data-fin-voltar') && finTrecho.includes('‹ Financeiro')
+  && finTrecho.includes('data-fin-voltar') && finTrecho.includes("icon('voltar')") && finTrecho.includes('Financeiro</button>')
   && finTrecho.includes("financeiroTela = 'menu'")
   && finTrecho.includes('financeiroScrollMenu = window.scrollY')
-  && finTrecho.includes('window.scrollTo(0, financeiroScrollMenu)'));
+  && finTrecho.includes("abrirFinanceiro('menu')"));
 check('financeiro mobile: lançamento tocável abre detalhe e volta à lista',
   finTrecho.includes('data-fin-lancamento') && finTrecho.includes('lancamento: () =>')
-  && finTrecho.includes('data-fin-voltar-lista') && finTrecho.includes('‹ Voltar')
+  && finTrecho.includes('data-fin-voltar-lista') && finTrecho.includes('Voltar</button>')
   && finTrecho.includes('financeiroVoltarPara = financeiroTela')
-  && finTrecho.includes('window.scrollTo(0, financeiroScrollLista)'));
+  && finTrecho.includes('abrirFinanceiro(financeiroTela)'));
 check('financeiro mobile: primeira tela sem despejo de blocos empilhados',
   !finTrecho.includes('class="ver-mais"')
   && finTrecho.indexOf('class="fin-menu"') < finTrecho.indexOf('receber: () =>')
@@ -387,6 +387,48 @@ check('editar tudo: editor abrir/voltar e ações em todos os setores no front-e
     .every((c) => appJsMapa.includes(`acoesRegistro('${c}'`))
   && appJsMapa.includes("acoesRegistro(tipo, i)") && appJsMapa.includes('acoesEtapa')
   && stylesCss.includes('.acoes-registro'));
+
+
+// Redesenho aprovado: sem emojis/simbolos-icone, SVG consistente e abas de sessao.
+const indexHtml = await (await fetch(`${BASE}/`)).text();
+const landingHtml = await (await fetch(`${BASE}/landing.html`)).text().catch(() => '');
+const swJs = await (await fetch(`${BASE}/sw.js`)).text();
+const manifest = await (await fetch(`${BASE}/manifest.webmanifest`)).json();
+const emojiOuSimboloIcone = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
+check('redesenho: zero emojis e simbolos usados como icone na interface',
+  !emojiOuSimboloIcone.test(appJsMapa) && !emojiOuSimboloIcone.test(indexHtml)
+  && !appJsMapa.includes('MODULE_ICONS') && !appJsMapa.includes('vazio-icone">')
+  && appJsMapa.includes('const ICON_PATHS') && appJsMapa.includes('stroke-width="1.8"')
+  && appJsMapa.includes('const moduleIcon'));
+check('redesenho: abas de sessao sem duplicar, fechar, lista e restaurar',
+  appJsMapa.includes('function criarAba') && appJsMapa.includes('abas.find((a) => a.chave === def.chave)')
+  && appJsMapa.includes('function fecharAba') && appJsMapa.includes('function abrirListaAbas')
+  && appJsMapa.includes('function restaurarAbas') && appJsMapa.includes('localStorage.setItem(chaveAbas()')
+  && appJsMapa.includes('data-fechar-aba') && stylesCss.includes('.barra-abas') && stylesCss.includes('.aba.ativa'));
+check('redesenho: estado da aba preservado com pane, rolagem e rascunhos',
+  appJsMapa.includes('anterior.scroll = window.scrollY') && appJsMapa.includes('montarPane(aba)')
+  && appJsMapa.includes('aba.drafts') && appJsMapa.includes('aplicarRascunhos')
+  && appJsMapa.includes("campo.type === 'password'"));
+check('redesenho: barra inferior Painel, Obras, Financeiro, Diario e Mais conforme permissoes',
+  appJsMapa.includes("const preferidos = ['dashboard', 'obras', 'financeiro', 'diario']")
+  && appJsMapa.includes("id=\"abrir-mais\"") && appJsMapa.includes('class="gaveta"')
+  && stylesCss.includes('.barra-inferior') && stylesCss.includes('env(safe-area-inset-bottom)'));
+check('redesenho: tema escuro persistente, busca global, skeleton, toast e offline',
+  appJsMapa.includes("localStorage.setItem('j4-tema'") && appJsMapa.includes('data-tema-alternar')
+  && stylesCss.includes('html[data-theme="escuro"]')
+  && appJsMapa.includes('function abrirBuscaGlobal') && appJsMapa.includes('BUSCA_FONTES')
+  && appJsMapa.includes('skeletonHtml') && !appJsMapa.includes('Carregando…')
+  && appJsMapa.includes('function toast') && appJsMapa.includes("window.addEventListener('offline'")
+  && appJsMapa.includes("'Sincronizando'") && appJsMapa.includes("'Sem conexão'"));
+check('redesenho: teclado numerico, foco visivel e tabelas em cartoes no celular',
+  appJsMapa.includes("setAttribute('inputmode', 'decimal')")
+  && appJsMapa.includes("setAttribute('inputmode', 'tel')")
+  && appJsMapa.includes('scrollIntoView({ behavior: \'smooth\', block: \'center\' })')
+  && stylesCss.includes('table.tabela-cartoes') && stylesCss.includes('content:attr(data-label)')
+  && stylesCss.includes('min-height:44px'));
+check('redesenho: PWA e service worker atualizados',
+  swJs.includes('app-shell-v17-redesenho-abas') && manifest.start_url === '/app'
+  && manifest.display === 'standalone' && indexHtml.includes('skeleton-pagina'));
 
 // Financeiro editável por quem tem editar; somente leitura é recusado no servidor.
 r = await dono('/api/usuarios', { method: 'POST', body: { nome: 'Financeira Teste', email: 'fin@teste.local', senha: 'senha-fin-123', cargo: 'financeiro' } });

@@ -1,16 +1,17 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-theme="claro">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#f2f2f7">
-<title>ObraClara — gestão de obras</title>
+<meta name="theme-color" content="#f4f5f7">
+<title>Sistema de gestão de obras</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/styles.css">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem('j4-tema')==='escuro'?'escuro':'claro'}catch(e){}</script>
 </head>
 <body>
-<div id="app"><p class="carregando">Carregando…</p></div>
+<div id="app"><div class="skeleton-pagina skeleton-inicial" aria-label="Carregando conteúdo"><div class="skeleton skeleton-titulo"></div><div class="skeleton-grade"><div class="skeleton skeleton-cartao"></div><div class="skeleton skeleton-cartao"></div></div><div class="skeleton skeleton-lista"></div></div></div>
 <script src="/logo.js"></script>
 <script src="/app.js"></script>
 </body>

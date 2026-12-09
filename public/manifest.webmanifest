@@ -1,1 +1,1 @@
-{"background_color":"#08254f","display":"standalone","icons":[{"purpose":"any","sizes":"any","src":"/icon.svg","type":"image/svg+xml"}],"name":"Sistema J4 — Projetos & Construções","short_name":"J4 Obras","start_url":"/","theme_color":"#08254f"}
+{"background_color":"#f4f5f7","display":"standalone","icons":[{"purpose":"any","sizes":"any","src":"/icon.svg","type":"image/svg+xml"}],"name":"Sistema J4 — Projetos & Construções","short_name":"J4 Obras","start_url":"/app","theme_color":"#0a2a5e","scope":"/","description":"Gestão de obras, financeiro, diário, compras e propostas."}

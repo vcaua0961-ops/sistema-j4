@@ -75,11 +75,14 @@ permissões por módulo e obras de cada um.
 - **Orçamento previsto × realizado:** itens por obra/categoria; o realizado
   da categoria é **rateado** entre itens da mesma categoria, sem duplicar
   despesa, e a tela reconcilia orçamento geral da obra × soma dos itens.
-- **Interface mobile-first:** painel enxuto com poucos números, obra em
-  andamento, atalhos grandes e detalhes recolhidos atrás de toque; barra
-  inferior com cinco destinos, folha de setores, formulários recolhidos e
-  listas agrupadas. No notebook, a mesma interface se adapta com menu lateral
-  claro. Saldo e demais valores são apresentados de forma neutra.
+- **Interface mobile-first:** visual corporativo sóbrio, sem emojis, com
+  ícones SVG de traço fino, modo claro e escuro, busca global e barra inferior
+  com Painel, Obras, Financeiro, Diário e Mais conforme as permissões.
+  Setores, obras, áreas do Financeiro, lançamentos e editores abrem em abas de
+  sessão sem duplicar, com fechamento individual, lista de abas, preservação de
+  rolagem e rascunhos e restauração ao reabrir. No notebook, a mesma interface
+  se adapta com menu lateral. Saldo e demais valores são apresentados de
+  forma neutra.
 - **RH:** ficha do funcionário, obra atual e avaliação da equipe (a presença do
   dia vem do diário do encarregado).
 - **Editar tudo no sistema:** praticamente todo registro (lançamento, obra,

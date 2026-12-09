@@ -3351,8 +3351,8 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname === '/manifest.webmanifest') {
       const manifest = MODO_J4
-        ? { name: 'Sistema J4 — Projetos & Construções', short_name: 'J4 Obras', start_url: '/', display: 'standalone', background_color: '#08254f', theme_color: '#08254f', icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }] }
-        : { name: `${PRODUCT.nome} — gestão de obras`, short_name: PRODUCT.nome, start_url: '/app', display: 'standalone', background_color: '#f2f2f7', theme_color: '#08254f', icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }] };
+        ? { name: 'Sistema J4 — Projetos & Construções', short_name: 'J4 Obras', start_url: '/app', scope: '/', display: 'standalone', background_color: '#f4f5f7', theme_color: '#0a2a5e', description: 'Gestão de obras, financeiro, diário, compras e propostas.', icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }] }
+        : { name: `${PRODUCT.nome} — gestão de obras`, short_name: PRODUCT.nome, start_url: '/app', scope: '/', display: 'standalone', background_color: '#f4f5f7', theme_color: '#0a2a5e', description: 'Gestão de obras, financeiro, diário, compras e propostas.', icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }] };
       res.writeHead(200, { 'Content-Type': MIME['.webmanifest'], 'Cache-Control': 'no-cache' });
       return res.end(JSON.stringify(manifest));
     }
@@ -3376,7 +3376,7 @@ const server = http.createServer(async (req, res) => {
     logErroSeguro('http', e);
     if (!res.headersSent) {
       res.writeHead(e.status || 500, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ erro: e.status ? e.message : 'Erro interno. Tente de novo.' }));
+      res.end(JSON.stringify({ erro: e.status ? e.message : 'Erro interno. Tente novamente.' }));
     }
   }
 });
