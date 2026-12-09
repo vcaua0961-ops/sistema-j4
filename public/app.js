@@ -8,6 +8,11 @@ const modoProduto = () => meta.appMode === 'produto';
 let view = 'dashboard';
 let obrasCache = [];
 let obraDetalheId = null;
+let financeiroTela = 'menu';
+let financeiroLancamentoId = null;
+let financeiroVoltarPara = 'lancamentos';
+let financeiroScrollMenu = 0;
+let financeiroScrollLista = 0;
 const ehJ4 = () => meta.appMode !== 'produto';
 const logoImg = (cls) => (ehJ4() && window.LOGO_J4 ? `<img class="${cls}" src="${window.LOGO_J4}" alt="Logo J4 Projetos e Construções">` : `<div class="marca">${esc((minhaEmpresa && minhaEmpresa.nome || produto.nome || 'O').trim().slice(0, 2).toUpperCase())}</div>`);
 const aplicarSessao = (data) => { me = data.user; minhaEmpresa = data.empresa || minhaEmpresa; produto = data.produto || produto; };
@@ -356,7 +361,7 @@ function renderApp() {
   fundo.addEventListener('click', (e) => { if (e.target === fundo) fecharFolha(); });
   document.onkeydown = (e) => { if (e.key === 'Escape' && !fundo.hidden) fecharFolha(); };
   document.querySelectorAll('button[data-view]').forEach((b) => {
-    b.onclick = () => { view = b.dataset.view; fecharFolha(); renderApp(); window.scrollTo(0, 0); };
+    b.onclick = () => { view = b.dataset.view; if (view === 'financeiro') { financeiroTela = 'menu'; financeiroLancamentoId = null; } fecharFolha(); renderApp(); window.scrollTo(0, 0); };
   });
   const sair = async () => { fecharFolha(); await api('/api/logout', { method: 'POST', body: {} }); me = null; minhaEmpresa = null; renderLogin(); };
   document.getElementById('sair').onclick = sair;
@@ -458,7 +463,7 @@ async function vDashboard() {
     </div>
   </details>`);
   document.querySelectorAll('button[data-ir]').forEach((b) => {
-    b.onclick = () => { view = b.dataset.ir; renderApp(); window.scrollTo(0, 0); };
+    b.onclick = () => { view = b.dataset.ir; if (view === 'financeiro') { financeiroTela = 'menu'; financeiroLancamentoId = null; } renderApp(); window.scrollTo(0, 0); };
   });
   document.querySelectorAll('button[data-detalhe]').forEach((b) => {
     b.onclick = () => { obraDetalheId = b.dataset.detalhe; view = 'obra-detalhe'; renderApp(); };
@@ -821,15 +826,103 @@ async function vFinanceiro() {
     api('/api/financeiro/resumo'), api('/api/lancamentos'), api('/api/financeiro/extrato'),
   ]);
   const fc = resumo.fluxoCaixa;
+  const podeEditar = can('financeiro', 'edit');
   const pendentes = lanc.itens.filter((l) => !l.conciliadoCom);
-  content(`<h2>Financeiro</h2>
-  <section class="metricas">
+  const aReceberItens = lanc.itens.filter((l) => l.tipo === 'receita' && l.status === 'pendente');
+  const aPagarItens = lanc.itens.filter((l) => l.tipo === 'despesa' && l.status === 'pendente');
+  const extratoPendentes = extrato.itens.filter((t) => !t.conciliada).length;
+  const valorLanc = (l) => (l.tipo === 'ajuste_saldo' ? brl(l.valor)
+    : `${['receita', 'aporte'].includes(l.tipo) ? '+' : '−'} ${brl(Math.abs(l.valor))}`);
+  const cabecalho = (titulo) => `<div class="fin-cabecalho">
+    <button type="button" class="fin-voltar" data-fin-voltar aria-label="Voltar ao menu do Financeiro">‹ Financeiro</button>
+    <h2>${esc(titulo)}</h2></div>`;
+  const itemLanc = (l) => `<button type="button" class="fin-item" data-fin-lancamento="${esc(l.id)}">
+      <span class="fin-item-texto"><strong>${esc(l.descricao)}</strong>
+      <small>${esc(l.obraId ? obraNome(l.obraId) : 'Empresa')}${l.vencimento ? ` · vence ${esc(l.vencimento)}` : ''}</small></span>
+      <span class="fin-item-valor">${valorLanc(l)}<small>${esc(rotuloStatus(l.status))}${l.conciliadoCom ? ' · conciliado' : ''}</small></span>
+      <span class="chevron" aria-hidden="true">›</span></button>`;
+  const listaLanc = (itens, vazio) => (itens.length
+    ? `<div class="fin-lista">${itens.map(itemLanc).join('')}</div>`
+    : `<div class="vazio">${esc(vazio)}</div>`);
+
+  const telas = {
+    menu: () => `<h2>Financeiro</h2>
+  <section class="metricas fin-metricas">
     <div class="metrica"><span>Saldo em conta</span><strong>${brl(fc.dinheiroEmContaHoje ?? fc.saldoBancario)}</strong></div>
     <div class="metrica"><span>A receber</span><strong>${brl(fc.aReceber)}</strong></div>
     <div class="metrica"><span>A pagar</span><strong>${brl(fc.aPagar)}</strong></div>
     <div class="metrica"><span>Recebido</span><strong>${brl(fc.recebidoHistorico ?? fc.receitasPagas)}</strong></div>
   </section>
-  <details class="ver-mais"><summary><span>Detalhes</span><span class="chevron" aria-hidden="true">›</span></summary><div class="ver-mais-conteudo"><div class="grade">
+  <nav class="fin-menu" aria-label="Áreas do Financeiro">
+    ${[
+      ['receber', 'Contas a receber', brl(fc.aReceber), `${aReceberItens.length} em aberto`],
+      ['pagar', 'Contas a pagar', brl(fc.aPagar), `${aPagarItens.length} em aberto`],
+      ['lancamentos', 'Lançamentos', String(lanc.itens.length), 'todos os registros'],
+      ['fluxo', 'Fluxo de caixa', resumo.cicloCaixa && resumo.cicloCaixa.cicloDias !== null && resumo.cicloCaixa.cicloDias !== undefined ? fmtDias(resumo.cicloCaixa.cicloDias) : brl(fc.saldoBancario), 'ciclo e projeção'],
+      ['obras', 'Por obra', String((resumo.porObra || []).length), 'resultado de cada obra'],
+      ['dre', 'DRE', resumo.dre ? brl(resumo.dre.resultado) : '—', 'resultado e faturamento'],
+      ['bancos', 'Contas e conciliação', String((resumo.contasBancarias || []).length), extratoPendentes ? `${extratoPendentes} do extrato a conciliar` : 'banco e extrato'],
+    ].map(([tela, titulo, valor, sub]) => `<button type="button" class="fin-menu-item" data-fin-tela="${tela}">
+      <span class="fin-item-texto"><strong>${titulo}</strong><small>${sub}</small></span>
+      <span class="fin-item-valor">${valor}</span><span class="chevron" aria-hidden="true">›</span></button>`).join('')}
+    ${podeEditar ? `<button type="button" class="fin-menu-item fin-menu-novo" data-fin-tela="novo">
+      <span class="fin-item-texto"><strong>Novo lançamento</strong><small>receita ou despesa</small></span>
+      <span class="fin-novo-mais" aria-hidden="true">+</span></button>` : ''}
+  </nav>`,
+
+    receber: () => `${cabecalho('Contas a receber')}
+  <div class="cartao fin-total"><span>Total em aberto</span><strong>${brl(fc.aReceber)}</strong></div>
+  ${listaLanc(aReceberItens, 'Nada a receber em aberto.')}`,
+
+    pagar: () => `${cabecalho('Contas a pagar')}
+  <div class="cartao fin-total"><span>Total em aberto</span><strong>${brl(fc.aPagar)}</strong></div>
+  ${listaLanc(aPagarItens, 'Nada a pagar em aberto.')}`,
+
+    lancamentos: () => `${cabecalho('Lançamentos')}
+  ${listaLanc(lanc.itens, 'Nenhum lançamento ainda.')}`,
+
+    lancamento: () => {
+      const l = lanc.itens.find((x) => x.id === financeiroLancamentoId);
+      if (!l) return `${cabecalho('Lançamento')}<div class="vazio">Lançamento não encontrado.</div>`;
+      return `<div class="fin-cabecalho">
+    <button type="button" class="fin-voltar" data-fin-voltar-lista aria-label="Voltar à lista">‹ Voltar</button>
+    <h2>${esc(l.descricao)}</h2></div>
+  <div class="cartao"><div class="valor">${valorLanc(l)}</div>
+    <p class="valor-rotulo">${esc(rotuloStatus(l.status))}${l.conciliadoCom ? ' · conciliado' : ''}</p>
+    ${dadosLinhas([
+      ['Obra', esc(l.obraId ? obraNome(l.obraId) : 'Empresa')],
+      ['Tipo', esc(rotuloStatus(l.tipo))],
+      l.categoria ? ['Categoria', esc(l.categoria)] : null,
+      l.centroCusto ? ['Centro de custo', esc(l.centroCusto)] : null,
+      l.competencia ? ['Competência', esc(l.competencia)] : null,
+      l.vencimento ? ['Vencimento', esc(l.vencimento)] : null,
+      l.pagoEm ? ['Pago/recebido em', esc(l.pagoEm)] : null,
+      l.natureza ? ['Classificação', esc(String(l.natureza).toUpperCase())] : null,
+      l.comportamento ? ['Comportamento', esc(rotuloStatus(l.comportamento))] : null,
+      l.recorrente ? ['Recorrente', 'Sim'] : null,
+    ])}
+    ${l.observacoes ? descricaoHtml(l.observacoes) : ''}
+  </div>`;
+    },
+
+    fluxo: () => `${cabecalho('Fluxo de caixa')}
+  ${resumo.cicloCaixa ? cicloCaixaHtml(resumo.cicloCaixa, true) : ''}
+  ${resumo.fluxoProjetado ? `<div class="cartao"><h3>Projeção</h3>
+    ${resumo.fluxoProjetado.map((m) => `<div class="fin-projecao"><div class="item-resumo"><h3>${mesLabel(m.mes)}</h3><span class="item-valor">${brl(m.saldoProjetado)}</span></div>
+      ${dadosGrade([
+        ['Entradas previstas', `+ ${brl(m.entradas)}`],
+        ['Saídas previstas', `− ${brl(m.saidas)}`],
+        m.vencidosEntradas ? ['Vencidos a receber', `+ ${brl(m.vencidosEntradas)}`] : null,
+        m.vencidosSaidas ? ['Vencidos a pagar', `− ${brl(m.vencidosSaidas)}`] : null,
+      ])}</div>`).join('')}</div>` : ''}
+  <div class="grade" style="margin-top:1rem">
+    ${resumo.fluxo6Meses ? graficoFluxo(resumo.fluxo6Meses) : ''}
+    ${resumo.despesasPorCategoria ? barrasValores('Despesas por categoria',
+      resumo.despesasPorCategoria.map((c) => ({ rotulo: c.categoria, valor: c.valor })), 'Nenhuma despesa ainda.') : ''}
+  </div>`,
+
+    obras: () => `${cabecalho('Por obra')}
+  <div class="grade">
     ${resumo.porObra.map((o) => `<div class="cartao"><div class="item-resumo"><h3>${esc(o.obraNome)}</h3>${o.obraStatus ? chipsHtml([{ texto: rotuloStatus(o.obraStatus) }]) : ''}</div>
       <div class="valor">${brl(o.resultado)}</div><p class="valor-rotulo">Resultado</p>
       ${dadosGrade([
@@ -839,14 +932,11 @@ async function vFinanceiro() {
         ['Saldo do orçamento', brl(o.saldoOrcamento)],
       ])}
       <div class="barra ${o.orcamento && o.despesas > o.orcamento ? 'vermelha' : ''}"><div style="width:${o.orcamento ? Math.min(100, Math.round((o.despesas / o.orcamento) * 100)) : 0}%"></div></div>
-      </div>`).join('')}
-    ${faturamentoHtml(resumo.faturamento)}
-    ${resumo.despesasPorCategoria ? barrasValores('Despesas por categoria',
-      resumo.despesasPorCategoria.map((c) => ({ rotulo: c.categoria, valor: c.valor })), 'Nenhuma despesa ainda.') : ''}
-    ${resumo.fluxo6Meses ? graficoFluxo(resumo.fluxo6Meses) : ''}
-  </div>
-  ${resumo.cicloCaixa ? `<div style="margin-top:1rem">${cicloCaixaHtml(resumo.cicloCaixa, true)}</div>` : ''}
-  <div class="grade" style="margin-top:1rem">
+      </div>`).join('') || '<div class="vazio">Nenhuma obra com movimento.</div>'}
+  </div>`,
+
+    dre: () => `${cabecalho('DRE')}
+  <div class="grade">
     ${resumo.dre ? `<div class="cartao"><h3>${esc(resumo.dre.nome)}</h3>
       ${detalhesHtml('Sobre este resultado', `<p class="texto-explicativo">${esc(resumo.dre.nota)}</p>`)}
       <div class="barra-linha"><span>Receita bruta</span><strong>${brl(resumo.dre.receitaBruta)}</strong></div>
@@ -866,31 +956,40 @@ async function vFinanceiro() {
         ['A pagar', brl(resumo.dre.previstoAberto.despesas)],
       ])}
       ${resumo.dre.centrosCusto.length ? `<h4 class="subsecao">Centros de custo</h4>${dadosLinhas(resumo.dre.centrosCusto.map((c) => [c.centroCusto, brl(c.resultado)]))}` : ''}</div>` : ''}
-    ${resumo.fluxoProjetado ? `<div class="cartao"><h3>Fluxo de caixa projetado</h3>
-            ${resumo.fluxoProjetado.map((m) => `<div class="cartao" style="margin-top:.7rem"><div class="item-resumo"><h3>${mesLabel(m.mes)}</h3><span class="item-valor">${brl(m.saldoProjetado)}</span></div>
-            ${dadosGrade([
-              ['Entradas previstas', `+ ${brl(m.entradas)}`],
-              ['Saídas previstas', `− ${brl(m.saidas)}`],
-              m.vencidosEntradas ? ['Vencidos a receber', `+ ${brl(m.vencidosEntradas)}`] : null,
-              m.vencidosSaidas ? ['Vencidos a pagar', `− ${brl(m.vencidosSaidas)}`] : null,
-            ])}</div>`).join('')}</div>` : ''}
-    <div class="cartao"><h3>Contas bancárias</h3>
-      ${(resumo.contasBancarias || []).map((c) => `<div class="cartao" style="margin-top:.7rem"><h3>${esc(c.banco)}</h3>
-        ${dadosLinhas([
-          c.agencia ? ['Agência', esc(c.agencia)] : null,
-          c.conta ? ['Conta', esc(c.conta)] : null,
-          ['Saldo inicial', brl(c.saldoInicial)],
-          ['Saldo atual vinculado', brl(c.saldoAtual)],
-        ])}</div>`).join('') || '<p class="muted">Nenhuma conta cadastrada (ex.: Santander Empresas).</p>'}
-      <p><a class="btn" href="/api/financeiro/exportar.csv">Exportar lançamentos (CSV)</a></p></div>
-  </div></div></details>
-  ${can('financeiro', 'edit') ? `<form class="cartao" id="fconta"><h3>Nova conta</h3>
+    ${faturamentoHtml(resumo.faturamento)}
+  </div>`,
+
+    bancos: () => `${cabecalho('Contas e conciliação')}
+  <div class="cartao"><h3>Contas bancárias</h3>
+    ${(resumo.contasBancarias || []).map((c) => `<div class="fin-projecao"><h3>${esc(c.banco)}</h3>
+      ${dadosLinhas([
+        c.agencia ? ['Agência', esc(c.agencia)] : null,
+        c.conta ? ['Conta', esc(c.conta)] : null,
+        ['Saldo inicial', brl(c.saldoInicial)],
+        ['Saldo atual vinculado', brl(c.saldoAtual)],
+      ])}</div>`).join('') || '<p class="muted">Nenhuma conta cadastrada (ex.: Santander Empresas).</p>'}
+    <p><a class="btn" href="/api/financeiro/exportar.csv">Exportar lançamentos (CSV)</a></p></div>
+  ${podeEditar ? `<form class="cartao" id="fconta" style="margin-top:1rem"><h3>Nova conta</h3>
     <div class="linha"><label>Banco<input name="banco" required placeholder="Ex.: Santander Empresas"></label>
     <label>Agência<input name="agencia"></label><label>Conta<input name="conta"></label></div>
     <div class="linha"><label>Tipo<input name="tipo" placeholder="Corrente PJ"></label>
     <label>Saldo inicial (R$)<input name="saldoInicial" type="number" step="0.01"></label></div>
     <button>Salvar conta</button></form>
-  <form class="cartao" id="f"><h3>Novo lançamento</h3>
+  <div class="cartao" style="margin-top:1rem"><h3>Conciliação</h3>
+    <p class="muted">Importe o OFX do Santander Empresas.</p>
+    <input type="file" id="ofx" accept=".ofx,.qfx,text/plain">
+    <button id="importar">Importar e conciliar</button></div>` : ''}
+  <h2>Extrato importado</h2>
+  ${extrato.itens.length ? `<div class="fin-lista">${extrato.itens.map((t) => `<div class="fin-extrato">
+      <div class="item-resumo"><h3>${esc(t.descricao)}</h3><span class="item-valor">${brl(t.valor)}</span></div>
+      <p class="muted">${esc(t.data)}</p>
+      ${t.conciliada ? '<span class="selo aprovada">conciliada</span>' : podeEditar
+        ? `<span class="linha"><select id="sel-${t.id}">${pendentes.map((l) => `<option value="${l.id}">${esc(l.descricao)} (${brl(l.valor)})</option>`).join('')}</select>
+           <button data-conciliar="${t.id}">Conciliar</button></span>` : '<span class="selo pendente">pendente</span>'}
+    </div>`).join('')}</div>` : '<div class="vazio">Nenhum extrato importado.</div>'}`,
+
+    novo: () => `${cabecalho('Novo lançamento')}
+  <form class="cartao" id="f">
     <div class="linha"><label>Tipo<select name="tipo"><option value="despesa">Despesa / a pagar</option><option value="receita">Receita / a receber</option></select></label>
     <label>Obra<select name="obraId"><option value="">Empresa (geral)</option>${obraOptions()}</select></label></div>
     <label>Descrição<input name="descricao" required></label>
@@ -899,34 +998,51 @@ async function vFinanceiro() {
     <label>Vencimento<input name="vencimento" type="date"></label></div>
     <div class="linha"><label>Situação<select name="status"><option value="pendente">Pendente</option><option value="pago">Pago/recebido</option></select></label>
     <label>Pago/recebido em<input name="pagoEm" type="date"></label></div>
-        <div class="linha"><label>Categoria<input name="categoria" placeholder="Material, mão de obra, medição…"></label>
+    <div class="linha"><label>Categoria<input name="categoria" placeholder="Material, mão de obra, medição…"></label>
     <label>Centro de custo<input name="centroCusto" placeholder="Obra, escritório, frota…"></label></div>
     <div class="linha"><label>Classificação<select name="natureza"><option value="opex">OPEX — despesa operacional</option><option value="capex">CAPEX — investimento/ativo</option></select></label>
     <label>Comportamento<select name="comportamento"><option value="">Não classificar</option><option value="fixo">Fixo</option><option value="variavel">Variável</option></select></label>
     <label>Recorrente?<select name="recorrente"><option value="nao">Não</option><option value="sim">Sim, todo mês</option></select></label></div>
-        <button>Salvar lançamento</button></form>
-  <div class="cartao"><h3>Conciliação</h3>
-    <p class="muted">Importe o OFX do Santander Empresas.</p>
-    <input type="file" id="ofx" accept=".ofx,.qfx,text/plain">
-    <button id="importar">Importar e conciliar</button></div>` : ''}
-  <details class="ver-mais"><summary><span>Lançamentos</span><span class="chevron" aria-hidden="true">›</span></summary><div class="ver-mais-conteudo">
-  <table><tr><th>Descrição</th><th>Obra</th><th>Valor</th><th>Vencimento</th><th>Situação</th></tr>
-  ${lanc.itens.map((l) => `<tr><td>${esc(l.descricao)}<br><span class="muted">${esc(l.categoria || '')}${l.observacoes ? `<br>${esc(l.observacoes).replaceAll('\n', '<br>')}` : ''}</span></td>
-    <td>${esc(l.obraId ? obraNome(l.obraId) : 'Empresa')}</td>
-    <td>${l.tipo === 'ajuste_saldo' ? brl(l.valor) : `${['receita', 'aporte'].includes(l.tipo) ? '+' : '−'} ${brl(Math.abs(l.valor))}`}</td><td>${esc(l.vencimento || '')}</td>
-    <td><span class="selo ${esc(l.status)}">${esc(l.status)}</span>${l.conciliadoCom ? ' <span class="selo aprovada">conciliado</span>' : ''}</td></tr>`).join('')}
-  </table>
-  <h2>Extrato importado</h2>
-  <table><tr><th>Data</th><th>Descrição do banco</th><th>Valor</th><th>Conciliação</th></tr>
-  ${extrato.itens.map((t) => `<tr><td>${esc(t.data)}</td><td>${esc(t.descricao)}</td><td>${brl(t.valor)}</td>
-    <td>${t.conciliada ? '<span class="selo aprovada">conciliada</span>' : can('financeiro', 'edit')
-      ? `<span class="linha"><select id="sel-${t.id}">${pendentes.map((l) => `<option value="${l.id}">${esc(l.descricao)} (${brl(l.valor)})</option>`).join('')}</select>
-         <button data-conciliar="${t.id}">Conciliar</button></span>` : '<span class="selo pendente">pendente</span>'}</td></tr>`).join('')}
-  </table></div></details>`);
+    <button>Salvar lançamento</button></form>`,
+  };
+
+  if (!telas[financeiroTela]) financeiroTela = 'menu';
+  content(`<div class="fin-tela" data-fin-tela-atual="${esc(financeiroTela)}">${telas[financeiroTela]()}</div>`);
+
+  document.querySelectorAll('button[data-fin-tela]').forEach((b) => {
+    b.onclick = () => {
+      financeiroScrollMenu = window.scrollY;
+      financeiroTela = b.dataset.finTela;
+      vFinanceiro().then(() => window.scrollTo(0, 0)).catch(showError);
+    };
+  });
+  document.querySelectorAll('button[data-fin-voltar]').forEach((b) => {
+    b.onclick = () => {
+      financeiroTela = 'menu';
+      financeiroLancamentoId = null;
+      vFinanceiro().then(() => window.scrollTo(0, financeiroScrollMenu)).catch(showError);
+    };
+  });
+  document.querySelectorAll('button[data-fin-lancamento]').forEach((b) => {
+    b.onclick = () => {
+      financeiroScrollLista = window.scrollY;
+      financeiroVoltarPara = financeiroTela;
+      financeiroLancamentoId = b.dataset.finLancamento;
+      financeiroTela = 'lancamento';
+      vFinanceiro().then(() => window.scrollTo(0, 0)).catch(showError);
+    };
+  });
+  document.querySelectorAll('button[data-fin-voltar-lista]').forEach((b) => {
+    b.onclick = () => {
+      financeiroTela = financeiroVoltarPara || 'lancamentos';
+      financeiroLancamentoId = null;
+      vFinanceiro().then(() => window.scrollTo(0, financeiroScrollLista)).catch(showError);
+    };
+  });
   const f = document.getElementById('f');
-  if (f) f.onsubmit = async (e) => { e.preventDefault(); await api('/api/lancamentos', { method: 'POST', body: formData(f) }); vFinanceiro(); };
+  if (f) f.onsubmit = async (e) => { e.preventDefault(); await api('/api/lancamentos', { method: 'POST', body: formData(f) }); financeiroTela = 'lancamentos'; vFinanceiro(); };
   const fconta = document.getElementById('fconta');
-  if (fconta) fconta.onsubmit = async (e) => { e.preventDefault(); await api('/api/contasBancarias', { method: 'POST', body: formData(fconta) }); vFinanceiro(); };
+  if (fconta) fconta.onsubmit = async (e) => { e.preventDefault(); await api('/api/contasBancarias', { method: 'POST', body: formData(fconta) }); financeiroTela = 'bancos'; vFinanceiro(); };
   const btn = document.getElementById('importar');
   if (btn) btn.onclick = async () => {
     const file = document.getElementById('ofx').files[0];
@@ -935,6 +1051,7 @@ async function vFinanceiro() {
       const conteudo = await file.text();
       const r = await api('/api/financeiro/ofx', { method: 'POST', body: { conteudo } });
       showOk(`OFX importado: ${r.novas} movimentações novas, ${r.conciliadas} conciliadas automaticamente, ${r.duplicadas} duplicadas ignoradas.`);
+      financeiroTela = 'bancos';
       vFinanceiro();
     } catch (err) { showError(err); }
   };
@@ -942,11 +1059,11 @@ async function vFinanceiro() {
     b.onclick = async () => {
       const lancamentoId = document.getElementById(`sel-${b.dataset.conciliar}`).value;
       await api('/api/financeiro/conciliar', { method: 'POST', body: { transacaoId: b.dataset.conciliar, lancamentoId } });
+      financeiroTela = 'bancos';
       vFinanceiro();
     };
   });
 }
-
 
 async function vEstoque() {
   await loadObras();

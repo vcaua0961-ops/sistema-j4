@@ -349,6 +349,33 @@ check('indicadores/financeiro sem despejo em parágrafo corrido',
   && appJsMapa.includes("['Capital em operação', brl(c.capitalPreso)]")
   && appJsMapa.includes("['Saldo em conta', brl(f.dinheiroEmContaHoje ?? 0)]"));
 
+// Financeiro abrir/voltar: menu enxuto, telas próprias e voltar preservando scroll.
+const finTrecho = appJsMapa.slice(appJsMapa.indexOf('async function vFinanceiro()'), appJsMapa.indexOf('async function vEstoque()'));
+check('financeiro mobile: menu enxuto com números principais e áreas tocáveis',
+  finTrecho.includes("menu: () =>") && finTrecho.includes('class="metricas fin-metricas"')
+  && finTrecho.includes('Saldo em conta') && finTrecho.includes('A receber')
+  && finTrecho.includes('A pagar') && finTrecho.includes('Recebido')
+  && finTrecho.includes('class="fin-menu"') && finTrecho.includes('data-fin-tela')
+  && ['Contas a receber', 'Contas a pagar', 'Lançamentos', 'Fluxo de caixa', 'Por obra', 'DRE', 'Contas e conciliação', 'Novo lançamento']
+    .every((titulo) => finTrecho.includes(titulo)));
+check('financeiro mobile: cada área abre tela própria com voltar ao menu',
+  ['receber:', 'pagar:', 'lancamentos:', 'fluxo:', 'obras:', 'dre:', 'bancos:', 'novo:']
+    .every((tela) => finTrecho.includes(tela))
+  && finTrecho.includes('data-fin-voltar') && finTrecho.includes('‹ Financeiro')
+  && finTrecho.includes("financeiroTela = 'menu'")
+  && finTrecho.includes('financeiroScrollMenu = window.scrollY')
+  && finTrecho.includes('window.scrollTo(0, financeiroScrollMenu)'));
+check('financeiro mobile: lançamento tocável abre detalhe e volta à lista',
+  finTrecho.includes('data-fin-lancamento') && finTrecho.includes('lancamento: () =>')
+  && finTrecho.includes('data-fin-voltar-lista') && finTrecho.includes('‹ Voltar')
+  && finTrecho.includes('financeiroVoltarPara = financeiroTela')
+  && finTrecho.includes('window.scrollTo(0, financeiroScrollLista)'));
+check('financeiro mobile: primeira tela sem despejo de blocos empilhados',
+  !finTrecho.includes('class="ver-mais"')
+  && finTrecho.indexOf('class="fin-menu"') < finTrecho.indexOf('receber: () =>')
+  && stylesCss.includes('.fin-menu-item') && stylesCss.includes('.fin-voltar')
+  && stylesCss.includes('.fin-item-valor'));
+
 r = await encarregado('/api/obras');
 check('mapa perto da obra: encarregado só recebe obra atribuída para o seletor',
   r.status === 200 && r.data.itens.length === 1 && r.data.itens[0].id === obraA.id

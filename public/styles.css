@@ -320,3 +320,36 @@ body.menu-aberto{overflow:hidden}
 }
 .item-resumo .chips{margin-top:0;flex:0 0 auto}
 .dados-linha dd small{display:block;margin-top:.12rem;color:var(--muted);font-size:.78rem;font-weight:550}
+
+/* Financeiro: menu enxuto, tocar abre tela própria, voltar retorna */
+.fin-menu,.fin-lista{background:#fff;border-radius:20px;box-shadow:var(--sombra);overflow:hidden;margin-bottom:1rem}
+.fin-menu-item,.fin-item{width:100%;min-height:64px;background:#fff;color:var(--texto);border-radius:0;box-shadow:none;
+  display:flex;align-items:center;gap:.8rem;padding:.85rem 1rem;text-align:left}
+.fin-menu-item+.fin-menu-item,.fin-item+.fin-item{border-top:1px solid var(--separador)}
+.fin-menu-item:hover,.fin-item:hover{opacity:1;background:#f7f7fa}
+.fin-item-texto{flex:1;min-width:0;display:flex;flex-direction:column;gap:.12rem}
+.fin-item-texto strong{font-weight:680;line-height:1.3;overflow-wrap:anywhere}
+.fin-item-texto small{color:var(--muted);font-size:.84rem;font-weight:550;line-height:1.35;overflow-wrap:anywhere}
+.fin-item-valor{flex:0 0 auto;text-align:right;font-weight:740;font-variant-numeric:tabular-nums;line-height:1.3}
+.fin-item-valor small{display:block;color:var(--muted);font-size:.8rem;font-weight:600}
+.fin-menu-novo{color:var(--marinho)}
+.fin-novo-mais{flex:0 0 auto;width:36px;height:36px;border-radius:50%;background:#e8eef7;color:var(--marinho);
+  display:grid;place-items:center;font-size:1.45rem;font-weight:500}
+.fin-cabecalho{margin:.1rem 0 1rem}
+.fin-cabecalho h2{margin:.35rem 0 0;font-size:1.7rem}
+.fin-voltar{background:transparent;color:var(--azul);box-shadow:none;min-height:44px;padding:.45rem .2rem;
+  font-weight:680;font-size:1rem;border-radius:10px}
+.fin-total{margin-bottom:1rem;display:flex;align-items:baseline;justify-content:space-between;gap:1rem}
+.fin-total span{color:var(--muted);font-weight:650}
+.fin-total strong{font-size:1.45rem;font-weight:760;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.fin-projecao{margin-top:.9rem;padding-top:.9rem;border-top:1px solid var(--separador)}
+.fin-projecao:first-of-type{margin-top:.4rem;padding-top:.4rem;border-top:0}
+.fin-extrato{padding:1rem}
+.fin-extrato+.fin-extrato{border-top:1px solid var(--separador)}
+.fin-extrato h3{margin:0;font-size:1rem;overflow-wrap:anywhere}
+.fin-extrato .muted{margin:.25rem 0 .6rem}
+@media(max-width:860px){
+  .fin-metricas{margin-bottom:.9rem}
+  .fin-menu-item,.fin-item{min-height:68px;padding:.9rem 1rem}
+  .fin-cabecalho h2{font-size:1.55rem}
+}
