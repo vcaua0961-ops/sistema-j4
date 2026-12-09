@@ -3,11 +3,12 @@ const app = document.getElementById('app');
 let me = null;
 let minhaEmpresa = null;
 let produto = { nome: 'ObraClara', precoMensal: 299, testeDias: 14, suporteEmail: '', suporteUrl: '', versao: '' };
-let meta = { modules: [], roles: [], rolePerms: {} };
+let meta = { modules: [], roles: [], rolePerms: {}, appMode: 'j4' };
+const modoProduto = () => meta.appMode === 'produto';
 let view = 'dashboard';
 let obrasCache = [];
 let obraDetalheId = null;
-const ehJ4 = () => !minhaEmpresa || minhaEmpresa.id === 'empresa-j4';
+const ehJ4 = () => meta.appMode !== 'produto';
 const logoImg = (cls) => (ehJ4() && window.LOGO_J4 ? `<img class="${cls}" src="${window.LOGO_J4}" alt="Logo J4 Projetos e Construções">` : `<div class="marca">${esc((minhaEmpresa && minhaEmpresa.nome || produto.nome || 'O').trim().slice(0, 2).toUpperCase())}</div>`);
 const aplicarSessao = (data) => { me = data.user; minhaEmpresa = data.empresa || minhaEmpresa; produto = data.produto || produto; };
 
@@ -164,9 +165,7 @@ function renderSetup() {
     <form id="f"><label>Seu nome<input name="nome" required autocomplete="name"></label>
     <label>E-mail<input name="email" type="email" required autocomplete="email"></label>
     <label>Senha (mínimo 8 caracteres)<input name="senha" type="password" required minlength="8" autocomplete="new-password"></label>
-    <button type="submit">Criar minha conta e entrar</button></form>
-    <button class="botao-texto auth-link" id="criar-empresa">Outra construtora? Testar ${esc(produto.nome)}</button></div></div>`;
-  document.getElementById('criar-empresa').onclick = renderCadastro;
+    <button type="submit">Criar minha conta e entrar</button></form></div></div>`;
   document.getElementById('f').onsubmit = async (e) => {
     e.preventDefault();
     try { aplicarSessao(await api('/api/setup', { method: 'POST', body: formData(e.target) })); renderApp(); }
@@ -181,9 +180,10 @@ function renderLogin() {
     <label>Senha<input name="senha" type="password" required autocomplete="current-password"></label>
     <button type="submit">Entrar</button></form>
     <button class="botao-texto auth-link" id="esqueci">Esqueci minha senha</button>
-    <button class="botao-texto auth-link" id="criar-empresa">Criar empresa e testar ${produto.testeDias} dias</button></div></div>`;
+    ${modoProduto() ? `<button class="botao-texto auth-link" id="criar-empresa">Criar empresa e testar ${produto.testeDias} dias</button>` : ''}</div></div>`;
   document.getElementById('esqueci').onclick = renderEsqueci;
-  document.getElementById('criar-empresa').onclick = renderCadastro;
+  const btnCriar = document.getElementById('criar-empresa');
+  if (btnCriar) btnCriar.onclick = renderCadastro;
   document.getElementById('f').onsubmit = async (e) => {
     e.preventDefault();
     try { aplicarSessao(await api('/api/login', { method: 'POST', body: formData(e.target) })); renderApp(); }
@@ -191,6 +191,7 @@ function renderLogin() {
   };
 }
 function renderCadastro() {
+  if (!modoProduto()) return renderLogin();
   app.innerHTML = `<div class="auth-wrap"><div class="auth auth-larga"><div class="marca">${esc(produto.nome.slice(0, 2).toUpperCase())}</div><h1>${esc(produto.nome)}</h1>
     <p class="auth-intro">Teste grátis por ${produto.testeDias} dias. Sem cartão.</p><div id="msg"></div>
     <form id="f">
@@ -272,7 +273,7 @@ const SHORT_LABELS = { dashboard: 'Painel', obras: 'Obras', diario: 'Diário', c
 function renderApp() {
   const permitidos = [...meta.modules.filter((m) => can(m)), ...(me.cargo === 'dono' ? ['conta'] : [])];
   if (!permitidos.includes(view) && view !== 'obra-detalhe') view = permitidos[0] || 'dashboard';
-  const tituloAtual = view === 'obra-detalhe' ? 'Detalhe da obra' : (MODULE_LABELS[view] || 'Sistema J4');
+  const tituloAtual = view === 'obra-detalhe' ? 'Detalhe da obra' : (MODULE_LABELS[view] || produto.nome);
   const botaoMenu = (m) => `<button data-view="${m}" class="${view === m ? 'ativo' : ''}" ${view === m ? 'aria-current="page"' : ''}><span class="icone" aria-hidden="true">${MODULE_ICONS[m] || '•'}</span><span>${MODULE_LABELS[m]}</span></button>`;
   const gruposHtml = MENU_GROUPS.map((g) => {
     const itens = g.modulos.filter((m) => permitidos.includes(m));
@@ -292,11 +293,11 @@ function renderApp() {
   const quemHtml = `<strong>${esc(me.nome)}</strong><span>${esc(ROLE_LABELS[me.cargo] || me.cargo)}</span>`;
   app.innerHTML = `<div class="layout">
     <header class="topo-mobile">
-      ${window.LOGO_J4 ? `<img class="logo-topo" src="${window.LOGO_J4}" alt="Logo J4">` : '<span class="logo-topo-texto">J4</span>'}
-      <div class="topo-titulos"><strong>${esc(tituloAtual)}</strong><span>${esc(minhaEmpresa ? minhaEmpresa.nome : 'J4 Projetos & Construções')}</span></div>
+      ${ehJ4() && window.LOGO_J4 ? `<img class="logo-topo" src="${window.LOGO_J4}" alt="Logo J4">` : `<span class="logo-topo-texto">${esc((minhaEmpresa && minhaEmpresa.nome || produto.nome).trim().slice(0, 2).toUpperCase())}</span>`}
+      <div class="topo-titulos"><strong>${esc(tituloAtual)}</strong><span>${esc(minhaEmpresa ? minhaEmpresa.nome : produto.nome)}</span></div>
       <button id="tres-pontinhos" class="tres-pontinhos" aria-label="Abrir todos os setores" aria-haspopup="dialog">⋯</button>
     </header>
-    <nav class="menu" aria-label="Setores do sistema">${logoImg('logo-menu')}<div class="logo-sub">${esc(minhaEmpresa ? minhaEmpresa.nome : 'Projetos & Construções')}</div>
+    <nav class="menu" aria-label="Setores do sistema">${logoImg('logo-menu')}<div class="logo-sub">${esc(minhaEmpresa ? minhaEmpresa.nome : produto.nome)}</div>
       <div class="quem">${quemHtml}</div>
       <div class="menu-scroll">${painelBtn}${gruposHtml}</div>
       <button id="sair"><span class="icone" aria-hidden="true">⎋</span><span>Sair</span></button></nav>
@@ -305,7 +306,7 @@ function renderApp() {
     <div class="folha-fundo" id="folha-fundo" hidden>
       <div class="folha" role="dialog" aria-modal="true" aria-label="Todos os setores">
         <div class="folha-cabecalho">
-          ${window.LOGO_J4 ? `<img class="logo-folha" src="${window.LOGO_J4}" alt="Logo J4">` : ''}
+          ${ehJ4() && window.LOGO_J4 ? `<img class="logo-folha" src="${window.LOGO_J4}" alt="Logo J4">` : ''}
           <div class="folha-quem">${quemHtml}</div>
           <button id="fechar-folha" class="fechar-folha" aria-label="Fechar menu">✕</button>
         </div>
@@ -385,7 +386,7 @@ async function vDashboard() {
   const assinatura = minhaEmpresa && minhaEmpresa.assinatura;
   const avisoAssinatura = assinatura && assinatura.estado !== 'ativa' && me.cargo === 'dono'
     ? `<section class="cartao aviso-assinatura"><strong>${assinatura.estado === 'teste' ? `Teste: ${assinatura.diasRestantesTeste} dias restantes` : 'Assinatura pendente'}</strong><button class="botao-texto" data-ir="conta">Ver conta ›</button></section>` : '';
-  content(`<header class="pagina-cabecalho"><p class="pagina-eyebrow">${esc(minhaEmpresa ? minhaEmpresa.nome : 'J4')}</p><h2>${primeiroNome ? `Olá, ${esc(primeiroNome)}` : 'Painel'}</h2></header>
+  content(`<header class="pagina-cabecalho"><p class="pagina-eyebrow">${esc(minhaEmpresa ? minhaEmpresa.nome : produto.nome)}</p><h2>${primeiroNome ? `Olá, ${esc(primeiroNome)}` : 'Painel'}</h2></header>
   ${onboarding}${avisoAssinatura}
   ${metricas.length ? `<section class="metricas" aria-label="Resumo">${metricas.map((m) => `
     <div class="metrica"><span>${esc(m.rotulo)}</span><strong>${esc(m.valor)}</strong>${m.sub ? `<small>${esc(m.sub)}</small>` : ''}</div>`).join('')}</section>` : ''}
@@ -1633,10 +1634,10 @@ async function vConta() {
   const suporte = d.suporte.url ? `<a class="btn secundario" href="${esc(d.suporte.url)}" target="_blank" rel="noopener">Suporte</a>`
     : (d.suporte.email ? `<a class="btn secundario" href="mailto:${esc(d.suporte.email)}">Suporte</a>` : '<p class="muted">Suporte em configuração.</p>');
   content(`<div class="pagina-cabecalho"><p class="pagina-eyebrow">${esc(produto.nome)}</p><h2>Conta</h2></div>
-    <div class="cartao"><h3>${esc(d.empresa.nome)}</h3><p class="muted">${esc(estado)}</p>
+    ${modoProduto() ? `<div class="cartao"><h3>${esc(d.empresa.nome)}</h3><p class="muted">${esc(estado)}</p>
       <div class="valor">${brl(a.precoMensal)}<small>/mês</small></div>
       <div class="linha"><button id="assinar">Assinar</button>${suporte}</div>
-      <p class="muted">Pagamento por Pix/cartão via suporte. Nenhum cartão é pedido aqui.</p></div>
+      <p class="muted">Pagamento por Pix/cartão via suporte. Nenhum cartão é pedido aqui.</p></div>` : ''}
     <form class="cartao" id="fempresa"><h3>Empresa</h3>
       <label>Nome<input name="nome" value="${esc(d.empresa.nome)}" required></label>
       <label>CNPJ<input name="documento" value="${esc(d.empresa.documento || '')}"></label>
@@ -1647,14 +1648,15 @@ async function vConta() {
       <button class="secundario" id="backup">Criar backup</button></div>
       <label>Restaurar exportação JSON<input type="file" id="restaurar-arquivo" accept="application/json"></label>
       <button class="secundario" id="restaurar">Restaurar dados</button></div>
-    <div class="cartao"><h3>Legal</h3><p><a href="/termos">Termos</a> · <a href="/privacidade">Privacidade</a></p>
+    ${modoProduto() ? `<div class="cartao"><h3>Legal</h3><p><a href="/termos">Termos</a> · <a href="/privacidade">Privacidade</a></p>
       <p class="muted">Versão ${esc(d.versao)}</p></div>
     <form class="cartao" id="fexcluir"><h3>Excluir empresa</h3>
       <p class="muted">Apaga empresa, usuários e arquivos. Exporte antes.</p>
       <label>Digite o nome exato<input name="confirmacao" required></label>
       <label>Sua senha<input name="senha" type="password" required></label>
-      <button class="perigo">Excluir empresa</button></form>`);
-  document.getElementById('assinar').onclick = async () => {
+      <button class="perigo">Excluir empresa</button></form>` : `<div class="cartao"><p class="muted">Versão ${esc(d.versao)}</p></div>`}`);
+  const btnAssinar = document.getElementById('assinar');
+  if (btnAssinar) btnAssinar.onclick = async () => {
     try { const r = await api('/api/conta/assinatura', { method: 'POST', body: { plano: 'mensal' } }); showOk(r.mensagem); }
     catch (e) { showError(e); }
   };
@@ -1677,7 +1679,8 @@ async function vConta() {
       showOk('Dados restaurados.'); obrasCache = [];
     } catch (e) { showError(e); }
   };
-  document.getElementById('fexcluir').onsubmit = async (e) => {
+  const fExcluir = document.getElementById('fexcluir');
+  if (fExcluir) fExcluir.onsubmit = async (e) => {
     e.preventDefault();
     if (!confirm('Excluir a empresa e todos os dados?')) return;
     try {
@@ -1698,12 +1701,13 @@ async function vAuditoria() {
   try {
     const s = await api('/api/status');
     meta = s; produto = s.produto || produto; minhaEmpresa = s.empresa || null;
-    if (location.pathname === '/termos') return renderLegal('termos');
-    if (location.pathname === '/privacidade') return renderLegal('privacidade');
+    document.title = modoProduto() ? `${produto.nome} — gestão de obras` : 'Sistema J4 — Projetos & Construções';
+    if (modoProduto() && location.pathname === '/termos') return renderLegal('termos');
+    if (modoProduto() && location.pathname === '/privacidade') return renderLegal('privacidade');
     if (params.get('redefinir')) return renderRedefinir(params.get('redefinir'));
     if (params.get('convite')) return renderConvite(params.get('convite'));
     if (s.user) { me = s.user; return renderApp(); }
-    if (params.get('cadastro')) return renderCadastro();
+    if (modoProduto() && params.get('cadastro')) return renderCadastro();
     if (s.needsSetup && !params.get('login')) return renderSetup();
     renderLogin();
   } catch (e) {

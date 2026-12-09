@@ -1,0 +1,45 @@
+# Projeto 2 — ObraClara (produto, separado da J4): Render Free, SEM disco.
+# APP_MODE=produto: landing + cadastro multi-empresa limpo, sem seed/dados J4.
+# ATENÇÃO: no free os dados são EFÊMEROS — db.json e uploads somem em
+# redeploy/reinício/spin-down. Serve só para desenvolver/validar sem custo;
+# para vender de verdade, migrar este serviço para plano pago com disco.
+# Uso: criar um Blueprint/serviço SEPARADO chamado "obraclara" apontando para
+# este arquivo (Blueprint path: render.obraclara.free.yaml). Não usar no
+# serviço sistema-j4, que continua pago com render.yaml (APP_MODE=j4).
+services:
+  - type: web
+    name: obraclara
+    runtime: node
+    plan: free
+    buildCommand: echo "Sem dependencias para instalar"
+    startCommand: node server.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: APP_MODE
+        value: produto
+      - key: COOKIE_SECURE
+        value: "1"
+      - key: PRODUCT_NAME
+        value: ObraClara
+      - key: PLAN_PRICE_BRL
+        value: "299"
+      - key: TRIAL_DAYS
+        value: "14"
+      - key: BACKUP_RETENTION
+        value: "14"
+      - key: ADMIN_TOKEN
+        generateValue: true
+      - key: SUPPORT_EMAIL
+        sync: false
+      - key: SUPPORT_URL
+        sync: false
+      - key: PUBLIC_URL
+        sync: false
+      - key: EMAIL_WEBHOOK_URL
+        sync: false
+      - key: EMAIL_WEBHOOK_TOKEN
+        sync: false
+      - key: EMAIL_FROM
+        sync: false

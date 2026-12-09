@@ -1,13 +1,18 @@
-# ObraClara / Sistema J4
+# Sistema J4 + ObraClara — projetos separados
 
-Produto web mobile-first para pequenas construtoras, nascido do sistema interno
-da J4 Projetos & Construções LTDA. A J4 continua como empresa interna com seus
-dados e seeds; novas construtoras se cadastram em empresas separadas, limpas e
-isoladas. Cada funcionário tem login próprio; o dono configura cargo,
+Mesmo código, **dois projetos/serviços separados** por `APP_MODE`:
+
+| Projeto | `APP_MODE` | Serviço Render | Raiz `/` | Dados |
+|---|---|---|---|---|
+| **Sistema J4** (uso interno) | `j4` (padrão) | `sistema-j4`, Starter pago + disco (`render.yaml`) | Só o sistema J4 (login/primeiro acesso) | Empresa interna J4 + seeds/dados reais |
+| **ObraClara** (produto) | `produto` | `obraclara`, Free sem disco por enquanto (`render.obraclara.free.yaml`) | Landing de venda | Multi-empresa limpo, sem seed/dados/branding J4 |
+
+No modo `j4` não há landing, cadastro público de outra construtora nem links
+de produto (`/landing`, `/termos`, `/privacidade` e
+`POST /api/empresas/cadastro` respondem 404). No modo `produto` não há setup
+da J4, a empresa interna J4 é removida do banco carregado e o logo J4 não é
+servido. Cada funcionário tem login próprio; o dono configura cargo,
 permissões por módulo e obras de cada um.
-
-Rotas públicas: `/` landing de venda, `/app` sistema, `/termos` e
-`/privacidade`.
 
 ## O que já funciona
 
@@ -162,14 +167,16 @@ Requer Node.js 18 ou mais novo. Não precisa `npm install` (só biblioteca padr�
 
 ```bash
 cd sistema-j4
-node server.js
-# abra http://localhost:3000 e crie a conta do dono
+APP_MODE=j4 node server.js        # Sistema J4 interno
+# APP_MODE=produto node server.js  # ObraClara (landing + cadastro)
+# abra http://localhost:3000
 ```
 
 Variáveis de ambiente:
 
 | Variável | Padrão | Uso |
 |---|---|---|
+| `APP_MODE` | `j4` | `j4` = Sistema J4 interno; `produto` = ObraClara. Qualquer outro valor cai em `j4`. |
 | `PORT` | `3000` | Porta do servidor (a hospedagem define). |
 | `DATA_DIR` | `./data` | Pasta dos dados (`db.json`) e fotos (`uploads/`). Em produção, aponte para o disco persistente. |
 | `COOKIE_SECURE` | — | Defina `1` em produção com HTTPS. |
@@ -186,7 +193,7 @@ Variáveis de ambiente:
 ## Testes
 
 ```bash
-PORT=34567 DATA_DIR=/tmp/j4-test ADMIN_TOKEN=admin-teste PASSWORD_RESET_DEV_RETURN=1 node server.js &
+APP_MODE=j4 PORT=34567 DATA_DIR=/tmp/j4-test ADMIN_TOKEN=admin-teste PASSWORD_RESET_DEV_RETURN=1 node server.js &
 BASE=http://localhost:34567 DATA_DIR=/tmp/j4-test ADMIN_TOKEN=admin-teste node tests/smoke.mjs
 ```
 
@@ -233,9 +240,10 @@ Checklist de produção:
 
 ## Limitações honestas desta versão
 
-- O blueprint principal (`render.yaml`) já está preparado para Render Starter
-  com disco persistente; enquanto o serviço estiver no free, dados continuam
-  efêmeros. Backup dentro do mesmo disco não substitui cópia externa.
+- J4: `render.yaml` é Starter pago com disco persistente. ObraClara:
+  `render.obraclara.free.yaml` é Free **sem disco** por enquanto — dados
+  efêmeros, só para desenvolver/validar; vender exige plano pago com disco.
+  Backup dentro do mesmo disco não substitui cópia externa.
 - Dados em arquivo JSON multi-empresa: adequado para beta/pequenas
   construtoras; escala maior pede PostgreSQL e armazenamento de objetos.
 - Recuperação de senha por link está pronta, mas o envio automático depende de

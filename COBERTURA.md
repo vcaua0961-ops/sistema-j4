@@ -216,9 +216,11 @@ receber a integração quando a J4 contratar o serviço.
 
 ## Produto SaaS para outras construtoras
 
+- ✅ Projetos separados por `APP_MODE`: `j4` (interno, pago com disco, sem
+  landing/cadastro público) e `produto`/ObraClara (serviço próprio, Free sem
+  disco por enquanto, sem seed/dados/branding J4).
 - ✅ Multi-empresa com isolamento de coleções, usuários, auditoria, dashboard,
-  referências entre registros e uploads; J4 preservada como empresa interna e
-  novas empresas começam limpas.
+  referências entre registros e uploads; novas empresas começam limpas.
 - ✅ Landing pública, cadastro com teste, onboarding, convite de funcionário,
   recuperação de senha por token, conta/assinatura, suporte configurável,
   health/versão, Termos e Privacidade.

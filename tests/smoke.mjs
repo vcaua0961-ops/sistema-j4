@@ -1,6 +1,8 @@
-// Roteiro automatizado de ponta a ponta. Uso:
-//   PORT=34567 DATA_DIR=/tmp/j4-test node server.js &
+// Roteiro automatizado de ponta a ponta (projetos separados). Uso:
+//   APP_MODE=j4 PORT=34567 DATA_DIR=/tmp/j4-test ADMIN_TOKEN=admin-teste PASSWORD_RESET_DEV_RETURN=1 node server.js &
 //   BASE=http://localhost:34567 DATA_DIR=/tmp/j4-test node tests/smoke.mjs
+// O servidor principal é o modo J4; a seção de produto sobe um segundo
+// servidor APP_MODE=produto com banco temporário próprio.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -33,7 +35,15 @@ const encarregado = client();
 
 // 1) Setup do dono
 let r = await dono('/api/status');
-check('status pede setup inicial', r.data.needsSetup === true);
+check('modo J4: status pede setup inicial e declara APP_MODE=j4', r.data.needsSetup === true && r.data.appMode === 'j4');
+const raizJ4 = await (await fetch(`${BASE}/`)).text();
+check('modo J4: raiz é o sistema J4, sem landing ObraClara', raizJ4.includes('Sistema J4') && !raizJ4.includes('Começar teste'));
+r = await dono('/landing');
+check('modo J4: /landing não existe', r.status === 404);
+r = await dono('/api/empresas/cadastro', { method: 'POST', body: { empresaNome: 'X', nome: 'X', email: 'x@teste.local', senha: 'senha-x-123', aceiteTermos: true } });
+check('modo J4: cadastro público de outra construtora é recusado', r.status === 404);
+r = await dono('/api/legal/termos');
+check('modo J4: termos do produto não são servidos', r.status === 404);
 r = await dono('/api/setup', { method: 'POST', body: { nome: 'Dono Teste', email: 'dono@teste.local', senha: 'senha-dono-123' } });
 check('setup cria dono e loga', r.status === 201 && r.data.user.cargo === 'dono', JSON.stringify(r.data));
 r = await dono('/api/setup', { method: 'POST', body: { nome: 'Outro', email: 'outro@teste.local', senha: 'senha-outro-123' } });
@@ -694,8 +704,36 @@ r = await encarregado('/api/dashboard');
 check('encarregado não vê metas nem saldo no painel', r.data.metas === null && r.data.fluxoCaixa === null && r.data.cicloCaixa === null);
 
 
-// 9e) Produto SaaS: multi-empresa, onboarding, convite, senha, plano, backup/exportação
-const empresaB = client();
+// 9e) Produto SaaS (servidor separado APP_MODE=produto, banco limpo):
+// multi-empresa, onboarding, convite, senha, plano, backup/exportação
+const portaProduto = Number(new URL(BASE).port || 34567) + 2;
+const baseProduto = `http://localhost:${portaProduto}`;
+const dirProduto = fs.mkdtempSync('/tmp/obraclara-test-');
+const serverJsProduto = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'server.js');
+const filhoProduto = spawn(process.execPath, [serverJsProduto], {
+  env: { ...process.env, APP_MODE: 'produto', PORT: String(portaProduto), DATA_DIR: dirProduto, ADMIN_TOKEN: 'admin-teste', PASSWORD_RESET_DEV_RETURN: '1' },
+  stdio: 'ignore',
+});
+let produtoPronto = false;
+for (let i = 0; i < 50 && !produtoPronto; i += 1) {
+  try { const resp = await fetch(`${baseProduto}/api/health`); produtoPronto = resp.ok; } catch { /* subindo */ }
+  if (!produtoPronto) await new Promise((resolve) => setTimeout(resolve, 100));
+}
+check('modo produto: servidor separado sobe', produtoPronto);
+const anonProduto = client(baseProduto);
+r = await anonProduto('/api/status');
+check('modo produto: sem setup J4 e sem empresa interna', r.data.appMode === 'produto' && r.data.needsSetup === false && !r.data.empresa);
+r = await anonProduto('/api/setup', { method: 'POST', body: { nome: 'X', email: 'x2@teste.local', senha: 'senha-x-123' } });
+check('modo produto: setup da J4 não existe', r.status === 404);
+r = await anonProduto('/api/login', { method: 'POST', body: { email: 'dono@teste.local', senha: 'senha-dono-123' } });
+check('modo produto: dono da J4 não entra (sem acesso à empresa interna)', r.status === 401);
+const logoProduto = await (await fetch(`${baseProduto}/logo.js`)).text();
+check('modo produto: sem logo/branding J4', logoProduto.includes('LOGO_J4 = null'));
+const empresaA = client(baseProduto);
+r = await empresaA('/api/empresas/cadastro', { method: 'POST', body: { empresaNome: 'Construtora A Teste', nome: 'Dono A', email: 'dono-a@teste.local', senha: 'senha-empresa-a', aceiteTermos: true, obraNome: 'Obra A' } });
+check('modo produto: empresa A criada limpa', r.status === 201 && r.data.obra.nome === 'Obra A');
+const obraEmpresaA = r.data.obra;
+const empresaB = client(baseProduto);
 r = await empresaB('/api/empresas/cadastro', { method: 'POST', body: {
   empresaNome: 'Construtora B Teste', documento: '00.000.000/0001-00', nome: 'Dona B',
   email: 'dona-b@teste.local', senha: 'senha-empresa-b', aceiteTermos: true,
@@ -715,28 +753,28 @@ r = await empresaB('/api/propostas');
 check('empresa nova começa sem propostas da J4', r.data.itens.length === 0);
 r = await empresaB('/api/usuarios');
 check('empresa B só lista usuários dela', r.data.itens.length === 2 && r.data.itens.every((u) => u.empresaId === empresaBId));
-r = await empresaB(`/api/obras/${obraSeed.id}`, { method: 'PATCH', body: { nome: 'Invadida' } });
-check('empresa B não altera obra da J4 por ID', r.status === 404);
-r = await dono(`/api/obras/${obraEmpresaB.id}`, { method: 'PATCH', body: { nome: 'Invadida' } });
-check('J4 não altera obra da empresa B por ID', r.status === 404);
-r = await empresaB('/api/lancamentos', { method: 'POST', body: { obraId: obraSeed.id, descricao: 'Referência cruzada', valor: 10, tipo: 'despesa' } });
+r = await empresaB(`/api/obras/${obraEmpresaA.id}`, { method: 'PATCH', body: { nome: 'Invadida' } });
+check('empresa B não altera obra da empresa A por ID', r.status === 404);
+r = await empresaA(`/api/obras/${obraEmpresaB.id}`, { method: 'PATCH', body: { nome: 'Invadida' } });
+check('empresa A não altera obra da empresa B por ID', r.status === 404);
+r = await empresaB('/api/lancamentos', { method: 'POST', body: { obraId: obraEmpresaA.id, descricao: 'Referência cruzada', valor: 10, tipo: 'despesa' } });
 check('referência a obra de outra empresa é recusada', r.status === 400);
 r = await empresaB('/api/dashboard');
-check('dashboard B isolado da J4', r.data.obras.length === 1 && r.data.obras[0].id === obraEmpresaB.id && r.data.propostas.aprovadas === 0);
+check('dashboard B isolado das outras empresas', r.data.obras.length === 1 && r.data.obras[0].id === obraEmpresaB.id && r.data.propostas.aprovadas === 0);
 r = await empresaB('/api/auditoria');
 check('auditoria B isolada', r.data.itens.length > 0 && r.data.itens.every((a) => a.empresaId === empresaBId));
 const pngEmpresaB = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=';
 r = await empresaB('/api/diario', { method: 'POST', body: { obraId: obraEmpresaB.id, concluidoHoje: 'Foto B', fotoDataUrl: pngEmpresaB } });
 check('diário com foto na empresa B', r.status === 201 && !!r.data.item.foto, JSON.stringify(r.data));
 const fotoB = r.data.item.foto;
-r = await dono(`/uploads/${fotoB}`);
-check('J4 não baixa upload da empresa B', r.status === 404);
+r = await empresaA(`/uploads/${fotoB}`);
+check('empresa A não baixa upload da empresa B', r.status === 404);
 r = await empresaB(`/uploads/${fotoB}`);
 check('empresa B baixa o próprio upload', r.status === 200);
 r = await empresaB('/api/convites', { method: 'POST', body: { nome: 'Convidada B', email: 'convidada-b@teste.local', cargo: 'compras', obraIds: [obraEmpresaB.id] } });
 check('dono gera convite de funcionário', r.status === 201 && r.data.link.includes('convite='));
 const tokenConvite = new URL(r.data.link).searchParams.get('convite');
-const convidadaB = client();
+const convidadaB = client(baseProduto);
 r = await convidadaB('/api/convites/aceitar', { method: 'POST', body: { token: tokenConvite, nome: 'Convidada B', senha: 'senha-convidada-b' } });
 check('convite aceito cria usuário na empresa certa', r.status === 201 && r.data.user.empresaId === empresaBId);
 r = await convidadaB('/api/obras');
@@ -746,7 +784,7 @@ const encB = r.data.itens.find((u) => u.email === 'enc-b@teste.local');
 r = await empresaB(`/api/usuarios/${encB.id}/reset-senha`, { method: 'POST', body: {} });
 check('dono gera link seguro de nova senha', r.status === 201 && r.data.link.includes('redefinir='));
 const tokenReset = new URL(r.data.link).searchParams.get('redefinir');
-const anonimo = client();
+const anonimo = client(baseProduto);
 r = await anonimo('/api/senha/redefinir', { method: 'POST', body: { token: tokenReset, senha: 'nova-senha-enc-b' } });
 check('redefinição por token funciona uma vez', r.status === 200);
 r = await anonimo('/api/senha/redefinir', { method: 'POST', body: { token: tokenReset, senha: 'outra-senha-enc-b' } });
@@ -787,7 +825,7 @@ if (r.data.tokenDev) {
   r = await anonimo('/api/senha/redefinir', { method: 'POST', body: { token: tokenEsqueci, senha: 'senha-empresa-b-2' } });
   check('recuperação por e-mail/token redefine senha', r.status === 200);
 }
-const empresaC = client();
+const empresaC = client(baseProduto);
 r = await empresaC('/api/empresas/cadastro', { method: 'POST', body: { empresaNome: 'Construtora C Excluir', nome: 'Dono C', email: 'dono-c@teste.local', senha: 'senha-empresa-c', aceiteTermos: true } });
 check('empresa C criada para testar exclusão', r.status === 201);
 r = await empresaC('/api/conta/empresa', { method: 'DELETE', body: { confirmacao: 'Construtora C Excluir', senha: 'senha-empresa-c' } });
@@ -796,10 +834,11 @@ r = await empresaC('/api/me');
 check('sessão da empresa excluída cai', r.status === 401);
 r = await anonimo('/api/health');
 check('health público sem dados sensíveis', r.status === 200 && r.data.ok === true && !!r.data.versao);
-const landing = await (await fetch(`${BASE}/`)).text();
+const landing = await (await fetch(`${baseProduto}/`)).text();
 check('landing pública de venda servida na raiz', landing.includes('ObraClara') && landing.includes('/app?cadastro=1'));
 const termos = await anonimo('/api/legal/termos');
-check('termos disponíveis', termos.status === 200 && termos.data.texto.includes('Termos'));
+check('termos disponíveis no produto', termos.status === 200 && termos.data.texto.includes('Termos'));
+filhoProduto.kill();
 
 
 // 10) Desativar funcionário corta o acesso
@@ -865,7 +904,7 @@ if (fs.existsSync(path.join(dataDir, 'db.json'))) {
   const porta2 = Number(new URL(BASE).port || 34567) + 1;
   const serverJs = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'server.js');
   const filho = spawn(process.execPath, [serverJs], {
-    env: { ...process.env, PORT: String(porta2), DATA_DIR: dataDir },
+    env: { ...process.env, APP_MODE: 'j4', PORT: String(porta2), DATA_DIR: dataDir },
     stdio: 'ignore',
   });
   try {

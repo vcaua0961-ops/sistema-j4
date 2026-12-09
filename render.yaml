@@ -1,5 +1,5 @@
-# Blueprint de produção: Starter + disco persistente.
-# Segredos e integrações são configurados no painel do Render, nunca no Git.
+# Projeto 1 — Sistema J4 (uso interno): Render Starter + disco persistente.
+# APP_MODE=j4: raiz abre só o sistema J4, sem landing/cadastro ObraClara.
 services:
   - type: web
     name: sistema-j4
@@ -11,24 +11,14 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "20"
+      - key: APP_MODE
+        value: j4
       - key: DATA_DIR
         value: /var/data
       - key: COOKIE_SECURE
         value: "1"
-      - key: PRODUCT_NAME
-        value: ObraClara
-      - key: PLAN_PRICE_BRL
-        value: "299"
-      - key: TRIAL_DAYS
-        value: "14"
       - key: BACKUP_RETENTION
         value: "14"
-      - key: ADMIN_TOKEN
-        generateValue: true
-      - key: SUPPORT_EMAIL
-        sync: false
-      - key: SUPPORT_URL
-        sync: false
       - key: PUBLIC_URL
         sync: false
       - key: EMAIL_WEBHOOK_URL

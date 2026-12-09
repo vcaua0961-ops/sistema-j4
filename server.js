@@ -1,6 +1,7 @@
 'use strict';
 /*
- * Sistema J4 — web app compartilhável (Node.js, apenas biblioteca padrão).
+ * Dois projetos separados no mesmo código (Node.js, apenas biblioteca padrão):
+ * APP_MODE=j4 (padrão, uso interno da J4) ou APP_MODE=produto (ObraClara).
  * Sem dependências: `node server.js` já roda.
  * Variáveis: PORT (padrão 3000), DATA_DIR (padrão ./data), COOKIE_SECURE=1 em produção HTTPS.
  */
@@ -19,8 +20,11 @@ const MAX_BODY = 8 * 1024 * 1024;
 const MAX_PHOTO = 5 * 1024 * 1024;
 const SESSION_DAYS = 7;
 const APP_VERSION = process.env.APP_VERSION || '1.1.0';
+const APP_MODE = process.env.APP_MODE === 'produto' ? 'produto' : 'j4';
+const MODO_J4 = APP_MODE === 'j4';
+const MODO_PRODUTO = APP_MODE === 'produto';
 const PRODUCT = {
-  nome: process.env.PRODUCT_NAME || 'ObraClara',
+  nome: MODO_J4 ? 'Sistema J4' : (process.env.PRODUCT_NAME || 'ObraClara'),
   precoMensal: Number(process.env.PLAN_PRICE_BRL || 299),
   testeDias: Number(process.env.TRIAL_DAYS || 14),
   suporteEmail: process.env.SUPPORT_EMAIL || '',
@@ -94,16 +98,27 @@ function normalizeStore(raw) {
       for (const c of TENANT_COLLECTIONS) if (!Array.isArray(empresa.dados[c])) empresa.dados[c] = [];
       empresa.onboarding = { empresaCriada: true, primeiraObra: false, funcionarioConvidado: false, concluido: false, ...(empresa.onboarding || {}) };
     }
-    if (!raw.empresas.some((e) => e.id === 'empresa-j4')) raw.empresas.unshift(empresaJ4());
-    for (const u of raw.users) if (!u.empresaId) u.empresaId = 'empresa-j4';
-    for (const sess of raw.sessions) {
-      if (!sess.empresaId) {
-        const u = raw.users.find((x) => x.id === sess.userId);
-        sess.empresaId = u ? u.empresaId : 'empresa-j4';
+    if (MODO_J4) {
+      if (!raw.empresas.some((e) => e.id === 'empresa-j4')) raw.empresas.unshift(empresaJ4());
+      for (const u of raw.users) if (!u.empresaId) u.empresaId = 'empresa-j4';
+      for (const sess of raw.sessions) {
+        if (!sess.empresaId) {
+          const u = raw.users.find((x) => x.id === sess.userId);
+          sess.empresaId = u ? u.empresaId : 'empresa-j4';
+        }
       }
+    } else {
+      // Produto nunca carrega a empresa interna J4, mesmo se apontarem
+      // DATA_DIR para um banco copiado do serviço da J4.
+      raw.empresas = raw.empresas.filter((e) => e.id !== 'empresa-j4');
+      const ids = new Set(raw.empresas.map((e) => e.id));
+      raw.users = raw.users.filter((u) => ids.has(u.empresaId));
+      raw.sessions = raw.sessions.filter((sess) => ids.has(sess.empresaId));
+      raw.passwordResets = raw.passwordResets.filter((r) => ids.has(r.empresaId));
     }
     return raw;
   }
+  if (MODO_PRODUTO) return { versao: 2, empresas: [], users: [], sessions: [], passwordResets: [] };
   // Migração do banco single-tenant: tudo que já existia pertence à J4.
   const dados = { ...emptyTenantData(), ...(raw || {}) };
   const users = Array.isArray(dados.users) ? dados.users : [];
@@ -122,7 +137,7 @@ if (fs.existsSync(DB_FILE)) {
 function empresaPorId(id) { return store.empresas.find((e) => e.id === id) || null; }
 function empresaAtual() {
   const ctx = tenantContext.getStore();
-  return (ctx && empresaPorId(ctx.empresaId)) || empresaPorId('empresa-j4') || store.empresas[0];
+  return (ctx && empresaPorId(ctx.empresaId)) || (MODO_J4 ? empresaPorId('empresa-j4') : store.empresas[0]) || null;
 }
 function comEmpresa(empresaId, fn) { return tenantContext.run({ empresaId }, fn); }
 // Compatibilidade interna: `db.<coleção>` sempre aponta para a empresa do
@@ -1181,12 +1196,12 @@ function seedRealidadeFinanceiraV5() {
   return true;
 }
 
-const seedPainelAplicado = seedInitialData();
-const seedPropostasAplicado = seedPropostasICloud();
-const seedRegistrosAplicado = seedRegistrosReaisV2();
-const seedPixAplicado = seedConfirmacaoPixV3();
-const seedConfirmacoesAplicado = seedConfirmacoesDonoV4();
-const seedRealidadeAplicado = seedRealidadeFinanceiraV5();
+const seedPainelAplicado = MODO_J4 && seedInitialData();
+const seedPropostasAplicado = MODO_J4 && seedPropostasICloud();
+const seedRegistrosAplicado = MODO_J4 && seedRegistrosReaisV2();
+const seedPixAplicado = MODO_J4 && seedConfirmacaoPixV3();
+const seedConfirmacoesAplicado = MODO_J4 && seedConfirmacoesDonoV4();
+const seedRealidadeAplicado = MODO_J4 && seedRealidadeFinanceiraV5();
 if (seedPainelAplicado || seedPropostasAplicado || seedRegistrosAplicado || seedPixAplicado || seedConfirmacoesAplicado || seedRealidadeAplicado) save();
 
 function publicUser(u) {
@@ -1282,7 +1297,10 @@ function currentUser(req) {
   const sess = db.sessions.find((s) => s.tokenHash === sha256(token) && s.expiraEm > now());
   if (!sess) return null;
   const user = db.users.find((u) => u.id === sess.userId);
-  return user && user.ativo ? user : null;
+  if (!user || !user.ativo) return null;
+  if (MODO_J4 && user.empresaId !== 'empresa-j4') return null;
+  if (MODO_PRODUTO && user.empresaId === 'empresa-j4') return null;
+  return user;
 }
 function startSession(req, res, user) {
   const token = crypto.randomBytes(32).toString('hex');
@@ -2245,7 +2263,7 @@ function criarTokenSenha(user) {
 }
 function exportacaoEmpresa(empresa, user) {
   return {
-    formato: 'obraclara-export-v1', exportadoEm: now(), versao: APP_VERSION,
+    formato: MODO_J4 ? 'sistema-j4-export-v1' : 'obraclara-export-v1', exportadoEm: now(), versao: APP_VERSION,
     empresa: publicEmpresa(empresa),
     usuarios: store.users.filter((u) => u.empresaId === empresa.id).map(publicUser),
     dados: JSON.parse(JSON.stringify(empresa.dados)),
@@ -2275,23 +2293,26 @@ async function handleApiInterno(req, res, url) {
   const body = method === 'GET' ? {} : await readBody(req);
 
   if (parts[1] === 'health' && method === 'GET') {
-    return sendJson(res, 200, { ok: true, versao: APP_VERSION, produto: PRODUCT.nome, empresas: store.empresas.length, suporteConfigurado: !!(PRODUCT.suporteEmail || PRODUCT.suporteUrl) });
+    return sendJson(res, 200, { ok: true, versao: APP_VERSION, appMode: APP_MODE, produto: PRODUCT.nome, empresas: store.empresas.length, suporteConfigurado: MODO_PRODUTO && !!(PRODUCT.suporteEmail || PRODUCT.suporteUrl) });
   }
   if (parts[1] === 'status' && method === 'GET') {
     const empresa = user ? empresaDoUsuario(user) : null;
     return sendJson(res, 200, {
-      needsSetup: !store.users.some((u) => u.empresaId === 'empresa-j4'),
+      appMode: APP_MODE,
+      needsSetup: MODO_J4 && !store.users.some((u) => u.empresaId === 'empresa-j4'),
       user: publicUser(user), empresa: publicEmpresa(empresa), produto: PRODUCT,
       modules: MODULES, roles: ROLES, rolePerms: ROLE_PERMS,
     });
   }
   if (parts[1] === 'legal' && method === 'GET' && ['termos', 'privacidade'].includes(parts[2])) {
+    if (!MODO_PRODUTO) return fail(res, 404, 'Rota não encontrada.');
     const arquivo = parts[2] === 'termos' ? 'TERMOS.md' : 'PRIVACIDADE.md';
     const caminho = path.join(__dirname, arquivo);
     const texto = fs.existsSync(caminho) ? fs.readFileSync(caminho, 'utf8') : 'Documento em preparação.';
     return sendJson(res, 200, { titulo: parts[2] === 'termos' ? 'Termos de Uso' : 'Privacidade e LGPD', texto });
   }
   if (parts[1] === 'setup' && method === 'POST') {
+    if (!MODO_J4) return fail(res, 404, 'Rota não encontrada.');
     if (store.users.some((u) => u.empresaId === 'empresa-j4')) return fail(res, 409, 'O dono da J4 já foi criado. Faça login.');
     const nome = str(body.nome, 120); const email = str(body.email, 160).toLowerCase(); const senha = String(body.senha || '');
     if (!nome || !validEmail(email)) return fail(res, 400, 'Informe nome e um e-mail válido.');
@@ -2305,6 +2326,7 @@ async function handleApiInterno(req, res, url) {
     return sendJson(res, 201, { user: publicUser(dono), empresa: publicEmpresa(empresaPorId('empresa-j4')), produto: PRODUCT });
   }
   if (parts[1] === 'empresas' && parts[2] === 'cadastro' && method === 'POST') {
+    if (!MODO_PRODUTO) return fail(res, 404, 'Rota não encontrada.');
     const empresaNome = str(body.empresaNome, 160);
     const nome = str(body.nome, 120); const email = str(body.email, 160).toLowerCase(); const senha = String(body.senha || '');
     if (!empresaNome || !nome || !validEmail(email)) return fail(res, 400, 'Informe empresa, seu nome e um e-mail válido.');
@@ -2347,7 +2369,7 @@ async function handleApiInterno(req, res, url) {
     const ip = req.socket.remoteAddress || 'local';
     if (loginBlocked(ip)) return fail(res, 429, 'Muitas tentativas. Aguarde 15 minutos.');
     const email = str(body.email, 160).toLowerCase();
-    const found = store.users.find((u) => u.email === email);
+    const found = store.users.find((u) => u.email === email && (MODO_J4 ? u.empresaId === 'empresa-j4' : u.empresaId !== 'empresa-j4'));
     if (!found || !found.ativo || !verifyPassword(String(body.senha || ''), found.senhaHash)) {
       loginFailed(ip);
       return fail(res, 401, 'E-mail ou senha incorretos, ou usuário desativado.');
@@ -2360,7 +2382,7 @@ async function handleApiInterno(req, res, url) {
   }
   if (parts[1] === 'senha' && parts[2] === 'esqueci' && method === 'POST') {
     const email = str(body.email, 160).toLowerCase();
-    const alvo = store.users.find((u) => u.email === email && u.ativo);
+    const alvo = store.users.find((u) => u.email === email && u.ativo && (MODO_J4 ? u.empresaId === 'empresa-j4' : u.empresaId !== 'empresa-j4'));
     let tokenDev = null;
     if (alvo) {
       const token = criarTokenSenha(alvo);
@@ -2390,7 +2412,7 @@ async function handleApiInterno(req, res, url) {
   if (parts[1] === 'convites' && parts[2] === 'aceitar' && method === 'POST') {
     const tokenHash = sha256(String(body.token || ''));
     let empresaConvite = null; let convite = null;
-    for (const empresa of store.empresas) {
+    for (const empresa of store.empresas.filter((e) => MODO_J4 ? e.id === 'empresa-j4' : e.id !== 'empresa-j4')) {
       convite = (empresa.dados.convites || []).find((c) => c.tokenHash === tokenHash && !c.usadoEm && c.expiraEm > now());
       if (convite) { empresaConvite = empresa; break; }
     }
@@ -2407,6 +2429,7 @@ async function handleApiInterno(req, res, url) {
     return sendJson(res, 201, { user: publicUser(novo), empresa: publicEmpresa(empresaConvite), produto: PRODUCT });
   }
   if (parts[1] === 'admin' && parts[2] === 'assinatura' && method === 'POST') {
+    if (!MODO_PRODUTO) return fail(res, 404, 'Rota não encontrada.');
     if (!process.env.ADMIN_TOKEN) return fail(res, 503, 'ADMIN_TOKEN não configurado no servidor.');
     if (req.headers['x-admin-token'] !== process.env.ADMIN_TOKEN) return fail(res, 403, 'Token administrativo inválido.');
     const empresa = empresaPorId(str(body.empresaId, 80))
@@ -2450,6 +2473,7 @@ async function handleApiInterno(req, res, url) {
       return sendJson(res, 200, { empresa: publicEmpresa(empresaUsuario) });
     }
     if (parts[2] === 'assinatura' && method === 'POST') {
+      if (!MODO_PRODUTO) return fail(res, 404, 'Rota de conta não encontrada.');
       empresaUsuario.plano = str(body.plano, 60) || 'mensal';
       if (empresaUsuario.statusAssinatura !== 'ativa') empresaUsuario.statusAssinatura = 'aguardando_pagamento';
       audit(user, 'conta.assinatura-intencao', `Interesse no plano ${empresaUsuario.plano}; pagamento ainda não integrado.`);
@@ -2493,6 +2517,7 @@ async function handleApiInterno(req, res, url) {
       return sendJson(res, 200, { ok: true, empresa: publicEmpresa(empresaUsuario) });
     }
     if (parts[2] === 'empresa' && method === 'DELETE') {
+      if (MODO_J4) return fail(res, 403, 'A empresa interna J4 não pode ser excluída por aqui.');
       if (body.confirmacao !== empresaUsuario.nome) return fail(res, 400, 'Digite o nome exato da empresa para excluir.');
       if (!verifyPassword(String(body.senha || ''), user.senhaHash)) return fail(res, 401, 'Senha incorreta.');
       criarBackup('antes-excluir-empresa');
@@ -3153,7 +3178,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
 
 async function handleApi(req, res, url) {
   const user = currentUser(req);
-  const empresaId = user ? user.empresaId : 'empresa-j4';
+  const empresaId = user ? user.empresaId : (MODO_J4 ? 'empresa-j4' : '');
   return comEmpresa(empresaId, () => handleApiInterno(req, res, url));
 }
 
@@ -3178,18 +3203,34 @@ const server = http.createServer(async (req, res) => {
         return fs.createReadStream(file).pipe(res);
       });
     }
+    const naoEncontrado = () => { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Não encontrado.'); };
+    // Separação dos projetos: J4 não serve landing/produto; produto não serve marca J4.
+    if (MODO_J4 && ['/landing', '/landing.html', '/termos', '/privacidade'].includes(url.pathname)) return naoEncontrado();
+    if (url.pathname === '/logo.js' && MODO_PRODUTO) {
+      res.writeHead(200, { 'Content-Type': MIME['.js'], 'Cache-Control': 'no-cache' });
+      return res.end('window.LOGO_J4 = null;');
+    }
+    if (url.pathname === '/manifest.webmanifest') {
+      const manifest = MODO_J4
+        ? { name: 'Sistema J4 — Projetos & Construções', short_name: 'J4 Obras', start_url: '/', display: 'standalone', background_color: '#08254f', theme_color: '#08254f', icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }] }
+        : { name: `${PRODUCT.nome} — gestão de obras`, short_name: PRODUCT.nome, start_url: '/app', display: 'standalone', background_color: '#f2f2f7', theme_color: '#08254f', icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }] };
+      res.writeHead(200, { 'Content-Type': MIME['.webmanifest'], 'Cache-Control': 'no-cache' });
+      return res.end(JSON.stringify(manifest));
+    }
     let filePath;
-    if (url.pathname === '/' || url.pathname === '/landing') {
-      const landing = path.join(PUBLIC_DIR, 'landing.html');
-      filePath = fs.existsSync(landing) ? landing : path.join(PUBLIC_DIR, 'index.html');
-    } else if (url.pathname === '/app' || url.pathname === '/termos' || url.pathname === '/privacidade') {
-      filePath = path.join(PUBLIC_DIR, 'index.html');
+    if (MODO_PRODUTO && (url.pathname === '/' || url.pathname === '/landing')) {
+      filePath = path.join(PUBLIC_DIR, 'landing.html');
+    } else if (url.pathname === '/' || url.pathname === '/app' || url.pathname === '/index.html'
+      || (MODO_PRODUTO && ['/termos', '/privacidade'].includes(url.pathname))) {
+      const titulo = MODO_J4 ? 'Sistema J4 — Projetos & Construções' : `${PRODUCT.nome} — gestão de obras`;
+      const html = fs.readFileSync(path.join(PUBLIC_DIR, 'index.html'), 'utf8')
+        .replace(/<title>[^<]*<\/title>/, `<title>${titulo}</title>`);
+      res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-cache' });
+      return res.end(html);
     } else {
       filePath = path.join(PUBLIC_DIR, url.pathname);
     }
-    if (!filePath.startsWith(PUBLIC_DIR) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
-      filePath = path.join(PUBLIC_DIR, 'index.html');
-    }
+    if (!filePath.startsWith(PUBLIC_DIR) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) return naoEncontrado();
     res.writeHead(200, { 'Content-Type': MIME[path.extname(filePath)] || 'text/plain; charset=utf-8', 'Cache-Control': 'no-cache' });
     fs.createReadStream(filePath).pipe(res);
   } catch (e) {
@@ -3202,4 +3243,4 @@ const server = http.createServer(async (req, res) => {
 });
 backupDiario();
 setInterval(backupDiario, 24 * 60 * 60 * 1000).unref();
-server.listen(PORT, () => console.log(`${PRODUCT.nome} / Sistema J4 em http://localhost:${PORT} (dados em ${DATA_DIR})`));
+server.listen(PORT, () => console.log(`${MODO_J4 ? 'Sistema J4 (interno)' : PRODUCT.nome + ' (produto)'} em http://localhost:${PORT} (APP_MODE=${APP_MODE}, dados em ${DATA_DIR})`));

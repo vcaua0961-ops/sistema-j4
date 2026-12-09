@@ -1,9 +1,11 @@
 # Lançamento e operação — SaaS de gestão para pequenas construtoras
 
 Checklist honesto do que falta para vender assinatura a terceiros.
-Estado em 2026-12-08: o sistema nasceu para uso interno de uma construtora,
-roda hoje no Render free sem persistência garantida; o código já foi preparado como SaaS multi-empresa, mas **ainda não é um
-produto SaaS pronto para cobrar**. Nada aqui é commit/deploy — é o roteiro.
+Estado em 2026-12-08: projetos separados por `APP_MODE`. O **Sistema J4**
+(uso interno, `APP_MODE=j4`) fica no serviço pago `sistema-j4` com disco. O
+**ObraClara** (produto, `APP_MODE=produto`) é outro serviço (`obraclara`),
+Free sem disco por enquanto, com dados efêmeros — ainda **não é um produto
+SaaS pronto para cobrar**.
 
 > Regra: só cobrar de cliente externo depois dos itens marcados **[bloqueante]**
 > estarem feitos e testados. Vender antes disso é vender risco de perda de
@@ -39,9 +41,10 @@ produto SaaS pronto para cobrar**. Nada aqui é commit/deploy — é o roteiro.
 
 ## 1. Infraestrutura — Render pago com disco
 
-- [ ] Ativar plano pago (Starter ou superior) com **disco persistente**
-  (blueprint `render.paid.yaml` já existe: disco em `/var/data`, 5 GB).
-  O plano free apaga os dados ao reiniciar — inaceitável com cliente pagante.
+- [ ] Antes de vender, migrar o serviço `obraclara` para plano pago
+  (Starter ou superior) com **disco persistente** e `DATA_DIR=/var/data`.
+  Hoje ele usa `render.obraclara.free.yaml` (Free, sem disco, dados
+  efêmeros). O serviço pago `sistema-j4` é só da J4 interna — não misturar.
 - [ ] Confirmar que **todos** os dados (banco/JSON e fotos enviadas) vivem
   dentro de `DATA_DIR` no disco, nada no filesystem efêmero do serviço.
 - [ ] Domínio próprio + HTTPS (certificado do Render) e redirecionamento

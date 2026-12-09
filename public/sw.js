@@ -1,7 +1,7 @@
 // Service worker básico: guarda a casca do app para abrir rápido/instalado.
 // Dados da API nunca são guardados aqui (sempre rede), para não mostrar informação velha.
-const CACHE = 'obraclara-shell-v12';
-const SHELL = ['/app', '/index.html', '/landing.html', '/styles.css', '/app.js', '/manifest.webmanifest', '/icon.svg', '/logo.js'];
+const CACHE = 'app-shell-v13-separado';
+const SHELL = ['/', '/app', '/index.html', '/styles.css', '/app.js', '/manifest.webmanifest', '/icon.svg'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
