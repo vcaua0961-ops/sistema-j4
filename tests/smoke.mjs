@@ -337,6 +337,18 @@ check('visual mobile-first: painel enxuto, detalhe progressivo e saldo neutro',
   && stylesCss.includes('@media(max-width:860px)') && stylesCss.includes('.barra-inferior')
   && stylesCss.includes('.folha') && !stylesCss.includes('linear-gradient'));
 
+check('apresentação mobile de dados: linhas, grade, chips e detalhes recolhidos',
+  appJsMapa.includes('const dadosLinhas') && appJsMapa.includes('const dadosGrade')
+  && appJsMapa.includes('const detalhesHtml') && appJsMapa.includes('const chipsHtml')
+  && stylesCss.includes('.dados-lista') && stylesCss.includes('.dados-grade')
+  && stylesCss.includes('.detalhes-bloco') && stylesCss.includes('.cartoes-mobile'));
+check('indicadores/financeiro sem despejo em parágrafo corrido',
+  !appJsMapa.includes('A receber ${brl(o.aReceber)} · Estoque')
+  && !appJsMapa.includes('<strong>Saldo em conta: ${brl(f.dinheiroEmContaHoje')
+  && appJsMapa.includes("detalhesHtml('Detalhes', composicao)")
+  && appJsMapa.includes("['Capital em operação', brl(c.capitalPreso)]")
+  && appJsMapa.includes("['Saldo em conta', brl(f.dinheiroEmContaHoje ?? 0)]"));
+
 r = await encarregado('/api/obras');
 check('mapa perto da obra: encarregado só recebe obra atribuída para o seletor',
   r.status === 200 && r.data.itens.length === 1 && r.data.itens[0].id === obraA.id

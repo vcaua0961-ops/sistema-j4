@@ -1,6 +1,6 @@
 // Service worker básico: guarda a casca do app para abrir rápido/instalado.
 // Dados da API nunca são guardados aqui (sempre rede), para não mostrar informação velha.
-const CACHE = 'app-shell-v13-separado';
+const CACHE = 'app-shell-v14-dados-mobile';
 const SHELL = ['/', '/app', '/index.html', '/styles.css', '/app.js', '/manifest.webmanifest', '/icon.svg'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

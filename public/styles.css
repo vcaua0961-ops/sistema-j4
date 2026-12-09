@@ -271,3 +271,52 @@ body.menu-aberto{overflow:hidden}
 .auth-detalhe summary{min-height:44px;display:flex;align-items:center}.legal pre{white-space:pre-wrap;font:inherit;line-height:1.55;color:#3a3a3c}
 .onboarding,.aviso-assinatura{margin-bottom:1rem}.aviso-assinatura{display:flex;align-items:center;justify-content:space-between;gap:1rem}
 .valor small{font-size:.95rem;color:var(--muted)}
+
+/* Apresentação de dados: hierarquia curta, sem parágrafos corridos */
+.cartao{min-width:0}
+.cartao h3{line-height:1.28;overflow-wrap:anywhere}
+.valor,.metrica strong,.dado strong,.dados-linha dd{font-variant-numeric:tabular-nums}
+.valor-rotulo{margin:-.15rem 0 .7rem;color:var(--muted);font-size:.88rem;font-weight:600}
+.descricao{color:#3a3a3c;line-height:1.5;overflow-wrap:anywhere;white-space:pre-line}
+.dados-lista{margin:.8rem 0 0}
+.dados-linha{display:flex;align-items:baseline;justify-content:space-between;gap:1rem;padding:.62rem 0;border-top:1px solid var(--separador)}
+.dados-linha dt{flex:1 1 auto;min-width:0;color:var(--muted);font-size:.9rem;line-height:1.35}
+.dados-linha dd{flex:0 1 auto;min-width:0;margin:0;text-align:right;font-weight:680;line-height:1.35;overflow-wrap:anywhere}
+.dados-linha dd.muted{font-weight:550}
+.dados-grade{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin-top:.85rem}
+.dado{min-width:0;background:var(--fundo);border-radius:15px;padding:.75rem .8rem}
+.dado span{display:block;color:var(--muted);font-size:.78rem;font-weight:650;line-height:1.3}
+.dado strong{display:block;margin-top:.22rem;font-size:1rem;line-height:1.3;overflow-wrap:anywhere}
+.dado small{display:block;margin-top:.18rem;color:var(--muted);font-size:.76rem;font-weight:550;line-height:1.35}
+.chips{display:flex;flex-wrap:wrap;gap:.45rem;margin-top:.8rem}
+.detalhes-bloco{margin:.85rem 0 0;background:var(--fundo);border-radius:16px;box-shadow:none;overflow:hidden}
+.detalhes-bloco>summary{min-height:50px;display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.75rem .9rem;color:var(--marinho);font-weight:700}
+.detalhes-bloco .chevron{transition:transform .2s ease}
+.detalhes-bloco[open ] .chevron{transform:rotate(90deg)}
+.detalhes-conteudo{padding:0 .9rem .9rem}
+.detalhes-conteudo>:first-child{margin-top:0}
+.detalhes-conteudo .dados-lista{margin-top:.2rem}
+.detalhes-conteudo .cartao{box-shadow:none;background:#fff}
+.subsecao{margin:1rem 0 .35rem;font-size:.95rem;font-weight:740;letter-spacing:-.01em}
+.subsecao:first-child{margin-top:0}
+.texto-explicativo{color:var(--muted);font-size:.9rem;line-height:1.55}
+.lista-alertas{margin:.4rem 0 0;padding:0;list-style:none}
+.lista-alertas li{padding:.62rem 0;border-top:1px solid var(--separador);color:#3a3a3c;line-height:1.45}
+.cartoes-mobile{display:none}
+.tabela-desktop{display:block}
+.item-resumo{display:flex;align-items:flex-start;justify-content:space-between;gap:1rem}
+.item-resumo h3{flex:1;min-width:0}
+.item-valor{flex:0 0 auto;text-align:right;font-weight:760;font-variant-numeric:tabular-nums}
+@media(max-width:860px){
+  .cartao{padding:1.1rem}
+  .dados-grade{gap:.55rem}
+  .dado{padding:.72rem}
+  .dado strong{font-size:.98rem}
+  .dados-linha{gap:.8rem;padding:.66rem 0}
+  .cartoes-mobile{display:grid}
+  .tabela-desktop{display:none}
+  .ciclo-grade.ciclo-buracos{grid-template-columns:1fr 1fr 1fr}
+  .ciclo-grade.ciclo-buracos small{line-height:1.45}
+}
+.item-resumo .chips{margin-top:0;flex:0 0 auto}
+.dados-linha dd small{display:block;margin-top:.12rem;color:var(--muted);font-size:.78rem;font-weight:550}
