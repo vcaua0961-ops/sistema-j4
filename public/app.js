@@ -175,6 +175,47 @@ const dadosGrade = (linhas) => {
   if (!validas.length) return '';
   return `<div class="dados-grade">${validas.map(([rotulo, valor, classe]) => `<div class="dado ${esc(classe || '')}"><span>${esc(rotulo)}</span><strong>${valor}</strong></div>`).join('')}</div>`;
 };
+const podeEditarOrcamento = () => can('orcamento', 'edit') || can('orcamento', 'create');
+const linhaOrcamentoObra = (o, recarregar = 'obras') => {
+  if (!o || o.orcamento === undefined || o.orcamento === null) return '';
+  const valor = Number(o.orcamento || 0);
+  const conteudo = podeEditarOrcamento()
+    ? `<button type="button" class="orcamento-valor-botao" data-editar-orcamento-obra="${esc(o.id)}" data-valor-orcamento="${valor}" data-recarregar-orcamento="${recarregar}" aria-label="Editar orçamento de ${esc(o.nome)}"><strong>${brl(valor)}</strong><small>Editar</small></button>`
+    : `<strong>${brl(valor)}</strong>`;
+  return `<dl class="dados-lista"><div class="dados-linha"><dt>Orçamento</dt><dd>${conteudo}</dd></div></dl>`;
+};
+function ligarEdicaoOrcamentoObra() {
+  document.querySelectorAll('[data-editar-orcamento-obra]').forEach((botao) => {
+    botao.onclick = () => {
+      const dd = botao.closest('dd');
+      if (!dd || dd.querySelector('.orcamento-edicao')) return;
+      const valorAtual = Number(botao.dataset.valorOrcamento || 0);
+      dd.innerHTML = `<form class="orcamento-edicao">
+        <label class="campo-oculto-rotulo">Novo orçamento (R$)<input name="valor" type="number" step="0.01" min="0" inputmode="decimal" required value="${valorAtual.toFixed(2)}"></label>
+        <button type="submit">Salvar</button>
+        <button type="button" class="secundario" data-cancelar-orcamento>Cancelar</button>
+      </form>`;
+      const form = dd.querySelector('form');
+      const input = form.querySelector('input');
+      input.focus(); input.select();
+      form.querySelector('[data-cancelar-orcamento]').onclick = () => {
+        if (botao.dataset.recarregarOrcamento === 'detalhe') vObraDetalhe(); else vObras();
+      };
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        const salvar = form.querySelector('button[type="submit"]');
+        salvar.disabled = true;
+        try {
+          const r = await api(`/api/orcamentos/${botao.dataset.editarOrcamentoObra}/valor-geral`, {
+            method: 'POST', body: { valor: Number(input.value), motivo: 'Alteração do valor geral do orçamento.' },
+          });
+          showOk(r.versao.status === 'vigente' ? 'Orçamento atualizado.' : 'Orçamento salvo como rascunho para aprovação.');
+          if (botao.dataset.recarregarOrcamento === 'detalhe') vObraDetalhe(); else vObras();
+        } catch (err) { salvar.disabled = false; showError(err); }
+      };
+    };
+  });
+}
 const detalhesHtml = (titulo, conteudo, classe = '') => (conteudo
   ? `<details class="detalhes-bloco ${esc(classe)}"><summary><span>${esc(titulo)}</span><span class="chevron" aria-hidden="true">${icon('avancar')}</span></summary><div class="detalhes-conteudo">${conteudo}</div></details>`
   : '');
@@ -1454,7 +1495,7 @@ async function vObras() {
   <div class="grade">${obrasCache.map((o) => {
     const prog = o.progresso !== undefined && o.progresso !== null && o.progresso !== '' ? Number(o.progresso) : (o.etapas && o.etapas.length ? Math.round(o.etapas.reduce((a, e) => a + Number(e.percentual || 0), 0) / o.etapas.length) : 0);
     return `<div class="cartao"><h3>${esc(o.nome)}</h3>
-    ${dadosLinhas([['Cliente', esc(o.clienteNome || '—')], ['Endereço', esc(o.endereco || '—')], ['Orçamento', brl(o.orcamento)], o.responsavel ? ['Responsável', esc(o.responsavel)] : null, o.status ? ['Status', esc(o.status)] : null])}${descricaoHtml(o.observacoes)}
+    ${dadosLinhas([['Cliente', esc(o.clienteNome || '—')], ['Endereço', esc(o.endereco || '—')]])}${linhaOrcamentoObra(o)}${dadosLinhas([o.responsavel ? ['Responsável', esc(o.responsavel)] : null, o.status ? ['Status', esc(o.status)] : null])}${descricaoHtml(o.observacoes)}
     <div class="barra"><div style="width:${prog}%"></div></div><p class="valor-rotulo"><strong>${prog}%</strong> concluído</p>
     ${(o.etapas || []).map((e) => `<div class="linha"><span>${esc(e.nome)} — <strong>${e.percentual}%</strong>${e.dataInicio || e.dataFim ? `<br><span class="muted">${esc(e.dataInicio || '')} a ${esc(e.dataFim || '')}</span>` : ''}</span>
       ${can('obras', 'edit') ? `<input type="range" min="0" max="100" value="${e.percentual}" data-etapa="${e.id}" data-obra="${o.id}">` : ''}</div>${acoesEtapa(o, e)}`).join('')}
@@ -1465,6 +1506,7 @@ async function vObras() {
       <label>Depende de<select name="dependeDeNome"><option value="">— nenhuma —</option>${(o.etapas || []).map((e) => `<option value="${esc(e.nome)}">${esc(e.nome)}</option>`).join('')}</select></label>
       <button>Adicionar etapa</button></form>` : ''}
   </div>`; }).join('') || '<div class="vazio"><span class="vazio-icone" data-icon="vazio"></span>Nenhuma obra ainda.</div>'}</div>`);
+  ligarEdicaoOrcamentoObra();
   const f = document.getElementById('f');
   if (f) f.onsubmit = async (e) => {
     e.preventDefault(); const d = formData(f);
@@ -2015,8 +2057,12 @@ async function vFinanceiro() {
 
     novo: () => `${cabecalho('Novo lançamento')}
   <form class="cartao" id="f">
+    <div class="fin-forma-opcoes" role="group" aria-label="Forma de pagamento">
+      <button type="button" data-fin-forma-opcao="avista" aria-pressed="true">À vista</button>
+      <button type="button" data-fin-forma-opcao="parcelado" aria-pressed="false">Parcelado</button>
+    </div>
+    <select name="forma" id="fin-forma" class="campo-oculto" tabindex="-1" aria-hidden="true"><option value="avista">À vista</option><option value="parcelado">Parcelado</option></select>
     <div class="linha"><label>Tipo<select name="tipo"><option value="despesa">Despesa / a pagar</option><option value="receita">Receita / a receber</option></select></label>
-    <label>Forma<select name="forma" id="fin-forma"><option value="avista">À vista</option><option value="parcelado">Parcelado</option></select></label>
     <label>Obra<select name="obraId"><option value="">Empresa (geral)</option>${obraOptions()}</select></label></div>
     <label>Descrição<input name="descricao" required></label>
     <div class="linha"><label>Valor total (R$)<input name="valor" id="fin-valor-total" type="number" step="0.01" min="0.01" inputmode="decimal" required></label>
@@ -2153,7 +2199,7 @@ async function vFinanceiro() {
         .reduce((acc, input) => acc + Number(input.value || 0), entrada);
       resumoParcelas.textContent = `Entrada + parcelas: ${brl(soma)} de ${brl(total)}.`;
     };
-    const gerarParcelas = () => {
+    const gerarParcelas = (silencioso = false) => {
       const total = Number(document.getElementById('fin-valor-total').value || 0);
       const entrada = Number(document.getElementById('fin-entrada-valor').value || 0);
       const quantidade = Math.trunc(Number(document.getElementById('fin-qtd-parcelas').value || 0));
@@ -2161,7 +2207,9 @@ async function vFinanceiro() {
         || document.getElementById('fin-vencimento').value;
       const intervalo = Number(document.getElementById('fin-intervalo').value || 1);
       if (!(total > 0) || quantidade < 1 || quantidade > 120 || entrada < 0 || entrada >= total || !primeiro) {
-        showError(new Error('Informe valor total, entrada menor que o total, quantidade de parcelas e primeiro vencimento.'));
+        listaParcelas.innerHTML = '<p class="muted">Informe o valor total para ver a prévia de cada parcela, com valor, vencimento e situação editáveis.</p>';
+        resumoParcelas.textContent = 'Confira valor e vencimento de cada parcela antes de salvar.';
+        if (!silencioso) showError(new Error('Informe valor total, entrada menor que o total, quantidade de parcelas e primeiro vencimento.'));
         return false;
       }
       const centavos = Math.round((total - entrada) * 100);
@@ -2180,16 +2228,36 @@ async function vFinanceiro() {
       atualizarResumoParcelas();
       return true;
     };
+    const hojeLocal = new Date();
+    const hojeIsoLocal = `${hojeLocal.getFullYear()}-${String(hojeLocal.getMonth() + 1).padStart(2, '0')}-${String(hojeLocal.getDate()).padStart(2, '0')}`;
+    if (!document.getElementById('fin-vencimento').value) document.getElementById('fin-vencimento').value = hojeIsoLocal;
+    if (!document.getElementById('fin-primeiro-vencimento').value) document.getElementById('fin-primeiro-vencimento').value = document.getElementById('fin-vencimento').value;
+    const entradaVencimento = f.querySelector('[name="entradaVencimento"]');
+    if (entradaVencimento && !entradaVencimento.value) entradaVencimento.value = hojeIsoLocal;
     const alternarForma = () => {
       const parcelado = forma.value === 'parcelado';
       blocoParcelado.hidden = !parcelado;
       blocoAvista.hidden = parcelado;
-      if (parcelado && !listaParcelas.children.length) gerarParcelas();
+      document.querySelectorAll('[data-fin-forma-opcao]').forEach((botao) => {
+        const ativo = botao.dataset.finFormaOpcao === forma.value;
+        botao.classList.toggle('ativo', ativo);
+        botao.setAttribute('aria-pressed', ativo ? 'true' : 'false');
+      });
+      if (parcelado) gerarParcelas(true);
     };
     forma.onchange = alternarForma;
-    document.getElementById('fin-gerar-parcelas').onclick = gerarParcelas;
+    document.querySelectorAll('[data-fin-forma-opcao]').forEach((botao) => {
+      botao.onclick = () => {
+        forma.value = botao.dataset.finFormaOpcao;
+        alternarForma();
+        if (forma.value === 'parcelado') blocoParcelado.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      };
+    });
+    document.getElementById('fin-gerar-parcelas').onclick = () => gerarParcelas(false);
     ['fin-valor-total', 'fin-entrada-valor', 'fin-qtd-parcelas', 'fin-primeiro-vencimento', 'fin-intervalo'].forEach((id) => {
-      document.getElementById(id).addEventListener('change', () => { if (forma.value === 'parcelado') gerarParcelas(); });
+      const campo = document.getElementById(id);
+      campo.addEventListener('change', () => { if (forma.value === 'parcelado') gerarParcelas(true); });
+      campo.addEventListener('input', () => { if (forma.value === 'parcelado') gerarParcelas(true); });
     });
     alternarForma();
     f.onsubmit = async (e) => {
@@ -2529,6 +2597,11 @@ async function vOrcamento() {
     <button type="button" class="metrica metrica-acionavel" data-orc-destino="medicoes"><span>Medido</span><strong>${brl(valores.medido)}</strong><small>medições aprovadas</small></button>
     <button type="button" class="metrica metrica-acionavel" data-orc-destino="financeiro"><span>Realizado</span><strong>${brl(valores.realizado)}</strong><small>despesas pagas</small></button>`}
   </section>
+  ${podeEditar ? `<form class="cartao orcamento-valor-geral" id="orcValorGeralForm">
+    <label>Valor geral do orçamento (R$)<input id="orcValorGeral" type="number" step="0.01" min="0" inputmode="decimal" required value="${Number(valores.orcado || 0).toFixed(2)}"></label>
+    <button type="submit">Salvar valor geral</button>
+    <p class="muted">Salvar cria uma nova versão do orçamento. Com vários itens, altere os itens abaixo.</p>
+  </form>` : ''}
   ${atual.orcamento && atual.orcamento.divergenciaMigracao ? `<div class="cartao"><h3>Divergência de migração registrada</h3>${dadosLinhas([['Valor geral legado', brl(atual.orcamento.valorGeralLegado)], ['Diferença para itens', brl(atual.orcamento.divergenciaMigracao)]])}</div>` : ''}
   <section class="cartao orcamento-editor">
     <div class="item-resumo"><h3>Itens da versão vigente</h3>${vigente ? chipsHtml([{ texto: `Versão ${vigente.numero}`, classe: 'aprovada' }]) : chipsHtml([{ texto: 'Sem versão', classe: 'pendente' }])}</div>
@@ -2614,6 +2687,15 @@ async function vOrcamento() {
       else if (destino !== 'orcamento') abrirSetor(destino, { filtro: { obraId: atual.obra.id } }, `${MODULE_LABELS[destino]} · ${atual.obra.nome}`);
     };
   });
+  const formValorGeral = document.getElementById('orcValorGeralForm');
+  if (formValorGeral) formValorGeral.onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      const r = await api(`/api/orcamentos/${atual.obra.id}/valor-geral`, { method: 'POST', body: { valor: Number(document.getElementById('orcValorGeral').value), motivo: 'Alteração do valor geral do orçamento.' } });
+      showOk(r.versao.status === 'vigente' ? 'Orçamento atualizado.' : 'Orçamento salvo como rascunho para aprovação.');
+      vOrcamento();
+    } catch (err) { showError(err); }
+  };
   const adicionar = document.getElementById('orcAdicionar');
   if (adicionar) adicionar.onclick = () => {
     itens.push({ itemId: `novo-${Date.now()}`, categoria: 'Geral', descricao: '', unidade: 'un', quantidade: 1, precoUnitario: 0, bdiPercentual: 0, subtotal: 0 });
@@ -2664,6 +2746,7 @@ async function vObraDetalhe() {
       obra.responsavel ? ['Responsável', esc(obra.responsavel)] : null,
       obra.dataInicio ? ['Início', fmtData(obra.dataInicio)] : null,
     ])}
+    ${linhaOrcamentoObra(obra, 'detalhe')}
     ${descricaoHtml(obra.observacoes)}${acoesRegistro('obras', obra)}</div>
   <div class="grade">
     <div class="cartao"><h3>Progresso do escopo</h3><div class="barra"><div style="width:${prog}%"></div></div>
@@ -2713,6 +2796,7 @@ async function vObraDetalhe() {
       ${d.arquivo ? `<a class="btn" href="/uploads/${esc(d.arquivo)}" target="_blank" rel="noopener">Abrir arquivo</a>` : ''}${acoesRegistro('documentos', d)}</div>`).join('')
       || '<div class="vazio">Nenhum documento ainda.</div>'}
   </div>`);
+  ligarEdicaoOrcamentoObra();
   document.getElementById('voltar').onclick = () => abrirSetor('obras');
 }
 

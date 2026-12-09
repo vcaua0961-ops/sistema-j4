@@ -1646,8 +1646,48 @@ function valoresObraOrcamento(obraId) {
   const contratadoContratos = round2(db.contratos.filter((c) => c.obraId === obraId).reduce((a, c) => a + num(c.valor), 0));
   const medido = round2(db.medicoes.filter((m) => m.obraId === obraId && ['aprovada', 'paga'].includes(m.status)).reduce((a, m) => a + num(medicaoValores(m).valorBruto ?? m.valor), 0));
   const realizado = round2(db.lancamentos.filter((l) => l.obraId === obraId && l.tipo === 'despesa' && l.status === 'pago').reduce((a, l) => a + Math.abs(num(l.valor)), 0));
-  const orcado = vigente ? vigente.totais.preco : 0;
+  const obra = db.obras.find((o) => o.id === obraId);
+  const orcado = vigente && vigente.itens && vigente.itens.length ? vigente.totais.preco : num(obra && obra.orcamento);
   return { orcamento, versoes, vigente, valores: { orcado, contratado: contratadoContratos || num(orcamento && orcamento.valorContratado), medido, realizado, saldo: round2(orcado - realizado), saldoContratado: round2((contratadoContratos || num(orcamento && orcamento.valorContratado)) - medido) } };
+}
+
+function criarVersaoValorGeralOrcamento(user, obra, valorBruto, motivo) {
+  const valor = round2(num(valorBruto));
+  if (!Number.isFinite(valor) || valor < 0) return { status: 400, erro: 'Informe um valor de orçamento válido.' };
+  let dados = valoresObraOrcamento(obra.id);
+  const itensVigentes = (dados.vigente && dados.vigente.itens) || [];
+  if (itensVigentes.length > 1 && valor !== round2(dados.vigente.totais.preco)) {
+    return { status: 409, erro: 'Este orçamento tem vários itens. Altere os itens em Orçamento para o total continuar conferindo.' };
+  }
+  let orcamento = dados.orcamento;
+  if (!orcamento) {
+    orcamento = { id: uid(), obraId: obra.id, status: 'vigente', versaoVigenteId: null, valorContratado: 0, criadoEm: now(), criadoPor: user.nome };
+    db.orcamentos.push(orcamento); dados = { ...dados, orcamento, versoes: [] };
+  }
+  const itemBase = itensVigentes[0] || {};
+  const itens = [normalizarItemOrcamento({
+    ...itemBase,
+    itemId: itemBase.itemId || uid(),
+    categoria: itemBase.categoria || 'Geral',
+    descricao: itemBase.descricao || 'Orçamento geral da obra',
+    unidade: itemBase.unidade || 'un',
+    quantidade: 1, precoUnitario: valor, bdiPercentual: 0, valorPrevisto: valor,
+  }, 0)];
+  const numero = Math.max(0, ...dados.versoes.map((v) => v.numero)) + 1;
+  const podeAprovar = can(user, 'orcamento', 'approve');
+  const versao = {
+    id: uid(), orcamentoId: orcamento.id, obraId: obra.id, numero,
+    tipo: numero === 1 ? 'original' : 'revisao', status: podeAprovar ? 'vigente' : 'rascunho',
+    motivo: str(motivo, 500) || 'Alteração do valor geral do orçamento.',
+    autorId: user.id, autorNome: user.nome, criadoEm: now(),
+    aprovadoEm: podeAprovar ? now() : null, aprovadoPor: podeAprovar ? user.nome : null,
+    baseVersaoId: dados.vigente ? dados.vigente.id : null, itens, totais: totaisVersao(itens),
+  };
+  if (podeAprovar) for (const v of db.orcamentoVersoes.filter((x) => x.orcamentoId === orcamento.id && x.status === 'vigente')) v.status = 'substituida';
+  db.orcamentoVersoes.push(versao);
+  if (podeAprovar) sincronizarOrcamentoVigente(orcamento, versao);
+  audit(user, 'orcamento.valor-geral', `${obra.nome}: valor geral do orçamento alterado para ${valor} (versão ${numero}, ${versao.status}).`, { colecao: 'orcamentoVersoes', registroId: versao.id, alteracoes: diferencaVersoes(dados.vigente, versao).alterados });
+  return { versao, valores: valoresObraOrcamento(obra.id).valores };
 }
 function parseCsv(content) {
   const linhas = String(content || '').replace(/^\uFEFF/, '').split(/\r?\n/).filter((l) => l.trim());
@@ -3137,6 +3177,13 @@ async function handleApiInterno(req, res, url) {
     const obra = db.obras.find((o) => o.id === parts[2]);
     if (!obra) return fail(res, 404, 'Obra não encontrada.');
     if (!canAccessObra(user, obra.id)) return fail(res, 403, 'Você só acessa as obras atribuídas a você.');
+    if (parts[3] === 'valor-geral' && method === 'POST') {
+      if (!can(user, 'orcamento', 'create') && !can(user, 'orcamento', 'edit')) return fail(res, 403, 'Sem permissão para alterar o orçamento.');
+      const resultado = criarVersaoValorGeralOrcamento(user, obra, body.valor, body.motivo);
+      if (resultado.erro) return fail(res, resultado.status || 400, resultado.erro);
+      await save();
+      return sendJson(res, 201, { item: resultado.versao, versao: resultado.versao, valores: resultado.valores, obra: redigirRegistro(user, 'obras', obra) });
+    }
     if (parts[3] === 'revisao' && method === 'POST') {
       if (!can(user, 'orcamento', 'create') && !can(user, 'orcamento', 'edit')) return fail(res, 403, 'Sem permissão para revisar o orçamento.');
       if (!Array.isArray(body.itens)) return fail(res, 400, 'Informe os itens do orçamento.');
@@ -3776,7 +3823,17 @@ async function handleApiInterno(req, res, url) {
         return fail(res, 403, 'Sem permissão para aprovar neste módulo.');
       }
       const antesPatch = JSON.parse(JSON.stringify(item));
+      let novoOrcamentoObra;
+      if (parts[1] === 'obras' && changes.orcamento !== undefined && round2(num(changes.orcamento)) !== round2(num(item.orcamento))) {
+        if (!can(user, 'orcamento', 'create') && !can(user, 'orcamento', 'edit')) return fail(res, 403, 'Sem permissão para alterar o orçamento.');
+        novoOrcamentoObra = changes.orcamento;
+        delete changes.orcamento;
+      }
       Object.assign(item, changes);
+      if (novoOrcamentoObra !== undefined) {
+        const resultadoOrcamento = criarVersaoValorGeralOrcamento(user, item, novoOrcamentoObra, body.motivoOrcamento);
+        if (resultadoOrcamento.erro) { Object.assign(item, antesPatch); return fail(res, resultadoOrcamento.status || 400, resultadoOrcamento.erro); }
+      }
       if (parts[1] === 'obras' && Array.isArray(body.enderecos)) item.enderecos = body.enderecos.map((e) => str(e, 300)).filter(Boolean);
       if (parts[1] === 'documentos') {
         if (body.arquivoDataUrl) { item.arquivo = saveDocument(body.arquivoDataUrl); if (body.arquivoNome) item.arquivoNome = str(body.arquivoNome, 200); }

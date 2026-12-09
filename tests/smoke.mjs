@@ -427,7 +427,7 @@ check('redesenho: teclado numerico, foco visivel e tabelas em cartoes no celular
   && stylesCss.includes('table.tabela-cartoes') && stylesCss.includes('content:attr(data-label)')
   && stylesCss.includes('min-height:44px'));
 check('redesenho: PWA e service worker atualizados',
-  swJs.includes('app-shell-v19-financeiro-parcelado') && manifest.start_url === '/app'
+  swJs.includes('app-shell-v20-orcamento-parcelado-mobile') && manifest.start_url === '/app'
   && manifest.display === 'standalone' && indexHtml.includes('skeleton-pagina'));
 
 // Financeiro editável por quem tem editar; somente leitura é recusado no servidor.
@@ -913,6 +913,17 @@ const orcObraA = r.data.obras.find((o) => o.obra.id === obraA.id);
 check('migração/versionamento preserva histórico e não duplica versão original',
   !!orcObraA && orcObraA.versoes.filter((v) => v.tipo === 'original').length <= 1
   && orcObraA.versoes.some((v) => v.id === versaoRascunhoId && v.motivo === 'Revisão de teste'));
+r = await comercial(`/api/orcamentos/${obraA.id}/valor-geral`, { method: 'POST', body: { valor: 999 } });
+check('valor geral do orçamento: comercial sem editar não altera (403)', r.status === 403);
+r = await dono(`/api/orcamentos/${obraA.id}/valor-geral`, { method: 'POST', body: { valor: 250, motivo: 'Ajuste do valor geral em teste' } });
+check('valor geral do orçamento cria nova versão vigente e sincroniza a obra',
+  r.status === 201 && r.data.versao.status === 'vigente' && r.data.versao.totais.preco === 250
+  && r.data.valores.orcado === 250 && r.data.obra.orcamento === 250);
+r = await dono('/api/orcamentos');
+const orcValorGeral = r.data.obras.find((o) => o.obra.id === obraA.id);
+check('valor geral preserva histórico de versões anteriores',
+  !!orcValorGeral && orcValorGeral.versoes.length >= 2
+  && orcValorGeral.versoes.some((v) => v.motivo === 'Ajuste do valor geral em teste'));
 const administrativo = client();
 await administrativo('/api/login', { method: 'POST', body: { email: 'administrativo@teste.local', senha: 'senha-teste-123' } });
 r = await administrativo('/api/permissoes-cargos', { method: 'PUT', body: { matriz: { comercial: { propostas: { view: true } } } } });
@@ -1027,6 +1038,13 @@ check('front: parcelado com entrada, prévia editável, vencidas, baixa parcial 
   ['fin-parcelado', 'fin-gerar-parcelas', 'data-parcela-vencimento', 'data-fin-filtro-vencidas',
     'data-fin-baixa-parcial', 'data-fin-editar-grupo', 'data-fin-excluir-grupo', 'rotuloParcela']
     .every((trecho) => appJsParcelado.includes(trecho)));
+const stylesMobile = fs.readFileSync(new URL('../public/styles.css', import.meta.url), 'utf8');
+check('front: orçamento tocável, forma À vista/Parcelado visível e sem overflow horizontal',
+  appJsParcelado.includes('data-editar-orcamento-obra')
+  && appJsParcelado.includes('data-fin-forma-opcao="parcelado"')
+  && appJsParcelado.includes('gerarParcelas(true)')
+  && stylesMobile.includes('overflow-x:clip')
+  && stylesMobile.includes('.fin-forma-opcoes'));
 
 
 // 9e) Produto SaaS (servidor separado APP_MODE=produto, banco limpo):
