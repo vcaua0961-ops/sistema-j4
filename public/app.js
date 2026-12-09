@@ -391,6 +391,322 @@ const content = (html) => {
   });
 };
 
+/* ---------- Edição de registros (abrir/voltar) ----------
+ * Todo registro editável tem botão Editar no cartão/detalhe. Tocar abre uma
+ * tela própria com o formulário preenchido; Voltar retorna à lista/setor.
+ * Quem só visualiza não vê os botões (e o servidor recusa a edição). */
+const registrosEditaveis = new Map();
+let editorScroll = 0;
+const numBrEditor = (v) => Number(String(v ?? '0').replace(/\./g, '').replace(',', '.')) || 0;
+function editConfig() {
+  const obraOpt = [['', 'Empresa (geral)']];
+  return {
+    propostas: { modulo: 'propostas', titulo: 'Proposta', campos: [
+      ['titulo', 'Título'], ['clienteId', 'Cliente cadastrado', 'clientes-opcional'], ['clienteNome', 'Cliente'],
+      ['valor', 'Valor (R$)', 'number'], ['status', 'Status', 'select', [['pendente', 'Pendente'], ['aprovada', 'Aprovada'], ['recusada', 'Recusada']]],
+      ['validade', 'Validade'], ['descricao', 'Descrição', 'textarea'], ['observacoes', 'Observações', 'textarea']] },
+    obras: { modulo: 'obras', titulo: 'Obra', excluirSoDono: true, campos: [
+      ['nome', 'Nome da obra'], ['clienteId', 'Cliente cadastrado', 'clientes-opcional'], ['clienteNome', 'Cliente'],
+      ['endereco', 'Endereço'], ['enderecosTexto', 'Outros endereços (um por linha)', 'textarea'],
+      ['responsavel', 'Responsável'], ['status', 'Status'],
+      ['dataInicio', 'Início', 'date'], ['dataPrevisao', 'Previsão de término', 'date'],
+      ['orcamento', 'Orçamento (R$)', 'number'], ['progresso', 'Progresso (%)', 'number'],
+      ['areaM2', 'Área (m²)', 'number'], ['observacoes', 'Observações', 'textarea']] },
+    etapas: { modulo: 'obras', titulo: 'Etapa', campos: [
+      ['nome', 'Nome da etapa'], ['percentual', 'Andamento (%)', 'number'], ['responsavel', 'Responsável'],
+      ['status', 'Status'], ['dataInicio', 'Início', 'date'], ['dataFim', 'Previsão fim', 'date'],
+      ['dependeDeNome', 'Depende de']] },
+    diario: { modulo: 'diario', titulo: 'Diário', arquivo: 'foto', campos: [
+      ['obraId', 'Obra', 'obras'], ['data', 'Data', 'date'], ['etapaNome', 'Etapa / escopo'],
+      ['percentualEtapa', 'Andamento da etapa (%)', 'number'], ['concluidoHoje', 'Concluído hoje', 'textarea'],
+      ['atividades', 'Atividades', 'textarea'], ['clima', 'Clima'], ['equipamentos', 'Equipamentos'],
+      ['equipePorFuncao', 'Equipe por função', 'textarea'], ['equipePresente', 'Equipe presente', 'textarea'],
+      ['ocorrencias', 'Ocorrências', 'textarea']] },
+    compras: { modulo: 'compras', titulo: 'Solicitação de compra', campos: [
+      ['obraId', 'Obra', 'obras'], ['item', 'Item'], ['etapa', 'Etapa'],
+      ['quantidade', 'Quantidade', 'number'], ['unidade', 'Unidade'],
+      ['urgencia', 'Urgência', 'select', [['normal', 'Normal'], ['alta', 'Alta'], ['baixa', 'Baixa']]],
+      ['status', 'Status', 'select', [['solicitada', 'Solicitada'], ['aprovada', 'Aprovada'], ['recusada', 'Recusada'], ['comprada', 'Comprada/pedida'], ['entregue', 'Entregue']]],
+      ['fornecedorId', 'Fornecedor cadastrado', 'fornecedores-opcional'], ['fornecedorNome', 'Fornecedor'],
+      ['valorEstimado', 'Valor estimado (R$)', 'number'],
+      ['dataPedido', 'Data do pedido', 'date'], ['dataPrometida', 'Entrega prometida', 'date'], ['dataEntrega', 'Entregue em', 'date'],
+      ['observacoes', 'Observações', 'textarea']] },
+    lancamentos: { modulo: 'financeiro', titulo: 'Lançamento', campos: [
+      ['descricao', 'Descrição'],
+      ['tipo', 'Tipo', 'select', [['despesa', 'Despesa / a pagar'], ['receita', 'Receita / a receber'], ['aporte', 'Aporte'], ['ajuste_saldo', 'Ajuste de saldo']]],
+      ['valor', 'Valor (R$)', 'number'], ['obraId', 'Obra', 'obras-opcional'],
+      ['categoria', 'Categoria'], ['centroCusto', 'Centro de custo'],
+      ['contaBancariaId', 'Conta bancária', 'contas-opcional'],
+      ['clienteId', 'Cliente', 'clientes-opcional'], ['fornecedorId', 'Fornecedor', 'fornecedores-opcional'],
+      ['competencia', 'Competência', 'date'], ['vencimento', 'Vencimento', 'date'],
+      ['status', 'Situação', 'select', [['pendente', 'Pendente'], ['pago', 'Pago/recebido']]],
+      ['pagoEm', 'Pago/recebido em', 'date'],
+      ['natureza', 'Classificação', 'select', [['', 'Não classificar'], ['opex', 'OPEX'], ['capex', 'CAPEX']]],
+      ['comportamento', 'Comportamento', 'select', [['', 'Não classificar'], ['fixo', 'Fixo'], ['variavel', 'Variável']]],
+      ['recorrente', 'Recorrente?', 'select', [['nao', 'Não'], ['sim', 'Sim, todo mês']]],
+      ['observacoes', 'Observações', 'textarea']] },
+    contasBancarias: { modulo: 'financeiro', titulo: 'Conta bancária', campos: [
+      ['banco', 'Banco'], ['agencia', 'Agência'], ['conta', 'Conta'], ['tipo', 'Tipo'],
+      ['saldoInicial', 'Saldo inicial (R$)', 'number'], ['observacoes', 'Observações', 'textarea']] },
+    estoque: { modulo: 'estoque', titulo: 'Insumo', campos: [
+      ['nome', 'Material'], ['categoria', 'Categoria'], ['quantidade', 'Quantidade', 'number'],
+      ['unidade', 'Unidade'], ['estoqueMinimo', 'Estoque mínimo', 'number'],
+      ['custoUnitario', 'Custo unitário (R$)', 'number'], ['obraId', 'Obra', 'obras-opcional'],
+      ['local', 'Local'], ['observacoes', 'Observações', 'textarea']] },
+    cotacoes: { modulo: 'cotacoes', titulo: 'Cotação', campos: [
+      ['obraId', 'Obra', 'obras'], ['item', 'Item'],
+      ['fornecedorId', 'Fornecedor cadastrado', 'fornecedores-opcional'], ['fornecedorNome', 'Fornecedor'],
+      ['valor', 'Valor total (R$)', 'number'], ['prazoDias', 'Prazo (dias)', 'number'],
+      ['status', 'Status', 'select', [['aberta', 'Aberta'], ['escolhida', 'Escolhida'], ['recusada', 'Recusada']]],
+      ['condicoes', 'Condições'], ['observacoes', 'Observações', 'textarea']] },
+    tarefas: { modulo: 'tarefas', titulo: 'Tarefa', campos: [
+      ['titulo', 'Tarefa'], ['responsavel', 'Responsável'], ['obraId', 'Obra', 'obras-opcional'],
+      ['prazo', 'Prazo', 'date'],
+      ['prioridade', 'Prioridade', 'select', [['normal', 'Normal'], ['alta', 'Alta'], ['baixa', 'Baixa']]],
+      ['status', 'Status', 'select', [['pendente', 'Pendente'], ['em andamento', 'Em andamento'], ['concluida', 'Concluída']]],
+      ['descricao', 'Detalhes', 'textarea']] },
+    medicoes: { modulo: 'medicoes', titulo: 'Medição', campos: [
+      ['obraId', 'Obra', 'obras'], ['titulo', 'Título'], ['periodo', 'Período'],
+      ['valor', 'Valor bruto (R$)', 'number'], ['percentual', 'Executado (%)', 'number'], ['data', 'Vencimento', 'date'],
+      ['retencaoPercentual', 'Retenção técnica (%)', 'number'], ['retencaoValor', 'Retenção (R$)', 'number'],
+      ['impostosValor', 'Impostos (R$)', 'number'], ['descontosValor', 'Descontos (R$)', 'number'],
+      ['garantiaMeses', 'Garantia (meses)', 'number'], ['garantiaAte', 'Garantia até', 'date'],
+      ['status', 'Status', 'select', [['pendente', 'Pendente'], ['aprovada', 'Aprovada'], ['paga', 'Paga']]],
+      ['observacoes', 'Observações', 'textarea']] },
+    documentos: { modulo: 'documentos', titulo: 'Documento', arquivo: 'documento', campos: [
+      ['obraId', 'Obra', 'obras'], ['titulo', 'Título'],
+      ['tipo', 'Tipo', 'select', [['alvara', 'Alvará'], ['art_rrt', 'ART/RRT'], ['habite_se', 'Habite-se'], ['memorial_descritivo', 'Memorial descritivo'], ['projeto_executivo', 'Projeto executivo'], ['as_built', 'As Built'], ['licenca_certificado', 'Licença/certificado'], ['contrato', 'Contrato'], ['nota_fiscal', 'Nota fiscal'], ['outro', 'Outro']]],
+      ['numero', 'Número'], ['responsavel', 'Responsável'], ['validade', 'Validade', 'date'],
+      ['statusDocumento', 'Status', 'select', [['vigente', 'Vigente'], ['em_analise', 'Em análise'], ['aprovado', 'Aprovado'], ['vencido', 'Vencido'], ['substituido', 'Substituído']]],
+      ['revisao', 'Revisão'], ['valor', 'Valor (R$)', 'number'], ['observacoes', 'Observações', 'textarea']] },
+    orcamento: { modulo: 'orcamento', titulo: 'Item do orçamento', campos: [
+      ['obraId', 'Obra', 'obras'], ['categoria', 'Categoria'], ['descricao', 'Descrição'], ['codigo', 'Código'],
+      ['composicaoId', 'Composição', 'composicoes-opcional'],
+      ['quantidade', 'Quantidade', 'number'], ['unidade', 'Unidade'],
+      ['precoUnitario', 'Preço unitário (R$)', 'number'], ['bdiPercentual', 'BDI (%)', 'number'],
+      ['valorPrevisto', 'Valor previsto direto (R$)', 'number']] },
+    composicoes: { modulo: 'composicoes', titulo: 'Composição', campos: [
+      ['codigo', 'Código'], ['nome', 'Nome'], ['unidade', 'Unidade'], ['fonte', 'Fonte'],
+      ['itensTexto', 'Itens (tipo | descrição | unidade | coeficiente | preço)', 'textarea'],
+      ['observacoes', 'Observações', 'textarea']] },
+    oportunidades: { modulo: 'crm', titulo: 'Oportunidade', campos: [
+      ['nome', 'Oportunidade'], ['contato', 'Contato'], ['telefone', 'Telefone/WhatsApp'], ['email', 'E-mail'],
+      ['origem', 'Origem'], ['valor', 'Valor estimado (R$)', 'number'], ['responsavel', 'Responsável'],
+      ['proximoFollowUp', 'Próximo follow-up', 'date'],
+      ['etapaFunil', 'Etapa do funil', 'select', FUNIL],
+      ['observacoes', 'Observações', 'textarea']] },
+    contratos: { modulo: 'contratos', titulo: 'Contrato', campos: [
+      ['titulo', 'Título'], ['parteNome', 'Parte (cliente/fornecedor)'], ['tipo', 'Tipo'],
+      ['obraId', 'Obra', 'obras-opcional'], ['clienteId', 'Cliente', 'clientes-opcional'],
+      ['fornecedorId', 'Fornecedor', 'fornecedores-opcional'],
+      ['valor', 'Valor atual (R$)', 'number'], ['dataInicio', 'Início', 'date'], ['dataFim', 'Vencimento', 'date'],
+      ['statusAssinatura', 'Assinatura', 'select', [['pendente', 'Pendente'], ['enviado', 'Enviado'], ['assinado', 'Assinado']]],
+      ['status', 'Status'], ['garantiaMeses', 'Garantia (meses)', 'number'], ['garantiaAte', 'Garantia até', 'date'],
+      ['observacoes', 'Observações', 'textarea']] },
+    checklists: { modulo: 'qualidade', titulo: 'Checklist', campos: [
+      ['obraId', 'Obra', 'obras'], ['titulo', 'Título'],
+      ['tipo', 'Tipo', 'select', [['qualidade', 'Qualidade'], ['seguranca', 'Segurança']]],
+      ['data', 'Data', 'date'], ['responsavel', 'Responsável'], ['status', 'Status'],
+      ['itensTexto', 'Itens (descrição | conforme, nao_conforme ou na)', 'textarea'],
+      ['observacoes', 'Observações', 'textarea']] },
+    pendencias: { modulo: 'qualidade', titulo: 'Pendência', campos: [
+      ['obraId', 'Obra', 'obras'], ['titulo', 'Pendência'], ['descricao', 'Detalhes', 'textarea'],
+      ['responsavel', 'Responsável'], ['prazo', 'Prazo', 'date'],
+      ['prioridade', 'Prioridade', 'select', [['normal', 'Normal'], ['alta', 'Alta'], ['baixa', 'Baixa']]],
+      ['status', 'Status', 'select', [['aberta', 'Aberta'], ['em andamento', 'Em andamento'], ['concluida', 'Concluída']]]] },
+    clientes: { modulo: 'clientes', titulo: 'Cliente', campos: [
+      ['nome', 'Nome'], ['telefone', 'Telefone/WhatsApp'], ['email', 'E-mail'], ['documento', 'CPF/CNPJ'],
+      ['endereco', 'Endereço'], ['observacoes', 'Observações', 'textarea']] },
+    fornecedores: { modulo: 'fornecedores', titulo: 'Fornecedor', campos: [
+      ['nome', 'Nome'], ['telefone', 'Telefone/WhatsApp'], ['email', 'E-mail'], ['documento', 'CNPJ'],
+      ['categoria', 'Categoria'], ['observacoes', 'Observações', 'textarea']] },
+    assistencias: { modulo: 'posvenda', titulo: 'Chamado', campos: [
+      ['titulo', 'Chamado'], ['obraId', 'Obra', 'obras-opcional'],
+      ['clienteId', 'Cliente cadastrado', 'clientes-opcional'], ['clienteNome', 'Cliente'],
+      ['tipo', 'Tipo', 'select', [['garantia', 'Garantia'], ['assistencia', 'Assistência técnica'], ['vistoria', 'Vistoria de entrega'], ['reclamacao', 'Reclamação']]],
+      ['status', 'Status', 'select', [['aberta', 'Aberta'], ['em andamento', 'Em andamento'], ['concluida', 'Concluída']]],
+      ['responsavel', 'Responsável'], ['prazo', 'Prazo/SLA', 'date'], ['slaHoras', 'SLA (horas)', 'number'],
+      ['nps', 'NPS (0 a 10)', 'number'], ['dataAbertura', 'Abertura', 'date'], ['dataConclusao', 'Conclusão', 'date'],
+      ['descricao', 'Descrição', 'textarea'], ['observacoes', 'Observações', 'textarea']] },
+    rh: { modulo: 'rh', titulo: 'Funcionário', campos: [
+      ['nome', 'Nome'], ['cargo', 'Cargo/função'], ['obraId', 'Obra atual', 'obras-opcional'],
+      ['telefone', 'Telefone'], ['documento', 'Documento'], ['admissao', 'Admissão', 'date'],
+      ['desligamento', 'Desligamento', 'date'], ['motivoDesligamento', 'Motivo do desligamento'],
+      ['status', 'Status'], ['asoVencimento', 'ASO vence em', 'date'], ['nrVencimento', 'NR vence em', 'date'],
+      ['avaliacao', 'Avaliação', 'textarea'], ['observacoes', 'Observações', 'textarea']] },
+    presencas: { modulo: 'rh', titulo: 'Presença', campos: [
+      ['nome', 'Funcionário'], ['data', 'Data', 'date'],
+      ['status', 'Situação', 'select', [['presente', 'Presente'], ['falta', 'Falta'], ['atestado', 'Atestado'], ['folga', 'Folga']]],
+      ['obraId', 'Obra', 'obras-opcional'], ['observacoes', 'Observações', 'textarea']] },
+    rhDocumentos: { modulo: 'rh', titulo: 'Documento do funcionário', campos: [
+      ['nome', 'Funcionário'], ['tipo', 'Tipo'], ['validade', 'Validade', 'date'],
+      ['status', 'Status'], ['observacoes', 'Observações', 'textarea']] },
+    metas: { modulo: 'financeiro', titulo: 'Meta mensal', campos: [
+      ['mes', 'Mês', 'month'], ['receitaMeta', 'Receita recebida (R$)', 'number'],
+      ['margemMeta', 'Margem (%)', 'number'], ['caixaMeta', 'Caixa/saldo (R$)', 'number'],
+      ['obrasMeta', 'Obras ativas', 'number'], ['observacoes', 'Observações', 'textarea']] },
+  };
+}
+function podeEditarRegistro(colecao, item) {
+  const cfg = editConfig()[colecao];
+  if (!cfg || !item || !can(cfg.modulo, 'edit')) return false;
+  if (colecao === 'diario' && !(me.cargo === 'dono' || me.cargo === 'engenheiro' || item.autorId === me.id)) return false;
+  return true;
+}
+function acoesRegistro(colecao, item) {
+  if (!podeEditarRegistro(colecao, item)) return '';
+  registrosEditaveis.set(`${colecao}:${item.id}`, item);
+  const cfg = editConfig()[colecao];
+  const podeExcluir = !cfg.excluirSoDono || me.cargo === 'dono';
+  return `<div class="linha acoes-registro">
+    <button type="button" class="secundario" data-editar="${colecao}:${esc(item.id)}">Editar</button>
+    ${podeExcluir ? `<button type="button" class="perigo" data-excluir-registro="${colecao}:${esc(item.id)}">Excluir</button>` : ''}
+  </div>`;
+}
+function acoesEtapa(obra, etapa) {
+  if (!can('obras', 'edit')) return '';
+  registrosEditaveis.set(`etapas:${etapa.id}`, { ...etapa, obraId: obra.id });
+  return `<div class="linha acoes-registro">
+    <button type="button" class="secundario" data-editar="etapas:${esc(etapa.id)}">Editar etapa</button>
+    <button type="button" class="perigo" data-excluir-registro="etapas:${esc(etapa.id)}">Excluir etapa</button>
+  </div>`;
+}
+async function opcoesEditor(tipo, atual) {
+  const vazio = '<option value="">— nenhum —</option>';
+  const montar = (itens, rotulo) => vazio + itens.map((i) =>
+    `<option value="${esc(i.id)}" ${i.id === atual ? 'selected' : ''}>${esc(rotulo(i))}</option>`).join('');
+  try {
+    if (tipo === 'obras') return obrasCache.map((o) => `<option value="${esc(o.id)}" ${o.id === atual ? 'selected' : ''}>${esc(o.nome)}</option>`).join('');
+    if (tipo === 'obras-opcional') return montar(obrasCache, (o) => o.nome);
+    if (tipo === 'clientes-opcional' && can('clientes')) return montar((await api('/api/clientes')).itens, (i) => i.nome);
+    if (tipo === 'fornecedores-opcional' && can('fornecedores')) return montar((await api('/api/fornecedores')).itens, (i) => i.nome);
+    if (tipo === 'contas-opcional') return montar((await api('/api/contasBancarias')).itens, (i) => i.banco);
+    if (tipo === 'composicoes-opcional' && can('composicoes')) return montar((await api('/api/composicoes')).itens, (i) => i.nome);
+  } catch { /* sem permissão para a lista: mantém só o valor atual */ }
+  return atual ? `<option value="${esc(atual)}" selected>Atual</option>` : vazio;
+}
+function valorEditor(colecao, item, campo) {
+  if (campo === 'enderecosTexto') return (item.enderecos || []).join('\n');
+  if (campo === 'itensTexto' && colecao === 'composicoes') {
+    return (item.itens || []).map((i) => `${i.tipo || 'insumo'} | ${i.descricao || ''} | ${i.unidade || ''} | ${i.coeficiente ?? ''} | ${i.precoUnitario ?? ''}`).join('\n');
+  }
+  if (campo === 'itensTexto' && colecao === 'checklists') {
+    return (item.itens || []).map((i) => `${i.descricao || ''} | ${i.resultado || 'conforme'}`).join('\n');
+  }
+  return item[campo] ?? '';
+}
+async function abrirEditor(colecao, item) {
+  const cfg = editConfig()[colecao];
+  if (!cfg || !podeEditarRegistro(colecao, item)) return;
+  editorScroll = window.scrollY;
+  await loadObras();
+  const campos = [];
+  for (const [campo, rotulo, tipo, opcoes] of cfg.campos) {
+    const valor = valorEditor(colecao, item, campo);
+    if (tipo === 'textarea') campos.push(`<label>${rotulo}<textarea name="${campo}" rows="3">${esc(valor)}</textarea></label>`);
+    else if (tipo === 'select') campos.push(`<label>${rotulo}<select name="${campo}">${opcoes.map(([v, l]) =>
+      `<option value="${esc(v)}" ${String(valor) === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`);
+    else if (tipo && tipo.includes('-opcional') || tipo === 'obras') {
+      campos.push(`<label>${rotulo}<select name="${campo}">${await opcoesEditor(tipo, valor)}</select></label>`);
+    } else {
+      const inputTipo = tipo === 'number' ? 'number" step="0.01' : (tipo || 'text');
+      campos.push(`<label>${rotulo}<input name="${campo}" type="${inputTipo}" value="${esc(valor)}"></label>`);
+    }
+  }
+  const arquivoHtml = cfg.arquivo === 'foto'
+    ? `<label>Trocar foto (opcional)<input name="arquivoEditor" type="file" accept="image/jpeg,image/png,image/webp"></label>`
+    : cfg.arquivo === 'documento'
+      ? `<label>Trocar arquivo (opcional)<input name="arquivoEditor" type="file" accept="application/pdf,image/jpeg,image/png,image/webp"></label>` : '';
+  content(`<div class="fin-cabecalho">
+    <button type="button" class="fin-voltar" id="editor-voltar">‹ Voltar</button>
+    <h2>Editar ${esc(cfg.titulo.toLowerCase())}</h2></div>
+  <form class="cartao" id="form-editor">${campos.join('')}${arquivoHtml}
+    <div class="linha"><button type="submit">Salvar</button>
+    <button type="button" class="secundario" id="editor-cancelar">Cancelar</button></div></form>`);
+  window.scrollTo(0, 0);
+  const voltar = () => { renderApp(); setTimeout(() => window.scrollTo(0, editorScroll), 60); };
+  document.getElementById('editor-voltar').onclick = voltar;
+  document.getElementById('editor-cancelar').onclick = voltar;
+  document.getElementById('form-editor').onsubmit = async (e) => {
+    e.preventDefault();
+    const form = e.target;
+    const dados = formData(form);
+    delete dados.arquivoEditor;
+    if (colecao === 'obras') {
+      dados.enderecos = String(dados.enderecosTexto || '').split('\n').map((x) => x.trim()).filter(Boolean);
+      delete dados.enderecosTexto;
+    }
+    if (colecao === 'composicoes') {
+      dados.itens = String(dados.itensTexto || '').split('\n').map((linha) => {
+        const [tipo, descricao, unidade, coeficiente, precoUnitario] = linha.split('|').map((x) => (x || '').trim());
+        return { tipo: tipo || 'insumo', descricao, unidade, coeficiente: numBrEditor(coeficiente), precoUnitario: numBrEditor(precoUnitario) };
+      }).filter((i) => i.descricao);
+      delete dados.itensTexto;
+    }
+    if (colecao === 'checklists') {
+      dados.itens = String(dados.itensTexto || '').split('\n').map((linha) => {
+        const [descricao, resultado] = linha.split('|').map((x) => (x || '').trim());
+        return { descricao, resultado: resultado || 'conforme' };
+      }).filter((i) => i.descricao);
+      delete dados.itensTexto;
+    }
+    // Nome acompanha o cadastro selecionado, sem apagar nome digitado à mão.
+    const sincronizarNome = (idCampo, nomeCampo) => {
+      const sel = form.querySelector(`[name="${idCampo}"]`);
+      if (sel && sel.value && dados[nomeCampo] !== undefined) {
+        const texto = sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].textContent.trim() : '';
+        if (texto && texto !== 'Atual') dados[nomeCampo] = texto;
+      }
+    };
+    sincronizarNome('clienteId', 'clienteNome');
+    sincronizarNome('fornecedorId', 'fornecedorNome');
+    const arquivo = form.querySelector('input[name=arquivoEditor]');
+    try {
+      if (arquivo && arquivo.files[0]) {
+        if (arquivo.files[0].size > 5 * 1024 * 1024) throw new Error('Arquivo maior que 5 MB.');
+        const dataUrl = await arquivoParaDataUrl(arquivo.files[0]);
+        if (colecao === 'diario') dados.fotoDataUrl = dataUrl;
+        if (colecao === 'documentos') { dados.arquivoDataUrl = dataUrl; dados.arquivoNome = arquivo.files[0].name; }
+      }
+      const rota = colecao === 'etapas' ? `/api/obras/${item.obraId}/etapas/${item.id}` : `/api/${colecao}/${item.id}`;
+      await api(rota, { method: 'PATCH', body: dados });
+      showOk('Salvo.');
+      voltar();
+    } catch (err) { showError(err); }
+  };
+}
+async function excluirRegistro(colecao, item) {
+  const cfg = editConfig()[colecao];
+  if (!cfg || !podeEditarRegistro(colecao, item)) return;
+  const nome = item.nome || item.titulo || item.item || item.descricao || cfg.titulo;
+  if (!confirm(`Excluir "${nome}"? Essa ação não tem desfazer.`)) return;
+  try {
+    const rota = colecao === 'etapas' ? `/api/obras/${item.obraId}/etapas/${item.id}` : `/api/${colecao}/${item.id}`;
+    await api(rota, { method: 'DELETE' });
+    if (colecao === 'lancamentos' && financeiroLancamentoId === item.id) {
+      financeiroTela = financeiroVoltarPara || 'lancamentos';
+      financeiroLancamentoId = null;
+    }
+    showOk('Excluído.');
+    renderApp();
+  } catch (err) { showError(err); }
+}
+document.addEventListener('click', (e) => {
+  const btnEditar = e.target.closest('button[data-editar]');
+  if (btnEditar) {
+    const [colecao, id] = btnEditar.dataset.editar.split(/:(.+)/).filter(Boolean);
+    const item = registrosEditaveis.get(`${colecao}:${id}`);
+    if (item) abrirEditor(colecao, item).catch(showError);
+    return;
+  }
+  const btnExcluir = e.target.closest('button[data-excluir-registro]');
+  if (btnExcluir) {
+    const [colecao, id] = btnExcluir.dataset.excluirRegistro.split(/:(.+)/).filter(Boolean);
+    const item = registrosEditaveis.get(`${colecao}:${id}`);
+    if (item) excluirRegistro(colecao, item);
+  }
+});
+
 async function vDashboard() {
   await loadObras();
   const d = await api('/api/dashboard');
@@ -486,6 +802,7 @@ async function vPropostas() {
       <button data-status="aprovada" data-id="${p.id}">Aprovar</button>
       <button class="secundario" data-status="pendente" data-id="${p.id}">Pendente</button>
       <button class="perigo" data-status="recusada" data-id="${p.id}">Recusar</button></div>` : ''}
+    ${acoesRegistro('propostas', p)}
   </div>`).join('') || '<div class="vazio"><span class="vazio-icone">✎</span>Nenhuma proposta ainda.</div>'}</div>`);
   const f = document.getElementById('f');
   if (f) f.onsubmit = async (e) => { e.preventDefault(); await api('/api/propostas', { method: 'POST', body: { ...formData(f), status: 'pendente' } }); vPropostas(); };
@@ -511,8 +828,9 @@ async function vObras() {
     ${dadosLinhas([['Cliente', esc(o.clienteNome || '—')], ['Endereço', esc(o.endereco || '—')], ['Orçamento', brl(o.orcamento)], o.responsavel ? ['Responsável', esc(o.responsavel)] : null, o.status ? ['Status', esc(o.status)] : null])}${descricaoHtml(o.observacoes)}
     <div class="barra"><div style="width:${prog}%"></div></div><p class="valor-rotulo"><strong>${prog}%</strong> concluído</p>
     ${(o.etapas || []).map((e) => `<div class="linha"><span>${esc(e.nome)} — <strong>${e.percentual}%</strong>${e.dataInicio || e.dataFim ? `<br><span class="muted">${esc(e.dataInicio || '')} → ${esc(e.dataFim || '')}</span>` : ''}</span>
-      ${can('obras', 'edit') ? `<input type="range" min="0" max="100" value="${e.percentual}" data-etapa="${e.id}" data-obra="${o.id}">` : ''}</div>`).join('')}
+      ${can('obras', 'edit') ? `<input type="range" min="0" max="100" value="${e.percentual}" data-etapa="${e.id}" data-obra="${o.id}">` : ''}</div>${acoesEtapa(o, e)}`).join('')}
     <button class="secundario" data-detalhe="${o.id}">Ver detalhe da obra</button>
+    ${acoesRegistro('obras', o)}
     ${can('obras', 'edit') ? `<form class="nova-etapa" data-obra="${o.id}"><input name="nome" placeholder="Nova etapa do escopo" required>
       <div class="linha"><label>Início<input name="dataInicio" type="date"></label><label>Previsão fim<input name="dataFim" type="date"></label></div>
       <label>Depende de<select name="dependeDeNome"><option value="">— nenhuma —</option>${(o.etapas || []).map((e) => `<option value="${esc(e.nome)}">${esc(e.nome)}</option>`).join('')}</select></label>
@@ -565,6 +883,7 @@ async function vDiario() {
       x.equipePresente ? ['Equipe presente', esc(x.equipePresente)] : null,
       x.ocorrencias ? ['Ocorrências', esc(x.ocorrencias)] : null,
     ]))}
+    ${acoesRegistro('diario', x)}
   </div>`).join('') || '<div class="vazio"><span class="vazio-icone">☰</span>Nenhum diário enviado ainda.</div>'}</div>`);
   const obraSel = document.getElementById('obraSel');
   const etapaSel = document.getElementById('etapaSel');
@@ -765,6 +1084,7 @@ async function vCompras() {
       <label>Prometido<input name="dataPrometida" type="date" value="${esc(c.dataPrometida || '')}"></label>
       <label>Entregue em<input name="dataEntrega" type="date"></label></div>
       <button class="secundario">Registrar entrega</button></form>` : ''}
+    ${acoesRegistro('compras', c)}
   </div>`).join('') || '<div class="vazio"><span class="vazio-icone">🛒</span>Nenhuma solicitação ainda.</div>'}</div>`);
   ligarMapaPertoDaObra();
   const f = document.getElementById('f');
@@ -902,6 +1222,12 @@ async function vFinanceiro() {
       l.recorrente ? ['Recorrente', 'Sim'] : null,
     ])}
     ${l.observacoes ? descricaoHtml(l.observacoes) : ''}
+    ${podeEditar ? `<div class="linha acoes-registro">
+      ${l.status !== 'pago'
+        ? `<button type="button" data-fin-marcar-pago="${esc(l.id)}">${l.tipo === 'receita' ? 'Marcar recebido' : 'Marcar pago'}</button>`
+        : `<button type="button" class="secundario" data-fin-reabrir="${esc(l.id)}">Reabrir</button>`}
+    </div>` : ''}
+    ${acoesRegistro('lancamentos', l)}
   </div>`;
     },
 
@@ -967,7 +1293,7 @@ async function vFinanceiro() {
         c.conta ? ['Conta', esc(c.conta)] : null,
         ['Saldo inicial', brl(c.saldoInicial)],
         ['Saldo atual vinculado', brl(c.saldoAtual)],
-      ])}</div>`).join('') || '<p class="muted">Nenhuma conta cadastrada (ex.: Santander Empresas).</p>'}
+      ])}${acoesRegistro('contasBancarias', c)}</div>`).join('') || '<p class="muted">Nenhuma conta cadastrada (ex.: Santander Empresas).</p>'}
     <p><a class="btn" href="/api/financeiro/exportar.csv">Exportar lançamentos (CSV)</a></p></div>
   ${podeEditar ? `<form class="cartao" id="fconta" style="margin-top:1rem"><h3>Nova conta</h3>
     <div class="linha"><label>Banco<input name="banco" required placeholder="Ex.: Santander Empresas"></label>
@@ -986,6 +1312,9 @@ async function vFinanceiro() {
       ${t.conciliada ? '<span class="selo aprovada">conciliada</span>' : podeEditar
         ? `<span class="linha"><select id="sel-${t.id}">${pendentes.map((l) => `<option value="${l.id}">${esc(l.descricao)} (${brl(l.valor)})</option>`).join('')}</select>
            <button data-conciliar="${t.id}">Conciliar</button></span>` : '<span class="selo pendente">pendente</span>'}
+      ${podeEditar ? `<div class="linha acoes-registro">
+        ${t.conciliada ? `<button type="button" class="secundario" data-desconciliar="${esc(t.id)}">Desfazer conciliação</button>` : ''}
+        <button type="button" class="perigo" data-excluir-extrato="${esc(t.id)}">Excluir movimentação</button></div>` : ''}
     </div>`).join('')}</div>` : '<div class="vazio">Nenhum extrato importado.</div>'}`,
 
     novo: () => `${cabecalho('Novo lançamento')}
@@ -1003,6 +1332,7 @@ async function vFinanceiro() {
     <div class="linha"><label>Classificação<select name="natureza"><option value="opex">OPEX — despesa operacional</option><option value="capex">CAPEX — investimento/ativo</option></select></label>
     <label>Comportamento<select name="comportamento"><option value="">Não classificar</option><option value="fixo">Fixo</option><option value="variavel">Variável</option></select></label>
     <label>Recorrente?<select name="recorrente"><option value="nao">Não</option><option value="sim">Sim, todo mês</option></select></label></div>
+    <label>Observações<textarea name="observacoes" rows="2"></textarea></label>
     <button>Salvar lançamento</button></form>`,
   };
 
@@ -1039,6 +1369,12 @@ async function vFinanceiro() {
       vFinanceiro().then(() => window.scrollTo(0, financeiroScrollLista)).catch(showError);
     };
   });
+  document.querySelectorAll('button[data-fin-marcar-pago]').forEach((b) => {
+    b.onclick = async () => { try { await api(`/api/lancamentos/${b.dataset.finMarcarPago}`, { method: 'PATCH', body: { status: 'pago' } }); vFinanceiro(); } catch (err) { showError(err); } };
+  });
+  document.querySelectorAll('button[data-fin-reabrir]').forEach((b) => {
+    b.onclick = async () => { try { await api(`/api/lancamentos/${b.dataset.finReabrir}`, { method: 'PATCH', body: { status: 'pendente', pagoEm: '' } }); vFinanceiro(); } catch (err) { showError(err); } };
+  });
   const f = document.getElementById('f');
   if (f) f.onsubmit = async (e) => { e.preventDefault(); await api('/api/lancamentos', { method: 'POST', body: formData(f) }); financeiroTela = 'lancamentos'; vFinanceiro(); };
   const fconta = document.getElementById('fconta');
@@ -1055,6 +1391,15 @@ async function vFinanceiro() {
       vFinanceiro();
     } catch (err) { showError(err); }
   };
+  document.querySelectorAll('button[data-desconciliar]').forEach((b) => {
+    b.onclick = async () => { try { await api('/api/financeiro/desconciliar', { method: 'POST', body: { transacaoId: b.dataset.desconciliar } }); financeiroTela = 'bancos'; vFinanceiro(); } catch (err) { showError(err); } };
+  });
+  document.querySelectorAll('button[data-excluir-extrato]').forEach((b) => {
+    b.onclick = async () => {
+      if (!confirm('Excluir esta movimentação do extrato?')) return;
+      try { await api(`/api/financeiro/extrato/${b.dataset.excluirExtrato}`, { method: 'DELETE' }); financeiroTela = 'bancos'; vFinanceiro(); } catch (err) { showError(err); }
+    };
+  });
   document.querySelectorAll('button[data-conciliar]').forEach((b) => {
     b.onclick = async () => {
       const lancamentoId = document.getElementById(`sel-${b.dataset.conciliar}`).value;
@@ -1097,6 +1442,7 @@ async function vEstoque() {
     ${can('estoque', 'edit') ? `<form class="ajustar-estoque linha" data-id="${i.id}">
       <input name="quantidade" type="number" step="0.01" min="0" value="${esc(i.quantidade)}" aria-label="Nova quantidade">
       <button class="secundario">Atualizar qtd.</button></form>` : ''}
+    ${acoesRegistro('estoque', i)}
   </div>`; }).join('') || '<div class="vazio"><span class="vazio-icone">▤</span>Nenhum insumo no estoque ainda.</div>'}</div>`);
   const f = document.getElementById('f');
   if (f) f.onsubmit = async (e) => { e.preventDefault(); await api('/api/estoque', { method: 'POST', body: formData(f) }); vEstoque(); };
@@ -1138,6 +1484,7 @@ async function vCotacoes() {
       ${(c.aditivos || []).length ? detalhesHtml('Aditivos', dadosLinhas(c.aditivos.map((a) => [`${a.data || 'Aditivo'} — ${a.descricao || ''}`, `${brl(a.valorImpacto)}<small> · ${esc(a.prazoDias)} dia(s)</small>`]))) : ''}
       <div class="chips"><span class="selo ${esc(c.status)}">${esc(rotuloStatus(c.status))}</span></div>
       ${can('cotacoes', 'edit') && c.status !== 'escolhida' ? `<div style="margin-top:.6rem"><button data-escolher="${c.id}">Escolher esta</button></div>` : ''}
+      ${acoesRegistro('cotacoes', c)}
     </div>`).join('')}</div>`; }).join('') || '<div class="vazio"><span class="vazio-icone">⚖</span>Nenhuma cotação ainda.</div>'}`);
   const f = document.getElementById('f');
   if (f) f.onsubmit = async (e) => { e.preventDefault(); await api('/api/cotacoes', { method: 'POST', body: formData(f) }); vCotacoes(); };
@@ -1172,6 +1519,7 @@ async function vTarefas() {
     ${can('tarefas', 'edit') && t.status !== 'concluida' ? `<div class="linha" style="margin-top:.6rem">
       ${t.status === 'pendente' ? `<button class="secundario" data-tarefa="${t.id}" data-status="em andamento">Começar</button>` : ''}
       <button data-tarefa="${t.id}" data-status="concluida">Concluir</button></div>` : ''}
+    ${acoesRegistro('tarefas', t)}
   </div>`).join('') || '<div class="vazio"><span class="vazio-icone">✓</span>Nenhuma tarefa ainda.</div>'}</div>`);
   const f = document.getElementById('f');
   if (f) f.onsubmit = async (e) => { e.preventDefault(); await api('/api/tarefas', { method: 'POST', body: formData(f) }); vTarefas(); };
@@ -1217,6 +1565,7 @@ async function vMedicoes() {
     <div class="chips"><span class="selo ${m.status === 'aprovada' ? 'aprovada' : m.status === 'paga' ? 'pago' : 'pendente'}">${esc(rotuloStatus(m.status))}</span></div>
     ${can('medicoes', 'edit') && m.status === 'pendente' ? `<div style="margin-top:.6rem"><button data-aprovar="${m.id}">Aprovar e gerar a receber</button></div>` : ''}
     ${can('medicoes', 'edit') && m.status === 'aprovada' ? `<div style="margin-top:.6rem"><button class="secundario" data-paga="${m.id}">Marcar como paga</button></div>` : ''}
+    ${acoesRegistro('medicoes', m)}
   </div>`).join('') || '<div class="vazio"><span class="vazio-icone">📐</span>Nenhuma medição ainda.</div>'}</div>`);
   const f = document.getElementById('f');
   if (f) f.onsubmit = async (e) => { e.preventDefault(); await api('/api/medicoes', { method: 'POST', body: formData(f) }); vMedicoes(); };
@@ -1265,6 +1614,7 @@ async function vDocumentos() {
     ${chipsHtml([{ texto: rotuloStatus(d.statusDocumento || 'vigente'), classe: d.vencido ? 'recusada' : d.vencendo ? 'pendente' : 'aprovada' }])}
     ${descricaoHtml(d.observacoes)}
     ${d.arquivo ? `<a class="btn" href="/uploads/${esc(d.arquivo)}" target="_blank" rel="noopener">Abrir arquivo</a>` : '<span class="muted">Sem arquivo anexado.</span>'}
+    ${acoesRegistro('documentos', d)}
   </div>`).join('') || '<div class="vazio"><span class="vazio-icone">🗂</span>Nenhum documento ainda.</div>'}</div>`);
   const f = document.getElementById('f');
   if (f) f.onsubmit = async (e) => {
@@ -1338,6 +1688,7 @@ async function vOrcamento() {
         i.rateado ? ['Realizado da categoria', brl(i.realizadoCategoria)] : null,
       ])}
       ${i.rateado ? '<p class="texto-explicativo">Realizado rateado da categoria.</p>' : ''}
+      ${acoesRegistro('orcamento', i)}
     </div>`).join('')}</div>
     <div class="tabela-desktop"><table><tr><th>Categoria</th><th>Previsto</th><th>Realizado</th><th>Diferença</th><th>Consumido</th></tr>
     ${lista.map((i) => `<tr><td>${esc(i.categoria)}<br><span class="muted">${esc(i.descricao || '')}${i.rateado ? `<br>realizado rateado da categoria (${brl(i.realizadoCategoria)})` : ''}</span></td>
@@ -1379,7 +1730,7 @@ async function vObraDetalhe() {
       obra.responsavel ? ['Responsável', esc(obra.responsavel)] : null,
       obra.dataInicio ? ['Início', esc(obra.dataInicio)] : null,
     ])}
-    ${descricaoHtml(obra.observacoes)}</div>
+    ${descricaoHtml(obra.observacoes)}${acoesRegistro('obras', obra)}</div>
   <div class="grade">
     <div class="cartao"><h3>Progresso do escopo</h3><div class="barra"><div style="width:${prog}%"></div></div>
       <div class="valor">${prog}%</div></div>
@@ -1400,7 +1751,7 @@ async function vObraDetalhe() {
         e.responsavel ? ['Responsável', esc(e.responsavel)] : null,
         e.status ? ['Status', esc(rotuloStatus(e.status))] : null,
         ['Período', e.dataInicio || e.dataFim ? `${esc(e.dataInicio || '—')} → ${esc(e.dataFim || '—')}` : 'Sem datas'],
-      ])}</div>`).join('')
+      ])}${acoesEtapa(obra, e)}</div>`).join('')
       || '<div class="vazio">Nenhuma etapa cadastrada.</div>'}
   </div>
   ${orc.length ? `<h2>Orçamento previsto × realizado</h2>
@@ -1408,24 +1759,24 @@ async function vObraDetalhe() {
     ${orc.map((i) => `<tr><td>${esc(i.categoria)}</td><td>${brl(i.valorPrevisto)}</td><td>${brl(i.realizado)}</td><td>${brl(i.diferenca)}</td></tr>`).join('')}</table>` : ''}
   <h2>Diário e fotos</h2><div class="grade">
     ${diario.itens.map((x) => `<div class="cartao">${x.foto ? `<img class="foto" src="/uploads/${esc(x.foto)}" alt="Foto da obra">` : ''}
-      ${dadosLinhas([['Data', esc(x.data)], ['Responsável', esc(x.autorNome)]])}<p class="descricao">${esc(x.concluidoHoje)}</p></div>`).join('')
+      ${dadosLinhas([['Data', esc(x.data)], ['Responsável', esc(x.autorNome)]])}<p class="descricao">${esc(x.concluidoHoje)}</p>${acoesRegistro('diario', x)}</div>`).join('')
       || '<div class="vazio">Nenhum diário ainda.</div>'}
   </div>
   <h2>Medições</h2><div class="grade">
     ${medicoes.itens.filter((m) => m.obraId === obra.id).map((m) => `<div class="cartao"><h3>${esc(m.titulo)}</h3>
-      <div class="valor">${brl(m.valor)}</div><div class="chips"><span class="selo pendente">${esc(rotuloStatus(m.status))}</span></div></div>`).join('')
+      <div class="valor">${brl(m.valor)}</div><div class="chips"><span class="selo pendente">${esc(rotuloStatus(m.status))}</span></div>${acoesRegistro('medicoes', m)}</div>`).join('')
       || '<div class="vazio">Nenhuma medição ainda.</div>'}
   </div>
   <h2>Tarefas</h2><div class="grade">
     ${tarefas.itens.filter((t) => t.obraId === obra.id).map((t) => `<div class="cartao"><h3>${esc(t.titulo)}</h3>
       ${dadosLinhas([['Responsável', esc(t.responsavel || '—')], ['Prazo', esc(t.prazo || '—')]])}
-      <div class="chips"><span class="selo ${t.status === 'concluida' ? 'aprovada' : 'pendente'}">${esc(rotuloStatus(t.status))}</span></div></div>`).join('')
+      <div class="chips"><span class="selo ${t.status === 'concluida' ? 'aprovada' : 'pendente'}">${esc(rotuloStatus(t.status))}</span></div>${acoesRegistro('tarefas', t)}</div>`).join('')
       || '<div class="vazio">Nenhuma tarefa ainda.</div>'}
   </div>
   <h2>Documentos</h2><div class="grade">
     ${documentos.itens.filter((d) => d.obraId === obra.id).map((d) => `<div class="cartao"><h3>${esc(d.titulo)}</h3>
       ${dadosLinhas([['Tipo', esc(rotuloStatus(d.tipo || '—'))]])}
-      ${d.arquivo ? `<a class="btn" href="/uploads/${esc(d.arquivo)}" target="_blank" rel="noopener">Abrir arquivo</a>` : ''}</div>`).join('')
+      ${d.arquivo ? `<a class="btn" href="/uploads/${esc(d.arquivo)}" target="_blank" rel="noopener">Abrir arquivo</a>` : ''}${acoesRegistro('documentos', d)}</div>`).join('')
       || '<div class="vazio">Nenhum documento ainda.</div>'}
   </div>`);
   document.getElementById('voltar').onclick = () => { view = 'obras'; renderApp(); };
@@ -1463,6 +1814,7 @@ async function vCrm() {
       ${descricaoHtml(i.observacoes)}
       ${can('crm', 'edit') ? `<div class="linha"><select data-funil="${i.id}">${FUNIL.map(([v, l]) => `<option value="${v}" ${v === etapa ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <button class="secundario" data-converter="${i.id}">Virar cliente + proposta</button></div>` : ''}
+      ${acoesRegistro('oportunidades', i)}
     </div>`).join('')}</div>`; }).join('') || '<div class="vazio"><span class="vazio-icone">◎</span>Nenhuma oportunidade ainda.</div>'}`);
   const f = document.getElementById('f');
   if (f) f.onsubmit = async (e) => { e.preventDefault(); await api('/api/oportunidades', { method: 'POST', body: formData(f) }); vCrm(); };
@@ -1494,7 +1846,9 @@ async function vCronograma() {
         <div class="gantt-hoje" style="left:${pos(d.hoje)}%"></div></div>
       <div class="gantt-info"><strong>${i.percentual}% feito</strong>${i.percentualPrevisto !== null ? `<br><span class="muted">${i.percentualPrevisto}% previsto</span>` : ''}
         ${i.atrasada ? `<br><span class="selo recusada">${i.atrasoDias} dia(s) de atraso</span>` : ''}
-        <br><span class="muted">${esc(i.dataInicio || '')} → ${esc(i.dataFim || '')}</span></div></div>`;
+        <br><span class="muted">${esc(i.dataInicio || '')} → ${esc(i.dataFim || '')}</span>
+        ${i.nome.startsWith('Tarefa: ') ? acoesRegistro('tarefas', { id: i.etapaId, titulo: i.nome.slice(8), responsavel: i.responsavel, obraId: i.obraId, prazo: i.dataFim, status: i.status })
+          : acoesEtapa({ id: i.obraId }, { id: i.etapaId, nome: i.nome, percentual: i.percentual, responsavel: i.responsavel, status: i.status, dataInicio: i.dataInicio, dataFim: i.dataFim, dependeDeNome: i.dependeDeNome })}</div></div>`;
   }).join('') || '<p class="muted">Cadastre etapas com datas nas obras para ver o Gantt.</p>'}</div>`);
 }
 
@@ -1531,6 +1885,7 @@ async function vQualidade() {
     ${descricaoHtml(p.descricao, 'Detalhes')}
     <div class="chips"><span class="selo pendente">${esc(rotuloStatus(p.status))}</span></div>
     ${can('qualidade', 'edit') ? `<div style="margin-top:.6rem"><button data-pendencia="${p.id}">Concluir</button></div>` : ''}
+    ${acoesRegistro('pendencias', p)}
   </div>`).join('') || '<div class="vazio">Nenhuma pendência aberta. 🎉</div>'}</div>
   <h2>Checklists realizados</h2><div class="grade">
   ${checks.itens.map((c) => { const nc = (c.itens || []).filter((i) => i.resultado === 'nao_conforme').length;
@@ -1542,7 +1897,8 @@ async function vQualidade() {
       ['Responsável', esc(c.responsavel || '—')],
     ])}
     ${detalhesHtml('Itens verificados', `<ul class="lista-alertas">${(c.itens || []).map((i) => `<li>${i.resultado === 'conforme' ? '✅' : i.resultado === 'nao_conforme' ? '❌' : '➖'} ${esc(i.descricao)}${i.observacao ? `<br><span class="muted">${esc(i.observacao)}</span>` : ''}</li>`).join('')}</ul>`)}
-    ${nc ? `<span class="selo recusada">${nc} não conformidade(s)</span>` : '<span class="selo aprovada">tudo conforme</span>'}</div>`; }).join('')
+    ${nc ? `<span class="selo recusada">${nc} não conformidade(s)</span>` : '<span class="selo aprovada">tudo conforme</span>'}
+    ${acoesRegistro('checklists', c)}</div>`; }).join('')
     || '<div class="vazio">Nenhum checklist ainda.</div>'}</div>`);
   const f = document.getElementById('f');
   if (f) f.onsubmit = async (e) => {
@@ -1602,6 +1958,7 @@ async function vContratos() {
       <label>Impacto no prazo (dias)<input name="prazoDias" type="number"></label>
       <label>Data<input name="data" type="date"></label></div>
       <button class="secundario">Registrar aditivo</button></form>` : ''}
+    ${acoesRegistro('contratos', c)}
   </div>`; }).join('') || '<div class="vazio"><span class="vazio-icone">✒</span>Nenhum contrato ainda.</div>'}</div>`);
   const f = document.getElementById('f');
   if (f) f.onsubmit = async (e) => { e.preventDefault(); await api('/api/contratos', { method: 'POST', body: formData(f) }); vContratos(); };
@@ -1641,6 +1998,7 @@ async function vComposicoes() {
       ['Preço unitário', brl(i.precoUnitario)],
       ['Subtotal', brl(Number(i.coeficiente) * Number(i.precoUnitario))],
     ])}</div>`).join('')) : ''}
+    ${acoesRegistro('composicoes', c)}
   </div>`).join('') || '<div class="vazio"><span class="vazio-icone">Σ</span>Nenhuma composição ainda.</div>'}</div>`);
   const numBr = (v) => Number(String(v || '0').replace(/\./g, '').replace(',', '.')) || 0;
   const f = document.getElementById('f');
@@ -1664,6 +2022,7 @@ async function vComposicoes() {
 
 async function vIndicadores() {
   const d = await api('/api/indicadores');
+  const metasItens = can('financeiro', 'edit') ? (await api('/api/metas').catch(() => ({ itens: [] }))).itens : [];
   const emp = d.empresa || {};
   const semBase = '<span class="muted">sem base suficiente</span>';
   content(`<h2>Indicadores (BI)</h2>
@@ -1689,7 +2048,10 @@ async function vIndicadores() {
     <label>Margem (%)<input name="margemMeta" type="number" step="0.01"></label></div>
     <div class="linha"><label>Caixa/saldo (R$)<input name="caixaMeta" type="number" step="0.01"></label>
     <label>Obras ativas<input name="obrasMeta" type="number" min="0"></label></div>
-    <button>Salvar meta do mês</button></form>` : ''}
+    <button>Salvar meta do mês</button></form>
+  ${metasItens.length ? `<div class="grade">${metasItens.map((m) => `<div class="cartao"><h3>Meta de ${esc(m.mes)}</h3>
+    ${dadosGrade([['Receita', brl(m.receitaMeta)], ['Margem', `${esc(m.margemMeta || 0)}%`], ['Caixa', brl(m.caixaMeta)], ['Obras ativas', esc(m.obrasMeta || 0)]])}
+    ${acoesRegistro('metas', m)}</div>`).join('')}</div>` : ''}` : ''}
   <div class="grade" style="margin-top:1rem">
     <div class="cartao"><h3>Propostas</h3><div class="valor">${d.propostas.taxaConversaoPercentual === null ? '—' : d.propostas.taxaConversaoPercentual + '%'}</div>
       <p class="valor-rotulo">Taxa de conversão</p>${dadosGrade([['Ganhas', `${d.propostas.ganhas}<small>${brl(d.propostas.valorGanho)}</small>`], ['Perdidas', `${d.propostas.perdidas}<small>${brl(d.propostas.valorPerdido)}</small>`], ['Pendentes', d.propostas.pendentes]])}</div>
@@ -1780,7 +2142,7 @@ async function vCadastro(tipo) {
       i.desempenho ? ['Lead time médio', i.desempenho.leadTimeMedioDias === null ? 'Sem entrega registrada' : `${i.desempenho.leadTimeMedioDias} dia(s)`] : null,
       i.desempenho && i.desempenho.atrasoMedioDias !== null ? ['Atraso médio', `${i.desempenho.atrasoMedioDias} dia(s)`] : null,
       i.desempenho && i.desempenho.entregasNoPrazoPercentual !== null && i.desempenho.entregasNoPrazoPercentual !== undefined ? ['Entregas no prazo', `${i.desempenho.entregasNoPrazoPercentual}%`] : null,
-    ])}</div>`).join('')
+    ])}${descricaoHtml(i.observacoes)}${acoesRegistro(tipo, i)}</div>`).join('')
     || '<div class="vazio"><span class="vazio-icone">▣</span>Nenhum cadastro ainda.</div>'}</div>`);
   const f = document.getElementById('f');
   if (f) f.onsubmit = async (e) => { e.preventDefault(); await api(`/api/${tipo}`, { method: 'POST', body: formData(f) }); vCadastro(tipo); };
@@ -1820,6 +2182,7 @@ async function vPosvenda() {
     ${can('posvenda', 'edit') && i.status !== 'concluida' ? `<form class="concluir-assistencia" data-id="${i.id}">
       <label>NPS após entrega (0 a 10, opcional)<input name="nps" type="number" min="0" max="10"></label>
       <button>Concluir chamado</button></form>` : ''}
+    ${acoesRegistro('assistencias', i)}
   </div>`).join('') || '<div class="vazio"><span class="vazio-icone">★</span>Nenhum chamado de pós-venda ainda.</div>'}</div>`);
   const f = document.getElementById('f');
   if (f) f.onsubmit = async (e) => { e.preventDefault(); await api('/api/assistencias', { method: 'POST', body: formData(f) }); vPosvenda(); };
@@ -1866,7 +2229,11 @@ async function vRh() {
   ${presencas.itens.length ? `<h2>Presenças recentes</h2><div class="grade">
     ${presencas.itens.slice(-12).reverse().map((x) => `<div class="cartao"><h3>${esc(x.nome)}</h3>
       ${dadosLinhas([['Data', esc(x.data)], x.obraId ? ['Obra', esc(obraNome(x.obraId))] : null])}
-      <div class="chips"><span class="selo ${x.status === 'presente' ? 'aprovada' : x.status === 'falta' ? 'recusada' : 'pendente'}">${esc(rotuloStatus(x.status))}</span></div></div>`).join('')}</div>` : ''}
+      <div class="chips"><span class="selo ${x.status === 'presente' ? 'aprovada' : x.status === 'falta' ? 'recusada' : 'pendente'}">${esc(rotuloStatus(x.status))}</span></div>${acoesRegistro('presencas', x)}</div>`).join('')}</div>` : ''}
+  ${rhDocs.itens.length ? `<h2>Documentos da equipe</h2><div class="grade">
+    ${rhDocs.itens.map((d) => `<div class="cartao"><h3>${esc(d.nome)} — ${esc(d.tipo)}</h3>
+      ${dadosLinhas([d.validade ? ['Validade', esc(d.validade)] : null, d.status ? ['Status', esc(rotuloStatus(d.status))] : null])}
+      ${descricaoHtml(d.observacoes)}${acoesRegistro('rhDocumentos', d)}</div>`).join('')}</div>` : ''}
   <h2>Fichas da equipe</h2>
   <div class="grade">${itens.map((i) => `<div class="cartao"><h3>${esc(i.nome)}</h3>
     ${dadosLinhas([
@@ -1884,6 +2251,7 @@ async function vRh() {
       <div class="linha"><label>Desligamento<input name="desligamento" type="date" value="${esc(i.desligamento || '')}"></label>
       <label>Motivo<input name="motivoDesligamento" value="${esc(i.motivoDesligamento || '')}"></label></div>
       <button class="secundario">Salvar ficha</button></form>` : ''}
+    ${acoesRegistro('rh', i)}
   </div>`).join('') || '<div class="vazio"><span class="vazio-icone">⚑</span>Nenhuma ficha ainda.</div>'}</div>`);
   const f = document.getElementById('f');
   if (f) f.onsubmit = async (e) => { e.preventDefault(); await api('/api/rh', { method: 'POST', body: formData(f) }); vRh(); };
@@ -1941,13 +2309,16 @@ async function vUsuarios() {
     ${dadosLinhas([['E-mail', esc(u.email)], ['Cargo', esc(ROLE_LABELS[u.cargo] || u.cargo)]])}
     ${chipsHtml([{ texto: u.ativo ? 'Ativo' : 'Desativado', classe: u.ativo ? 'aprovada' : 'recusada' }])}
     <form class="editar-usuario" data-id="${u.id}">
+      <label>Nome<input name="nome" value="${esc(u.nome)}" required></label>
+      <label>E-mail (login)<input name="email" type="email" value="${esc(u.email)}" required></label>
       <label>Cargo<select name="cargo">${meta.roles.map((r) => `<option value="${r}" ${r === u.cargo ? 'selected' : ''}>${ROLE_LABELS[r]}</option>`).join('')}</select></label>
       <details><summary>Permissões</summary>${permCheckboxes(`u${u.id}`, u.permissoes)}</details>
       <details><summary>Obras atribuídas</summary>${obraCheckboxes(`u${u.id}`, u.obraIds || [])}</details>
       <label class="check"><input type="checkbox" name="ativo" ${u.ativo ? 'checked' : ''}> Acesso ativo</label>
       <label>Nova senha (opcional)<input name="senha" type="text" placeholder="deixe vazio para manter"></label>
       <button class="secundario">Salvar acessos</button>
-    </form><button class="botao-texto reset-senha" data-id="${u.id}">Gerar link de nova senha</button><p class="muted reset-link"></p></div>`).join('')}</div>`);
+    </form><button class="botao-texto reset-senha" data-id="${u.id}">Gerar link de nova senha</button><p class="muted reset-link"></p>
+    ${me.cargo === 'dono' && u.id !== me.id ? `<button type="button" class="perigo excluir-usuario" data-id="${u.id}">Excluir login</button>` : ''}</div>`).join('')}</div>`);
   document.getElementById('fconvite').onsubmit = async (e) => {
     e.preventDefault(); const form = e.target; const d = formData(form);
     try {
@@ -1967,6 +2338,13 @@ async function vUsuarios() {
       } catch (err) { showError(err); }
     };
   });
+  document.querySelectorAll('.excluir-usuario').forEach((b) => {
+    b.onclick = async () => {
+      if (!confirm('Excluir este login? A pessoa perde o acesso na hora.')) return;
+      try { await api(`/api/usuarios/${b.dataset.id}`, { method: 'DELETE' }); showOk('Login excluído.'); vUsuarios(); }
+      catch (err) { showError(err); }
+    };
+  });
   const cargoSel = document.getElementById('cargoSel');
   cargoSel.onchange = () => { document.getElementById('permsNovo').innerHTML = permCheckboxes('novo', meta.rolePerms[cargoSel.value]); };
   document.getElementById('f').onsubmit = async (e) => {
@@ -1979,7 +2357,7 @@ async function vUsuarios() {
   document.querySelectorAll('form.editar-usuario').forEach((form) => {
     form.onsubmit = async (e) => {
       e.preventDefault(); const d = formData(form); const prefix = `u${form.dataset.id}`;
-      const body = { cargo: d.cargo, permissoes: readPerms(form, prefix), obraIds: readObras(form, prefix), ativo: !!form.querySelector('[name=ativo]').checked };
+      const body = { nome: d.nome, email: d.email, cargo: d.cargo, permissoes: readPerms(form, prefix), obraIds: readObras(form, prefix), ativo: !!form.querySelector('[name=ativo]').checked };
       if (d.senha) body.senha = d.senha;
       try { await api(`/api/usuarios/${form.dataset.id}`, { method: 'PATCH', body }); showOk('Acessos atualizados.'); vUsuarios(); }
       catch (err) { showError(err); }

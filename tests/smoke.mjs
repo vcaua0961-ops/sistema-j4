@@ -376,6 +376,77 @@ check('financeiro mobile: primeira tela sem despejo de blocos empilhados',
   && stylesCss.includes('.fin-menu-item') && stylesCss.includes('.fin-voltar')
   && stylesCss.includes('.fin-item-valor'));
 
+// Editar tudo: botão Editar/Excluir em todos os setores, tela própria com voltar.
+check('editar tudo: editor abrir/voltar e ações em todos os setores no front-end',
+  appJsMapa.includes('function acoesRegistro') && appJsMapa.includes('data-editar')
+  && appJsMapa.includes('data-excluir-registro') && appJsMapa.includes('Editar ${esc(cfg.titulo')
+  && appJsMapa.includes("id=\"editor-voltar\"") && appJsMapa.includes('data-fin-marcar-pago')
+  && ['propostas', 'obras', 'diario', 'compras', 'lancamentos', 'contasBancarias', 'estoque', 'cotacoes',
+    'tarefas', 'medicoes', 'documentos', 'orcamento', 'composicoes', 'oportunidades', 'contratos',
+    'checklists', 'pendencias', 'assistencias', 'rh', 'presencas', 'rhDocumentos', 'metas']
+    .every((c) => appJsMapa.includes(`acoesRegistro('${c}'`))
+  && appJsMapa.includes("acoesRegistro(tipo, i)") && appJsMapa.includes('acoesEtapa')
+  && stylesCss.includes('.acoes-registro'));
+
+// Financeiro editável por quem tem editar; somente leitura é recusado no servidor.
+r = await dono('/api/usuarios', { method: 'POST', body: { nome: 'Financeira Teste', email: 'fin@teste.local', senha: 'senha-fin-123', cargo: 'financeiro' } });
+check('usuária financeiro criada para testar edição', r.status === 201);
+const financeira = client();
+r = await financeira('/api/login', { method: 'POST', body: { email: 'fin@teste.local', senha: 'senha-fin-123' } });
+check('financeiro loga', r.status === 200);
+r = await financeira('/api/lancamentos', { method: 'POST', body: { tipo: 'despesa', descricao: 'Lançamento editável', valor: 100, vencimento: '2026-12-20', status: 'pendente' } });
+check('financeiro cria lançamento', r.status === 201);
+const lancEditId = r.data.item.id;
+r = await financeira(`/api/lancamentos/${lancEditId}`, { method: 'PATCH', body: { descricao: 'Lançamento editado', tipo: 'receita', valor: 250.5, obraId: obraA.id, categoria: 'Medição', competencia: '2026-12-01', vencimento: '2026-12-25', status: 'pago', pagoEm: '2026-12-09', natureza: 'opex', comportamento: 'variavel', recorrente: 'sim', observacoes: 'Editado no sistema' } });
+check('financeiro edita lançamento completo (descrição/tipo/valor/obra/datas/situação/classificação)',
+  r.status === 200 && r.data.item.descricao === 'Lançamento editado' && r.data.item.tipo === 'receita'
+  && r.data.item.valor === 250.5 && r.data.item.obraId === obraA.id && r.data.item.status === 'pago'
+  && r.data.item.pagoEm === '2026-12-09' && r.data.item.recorrente === 'sim', JSON.stringify(r.data));
+r = await dono('/api/usuarios', { method: 'POST', body: { nome: 'Só Leitura', email: 'leitura@teste.local', senha: 'senha-leitura-123', cargo: 'financeiro',
+  permissoes: { financeiro: { view: true, edit: false }, propostas: { view: true, edit: false } } } });
+check('usuário somente leitura criado', r.status === 201);
+const leitura = client();
+r = await leitura('/api/login', { method: 'POST', body: { email: 'leitura@teste.local', senha: 'senha-leitura-123' } });
+check('somente leitura loga', r.status === 200);
+r = await leitura(`/api/lancamentos/${lancEditId}`, { method: 'PATCH', body: { valor: 1 } });
+check('somente leitura não edita lançamento (403)', r.status === 403);
+r = await leitura(`/api/lancamentos/${lancEditId}`, { method: 'DELETE' });
+check('somente leitura não exclui lançamento (403)', r.status === 403);
+r = await financeira(`/api/lancamentos/${lancEditId}`, { method: 'DELETE' });
+check('quem tem editar no financeiro exclui lançamento', r.status === 200);
+r = await financeira('/api/lancamentos');
+check('lançamento excluído some da lista', !r.data.itens.some((l) => l.id === lancEditId));
+
+// Amostras de edição em outros setores + especiais (diário, etapa, meta, login).
+r = await dono('/api/clientes', { method: 'POST', body: { nome: 'Cliente Editável' } });
+const clienteEditId = r.data.item.id;
+r = await dono(`/api/clientes/${clienteEditId}`, { method: 'PATCH', body: { nome: 'Cliente Editado', telefone: '11999990000' } });
+check('cliente editável', r.status === 200 && r.data.item.nome === 'Cliente Editado');
+r = await dono(`/api/clientes/${clienteEditId}`, { method: 'DELETE' });
+check('cliente excluível por quem edita', r.status === 200);
+r = await dono('/api/diario');
+const diarioEdit = r.data.itens.find((d) => d.obraId === obraA.id);
+r = await encarregado(`/api/diario/${diarioEdit.id}`, { method: 'PATCH', body: { concluidoHoje: 'Fundação pronta (editado pelo autor)' } });
+check('autor edita o próprio diário', r.status === 200 && r.data.item.concluidoHoje.includes('editado pelo autor'));
+r = await dono(`/api/obras/${obraA.id}/etapas`, { method: 'POST', body: { nome: 'Etapa temporária', percentual: 10 } });
+const etapaTempId = r.data.item.id;
+r = await dono(`/api/obras/${obraA.id}/etapas/${etapaTempId}`, { method: 'PATCH', body: { nome: 'Etapa temporária editada', percentual: 55 } });
+check('etapa editável', r.status === 200 && r.data.item.percentual === 55);
+r = await dono(`/api/obras/${obraA.id}/etapas/${etapaTempId}`, { method: 'DELETE' });
+check('etapa excluível', r.status === 200);
+r = await dono('/api/metas', { method: 'POST', body: { mes: '2099-01', receitaMeta: 1000 } });
+const metaTempId = r.data.item.id;
+r = await dono('/api/metas', { method: 'POST', body: { mes: '2099-01', receitaMeta: 2000 } });
+check('meta do mesmo mês atualiza sem duplicar', r.status === 200 && r.data.item.id === metaTempId && r.data.item.receitaMeta === 2000);
+r = await dono(`/api/metas/${metaTempId}`, { method: 'DELETE' });
+check('meta excluível', r.status === 200);
+r = await dono('/api/usuarios');
+const leituraUser = r.data.itens.find((u) => u.email === 'leitura@teste.local');
+r = await dono(`/api/usuarios/${leituraUser.id}`, { method: 'PATCH', body: { nome: 'Só Leitura Editado', email: 'leitura2@teste.local' } });
+check('login editável (nome/e-mail)', r.status === 200 && r.data.item.email === 'leitura2@teste.local');
+r = await dono(`/api/usuarios/${leituraUser.id}`, { method: 'DELETE' });
+check('dono exclui login de funcionário', r.status === 200);
+
 r = await encarregado('/api/obras');
 check('mapa perto da obra: encarregado só recebe obra atribuída para o seletor',
   r.status === 200 && r.data.itens.length === 1 && r.data.itens[0].id === obraA.id

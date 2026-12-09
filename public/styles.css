@@ -353,3 +353,5 @@ body.menu-aberto{overflow:hidden}
   .fin-menu-item,.fin-item{min-height:68px;padding:.9rem 1rem}
   .fin-cabecalho h2{font-size:1.55rem}
 }
+.acoes-registro{margin-top:.7rem}
+.acoes-registro button{flex:1}

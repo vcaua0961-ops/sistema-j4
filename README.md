@@ -82,6 +82,13 @@ permissões por módulo e obras de cada um.
   claro. Saldo e demais valores são apresentados de forma neutra.
 - **RH:** ficha do funcionário, obra atual e avaliação da equipe (a presença do
   dia vem do diário do encarregado).
+- **Editar tudo no sistema:** praticamente todo registro (lançamento, obra,
+  etapa, proposta, cliente, fornecedor, compra, estoque, cotação, tarefa,
+  medição, documento, orçamento, composição, CRM, contrato, checklist,
+  pendência, pós-venda, RH, presença, meta, conta bancária e diário) tem
+  **Editar/Excluir** no cartão/detalhe, abrindo tela própria com Voltar.
+  Quem só visualiza não vê os botões e o servidor recusa a edição; excluir
+  obra/login continua só do dono.
 - **Financeiro:** contas a pagar/receber por obra, fluxo de caixa calculado dos
   lançamentos (realizado e previsto) e **conciliação com extrato Santander
   Empresas via importação de arquivo OFX** (baixado do internet banking).

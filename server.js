@@ -1326,7 +1326,7 @@ const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
 const validEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 
 const COLLECTIONS = {
-  propostas: { module: 'propostas', fields: ['clienteId', 'clienteNome', 'titulo', 'descricao', 'valor', 'status', 'validade'], numbers: ['valor'] },
+  propostas: { module: 'propostas', fields: ['clienteId', 'clienteNome', 'titulo', 'descricao', 'valor', 'status', 'validade', 'observacoes'], numbers: ['valor'] },
   clientes: { module: 'clientes', fields: ['nome', 'documento', 'telefone', 'email', 'endereco', 'observacoes'], numbers: [] },
   fornecedores: { module: 'fornecedores', fields: ['nome', 'documento', 'telefone', 'email', 'categoria', 'observacoes'], numbers: [] },
   obras: { module: 'obras', fields: ['nome', 'clienteId', 'clienteNome', 'endereco', 'responsavel', 'status', 'dataInicio', 'dataPrevisao', 'orcamento', 'progresso', 'areaM2', 'observacoes'], numbers: ['orcamento', 'progresso', 'areaM2'] },
@@ -1337,7 +1337,7 @@ const COLLECTIONS = {
   cotacoes: { module: 'cotacoes', fields: ['obraId', 'compraId', 'item', 'fornecedorId', 'fornecedorNome', 'valor', 'prazoDias', 'condicoes', 'status', 'observacoes'], numbers: ['valor', 'prazoDias'] },
   tarefas: { module: 'tarefas', fields: ['titulo', 'descricao', 'responsavel', 'obraId', 'prazo', 'prioridade', 'status'], numbers: [] },
   medicoes: { module: 'medicoes', fields: ['obraId', 'titulo', 'periodo', 'data', 'percentual', 'valor', 'retencaoPercentual', 'retencaoValor', 'impostosValor', 'descontosValor', 'valorLiquido', 'garantiaMeses', 'garantiaAte', 'status', 'observacoes'], numbers: ['percentual', 'valor', 'retencaoPercentual', 'retencaoValor', 'impostosValor', 'descontosValor', 'valorLiquido', 'garantiaMeses'] },
-  documentos: { module: 'documentos', fields: ['obraId', 'titulo', 'tipo', 'numero', 'responsavel', 'validade', 'statusDocumento', 'revisao', 'observacoes'], numbers: [] },
+  documentos: { module: 'documentos', fields: ['obraId', 'titulo', 'tipo', 'numero', 'responsavel', 'validade', 'statusDocumento', 'revisao', 'observacoes', 'valor', 'arquivoNome'], numbers: ['valor'] },
   orcamento: { module: 'orcamento', fields: ['obraId', 'categoria', 'descricao', 'composicaoId', 'codigo', 'unidade', 'quantidade', 'precoUnitario', 'bdiPercentual', 'valorPrevisto'], numbers: ['quantidade', 'precoUnitario', 'bdiPercentual', 'valorPrevisto'] },
   composicoes: { module: 'composicoes', fields: ['codigo', 'nome', 'unidade', 'fonte', 'observacoes'], numbers: [] },
   oportunidades: { module: 'crm', fields: ['nome', 'contato', 'email', 'telefone', 'origem', 'responsavel', 'valor', 'etapaFunil', 'proximoFollowUp', 'clienteId', 'propostaId', 'observacoes'], numbers: ['valor'] },
@@ -2605,8 +2605,26 @@ async function handleApiInterno(req, res, url) {
       await save();
       return sendJson(res, 201, { link: `${origemPublica(req)}/app?redefinir=${encodeURIComponent(token)}`, expiraEm: new Date(Date.now() + 60 * 60 * 1000).toISOString() });
     }
+    if (method === 'DELETE') {
+      if (user.cargo !== 'dono') return fail(res, 403, 'Só o dono exclui login de funcionário.');
+      if (alvo.id === user.id) return fail(res, 400, 'Você não pode excluir o próprio login.');
+      store.users = store.users.filter((u) => u.id !== alvo.id);
+      store.sessions = store.sessions.filter((sess) => sess.userId !== alvo.id);
+      audit(user, 'usuario.excluir', `Excluiu o login de ${alvo.nome}.`);
+      await save();
+      return sendJson(res, 200, { ok: true });
+    }
     if (method === 'PATCH') {
-      if (body.nome !== undefined) alvo.nome = str(body.nome, 120);
+      if (body.nome !== undefined) {
+        if (!str(body.nome, 120)) return fail(res, 400, 'Informe o nome do funcionário.');
+        alvo.nome = str(body.nome, 120);
+      }
+      if (body.email !== undefined) {
+        const email = str(body.email, 160).toLowerCase();
+        if (!validEmail(email)) return fail(res, 400, 'Informe um e-mail válido.');
+        if (store.users.some((u) => u.id !== alvo.id && u.email === email)) return fail(res, 409, 'Já existe usuário com esse e-mail.');
+        alvo.email = email;
+      }
       if (body.cargo !== undefined && ROLES.includes(body.cargo)) alvo.cargo = body.cargo;
       if (body.permissoes !== undefined) alvo.permissoes = normalizePerms(body.permissoes, alvo.cargo);
       if (body.obraIds !== undefined) alvo.obraIds = Array.isArray(body.obraIds) ? body.obraIds.filter((id) => db.obras.some((o) => o.id === id)) : [];
@@ -2630,6 +2648,7 @@ async function handleApiInterno(req, res, url) {
     if (!can(user, 'obras', 'edit')) return fail(res, 403, 'Sem permissão para editar obras/etapas.');
     const obra = db.obras.find((o) => o.id === parts[2]);
     if (!obra) return fail(res, 404, 'Obra não encontrada.');
+    if (!canAccessObra(user, obra.id)) return fail(res, 403, 'Você só acessa as obras atribuídas a você.');
     obra.etapas = obra.etapas || [];
     if (method === 'POST') {
       const etapa = { id: uid(), nome: str(body.nome, 160), percentual: Math.min(100, Math.max(0, num(body.percentual))), responsavel: str(body.responsavel, 120), dataInicio: str(body.dataInicio, 10), dataFim: str(body.dataFim, 10), status: str(body.status, 60) || 'em andamento', dependeDeId: str(body.dependeDeId, 80), dependeDeNome: str(body.dependeDeNome, 160) };
@@ -2651,10 +2670,20 @@ async function handleApiInterno(req, res, url) {
       if (body.status !== undefined) etapa.status = str(body.status, 60);
       if (body.dependeDeId !== undefined) etapa.dependeDeId = str(body.dependeDeId, 80);
       if (body.dependeDeNome !== undefined) etapa.dependeDeNome = str(body.dependeDeNome, 160);
+      if (!etapa.nome) return fail(res, 400, 'Informe o nome da etapa/escopo.');
       syncObraProgresso(obra);
       audit(user, 'obra.etapa.alterar', `${obra.nome}: etapa "${etapa.nome}" em ${etapa.percentual}%.`);
       await save();
       return sendJson(res, 200, { item: etapa, obra });
+    }
+    if (method === 'DELETE') {
+      const etapa = obra.etapas.find((e) => e.id === parts[4]);
+      if (!etapa) return fail(res, 404, 'Etapa não encontrada.');
+      obra.etapas = obra.etapas.filter((e) => e.id !== etapa.id);
+      syncObraProgresso(obra);
+      audit(user, 'obra.etapa.excluir', `${obra.nome}: excluiu a etapa "${etapa.nome}".`);
+      await save();
+      return sendJson(res, 200, { ok: true, obra });
     }
   }
 
@@ -2692,6 +2721,43 @@ async function handleApiInterno(req, res, url) {
     }
   }
 
+  if (parts[1] === 'diario' && parts[2] && ['PATCH', 'DELETE'].includes(method)) {
+    if (!can(user, 'diario', 'edit')) return fail(res, 403, 'Sem permissão para editar o diário.');
+    const entrada = db.diario.find((d) => d.id === parts[2]);
+    if (!entrada) return fail(res, 404, 'Registro do diário não encontrado.');
+    if (!canAccessObra(user, entrada.obraId)) return fail(res, 403, 'Você só acessa as obras atribuídas a você.');
+    if (!(user.cargo === 'dono' || user.cargo === 'engenheiro' || entrada.autorId === user.id)) {
+      return fail(res, 403, 'Só quem lançou, o engenheiro ou o dono editam este diário.');
+    }
+    if (method === 'DELETE') {
+      db.diario = db.diario.filter((d) => d.id !== entrada.id);
+      audit(user, 'diario.excluir', `Excluiu diário de ${entrada.data}.`);
+      await save();
+      return sendJson(res, 200, { ok: true });
+    }
+    const obraDestino = body.obraId !== undefined ? db.obras.find((o) => o.id === body.obraId) : db.obras.find((o) => o.id === entrada.obraId);
+    if (!obraDestino) return fail(res, 400, 'Selecione uma obra válida.');
+    if (!canAccessObra(user, obraDestino.id)) return fail(res, 403, 'Você só acessa as obras atribuídas a você.');
+    for (const campo of ['etapaId', 'etapaNome', 'data', 'concluidoHoje', 'atividades', 'clima', 'equipePresente', 'equipePorFuncao', 'equipamentos', 'ocorrencias']) {
+      if (body[campo] !== undefined) entrada[campo] = str(body[campo], campo === 'data' || campo === 'etapaId' ? 80 : 2000);
+    }
+    entrada.obraId = obraDestino.id;
+    if (body.percentualEtapa !== undefined) {
+      entrada.percentualEtapa = body.percentualEtapa === '' || body.percentualEtapa === null ? null : Math.min(100, Math.max(0, num(body.percentualEtapa)));
+    }
+    if (body.fotoDataUrl) entrada.foto = savePhoto(body.fotoDataUrl);
+    if (body.removerFoto) entrada.foto = null;
+    if (!entrada.concluidoHoje && !entrada.foto) return fail(res, 400, 'Descreva o concluído do dia ou envie uma foto.');
+    if (entrada.etapaId && entrada.percentualEtapa !== null && entrada.percentualEtapa !== undefined) {
+      const etapa = (obraDestino.etapas || []).find((e) => e.id === entrada.etapaId);
+      if (etapa) { etapa.percentual = entrada.percentualEtapa; entrada.etapaNome = etapa.nome; syncObraProgresso(obraDestino); }
+    }
+    entrada.alteradoEm = now(); entrada.alteradoPor = user.nome;
+    audit(user, 'diario.alterar', `${obraDestino.nome}: alterou diário de ${entrada.data}.`);
+    await save();
+    return sendJson(res, 200, { item: entrada });
+  }
+
   /* Financeiro: extrato OFX + conciliação */
   if (parts[1] === 'financeiro' && parts[2] === 'ofx' && method === 'POST') {
     if (!can(user, 'financeiro', 'edit')) return fail(res, 403, 'Sem permissão para importar extrato.');
@@ -2723,6 +2789,37 @@ async function handleApiInterno(req, res, url) {
     audit(user, 'financeiro.conciliar', `Conciliou "${tx.descricao}" com "${lanc.descricao}".`);
     await save();
     return sendJson(res, 200, { ok: true });
+  }
+  if (parts[1] === 'financeiro' && parts[2] === 'desconciliar' && method === 'POST') {
+    if (!can(user, 'financeiro', 'edit')) return fail(res, 403, 'Sem permissão para conciliar.');
+    const tx = db.transacoesBanco.find((x) => x.id === body.transacaoId);
+    if (!tx) return fail(res, 404, 'Transação não encontrada.');
+    const lanc = tx.lancamentoId ? db.lancamentos.find((x) => x.id === tx.lancamentoId) : null;
+    if (lanc && lanc.conciliadoCom === tx.id) lanc.conciliadoCom = null;
+    tx.conciliada = false; tx.lancamentoId = null;
+    audit(user, 'financeiro.desconciliar', `Desfez a conciliação de "${tx.descricao}".`);
+    await save();
+    return sendJson(res, 200, { ok: true });
+  }
+  if (parts[1] === 'financeiro' && parts[2] === 'extrato' && parts[3] && ['PATCH', 'DELETE'].includes(method)) {
+    if (!can(user, 'financeiro', 'edit')) return fail(res, 403, 'Sem permissão para editar o extrato.');
+    const tx = db.transacoesBanco.find((x) => x.id === parts[3]);
+    if (!tx) return fail(res, 404, 'Transação não encontrada.');
+    if (method === 'DELETE') {
+      const lanc = tx.lancamentoId ? db.lancamentos.find((x) => x.id === tx.lancamentoId) : null;
+      if (lanc && lanc.conciliadoCom === tx.id) lanc.conciliadoCom = null;
+      db.transacoesBanco = db.transacoesBanco.filter((x) => x.id !== tx.id);
+      audit(user, 'financeiro.extrato.excluir', `Excluiu movimentação do extrato "${tx.descricao}".`);
+      await save();
+      return sendJson(res, 200, { ok: true });
+    }
+    if (body.descricao !== undefined) tx.descricao = str(body.descricao, 300);
+    if (body.data !== undefined) tx.data = str(body.data, 10);
+    if (body.valor !== undefined) tx.valor = round2(num(body.valor));
+    if (!tx.descricao) return fail(res, 400, 'Informe a descrição da movimentação.');
+    audit(user, 'financeiro.extrato.alterar', `Alterou movimentação do extrato "${tx.descricao}".`);
+    await save();
+    return sendJson(res, 200, { item: tx });
   }
   if (parts[1] === 'financeiro' && parts[2] === 'resumo' && method === 'GET') {
     if (!can(user, 'financeiro')) return fail(res, 403, 'Sem permissão para o financeiro.');
@@ -3066,7 +3163,19 @@ async function handleApiInterno(req, res, url) {
     if (method === 'POST') {
       const refInvalida = validarReferenciasTenant(body);
       if (refInvalida) return fail(res, 400, `Referência não encontrada nesta empresa: ${refInvalida}.`);
+      if (parts[1] === 'metas') {
+        const mesMeta = str(body.mes, 7) || hojeIso().slice(0, 7);
+        const existente = db.metas.find((m) => m.mes === mesMeta);
+        if (existente) {
+          Object.assign(existente, pickFields(cfg, { ...body, mes: mesMeta }));
+          existente.alteradoEm = now(); existente.alteradoPor = user.nome;
+          audit(user, 'metas.alterar', `Atualizou a meta de ${mesMeta}.`);
+          await save();
+          return sendJson(res, 200, { item: existente });
+        }
+      }
       const item = { id: uid(), ...pickFields(cfg, body), criadoEm: now(), criadoPor: user.nome };
+      if (parts[1] === 'obras' && Array.isArray(body.enderecos)) item.enderecos = body.enderecos.map((e) => str(e, 300)).filter(Boolean);
       if (parts[1] === 'obras') item.etapas = Array.isArray(body.etapas)
         ? body.etapas.filter((e) => e && e.nome).map((e) => ({ id: uid(), nome: str(e.nome, 160), percentual: Math.min(100, Math.max(0, num(e.percentual))), responsavel: str(e.responsavel, 120), dataInicio: str(e.dataInicio, 10), dataFim: str(e.dataFim, 10), status: str(e.status, 60) || 'em andamento', dependeDeId: str(e.dependeDeId, 80), dependeDeNome: str(e.dependeDeNome, 160) }))
         : [];
@@ -3110,15 +3219,35 @@ async function handleApiInterno(req, res, url) {
     const item = collection.find((i) => i.id === parts[2]);
     if (!item) return fail(res, 404, 'Registro não encontrado.');
     if (item.obraId && !canAccessObra(user, item.obraId)) return fail(res, 403, 'Você só acessa as obras atribuídas a você.');
+    if (parts[1] === 'documentos' && item.restrito && !podeVerDocumentoRestrito(user)) return fail(res, 403, 'Documento restrito.');
     if (method === 'PATCH') {
       const refInvalida = validarReferenciasTenant(body);
       if (refInvalida) return fail(res, 400, `Referência não encontrada nesta empresa: ${refInvalida}.`);
       const changes = pickFields(cfg, body);
+      const obrigatorio = { propostas: 'titulo', clientes: 'nome', fornecedores: 'nome', obras: 'nome', compras: 'item', lancamentos: 'descricao', rh: 'nome', estoque: 'nome', cotacoes: 'item', tarefas: 'titulo', medicoes: 'titulo', documentos: 'titulo', orcamento: 'categoria', composicoes: 'nome', oportunidades: 'nome', contratos: 'titulo', checklists: 'titulo', pendencias: 'titulo', contasBancarias: 'banco', presencas: 'nome', rhDocumentos: 'tipo', assistencias: 'titulo', metas: 'mes' }[parts[1]];
+      if (obrigatorio && changes[obrigatorio] !== undefined && !String(changes[obrigatorio]).trim()) return fail(res, 400, `Informe: ${obrigatorio}.`);
+      if (changes.obraId && !canAccessObra(user, changes.obraId)) return fail(res, 403, 'Você só acessa as obras atribuídas a você.');
+      if (parts[1] === 'lancamentos') {
+        if (changes.tipo !== undefined && !['receita', 'despesa', 'aporte', 'ajuste_saldo'].includes(changes.tipo)) return fail(res, 400, 'Tipo de lançamento inválido.');
+        if (changes.status !== undefined && !['pendente', 'pago'].includes(changes.status)) return fail(res, 400, 'Situação inválida.');
+      }
       if (parts[1] === 'compras' && changes.status && ['aprovada', 'recusada', 'comprada'].includes(changes.status)
           && ['encarregado', 'campo'].includes(user.cargo)) {
         return fail(res, 403, 'Quem solicita não aprova a própria compra. Aguarde o dono/engenheiro/compras.');
       }
       Object.assign(item, changes);
+      if (parts[1] === 'obras' && Array.isArray(body.enderecos)) item.enderecos = body.enderecos.map((e) => str(e, 300)).filter(Boolean);
+      if (parts[1] === 'documentos') {
+        if (body.arquivoDataUrl) { item.arquivo = saveDocument(body.arquivoDataUrl); if (body.arquivoNome) item.arquivoNome = str(body.arquivoNome, 200); }
+        if (body.removerArquivo) { item.arquivo = null; item.arquivoNome = ''; }
+      }
+      if (parts[1] === 'checklists' && Array.isArray(body.itens)) {
+        item.itens = body.itens.filter((i) => i && i.descricao).slice(0, 100).map((i) => ({
+          descricao: str(i.descricao, 300),
+          resultado: ['conforme', 'nao_conforme', 'na'].includes(i.resultado) ? i.resultado : 'conforme',
+          observacao: str(i.observacao, 500),
+        }));
+      }
       if (parts[1] === 'compras') {
         if (item.status === 'comprada' && !item.dataPedido) item.dataPedido = hojeIso();
         if (item.status === 'entregue' && !item.dataEntrega) item.dataEntrega = hojeIso();
@@ -3152,7 +3281,7 @@ async function handleApiInterno(req, res, url) {
       if (parts[1] === 'composicoes' && body.itens !== undefined) item.itens = normalizeComposicaoItens(body.itens);
       if (parts[1] === 'orcamento') item.valorPrevisto = orcamentoValor(item);
       if (parts[1] === 'lancamentos') {
-        item.valor = Math.abs(num(item.valor));
+        item.valor = item.tipo === 'ajuste_saldo' ? round2(num(item.valor)) : Math.abs(num(item.valor));
         if (item.status === 'pago' && !item.pagoEm) item.pagoEm = hojeIso();
         normalizarLancamento(item);
       }
@@ -3164,7 +3293,17 @@ async function handleApiInterno(req, res, url) {
       return sendJson(res, 200, { item });
     }
     if (method === 'DELETE') {
-      if (user.cargo !== 'dono') return fail(res, 403, 'Só o dono exclui registros.');
+      if (parts[1] === 'obras' && user.cargo !== 'dono') return fail(res, 403, 'Só o dono exclui obra.');
+      if (parts[1] === 'compras' && isRestricted(user) && item.solicitadoPor && item.solicitadoPor !== user.nome) {
+        return fail(res, 403, 'Você só exclui solicitação feita por você.');
+      }
+      if (parts[1] === 'lancamentos' && item.conciliadoCom) {
+        const tx = db.transacoesBanco.find((x) => x.id === item.conciliadoCom);
+        if (tx) { tx.conciliada = false; tx.lancamentoId = null; }
+      }
+      if (parts[1] === 'contasBancarias') {
+        for (const l of db.lancamentos) if (l.contaBancariaId === item.id) l.contaBancariaId = '';
+      }
       db[parts[1]] = collection.filter((i) => i.id !== item.id);
       audit(user, `${parts[1]}.excluir`, `Excluiu "${item.nome || item.titulo || item.item || item.descricao || item.id}".`);
       await save();
