@@ -427,7 +427,7 @@ check('redesenho: teclado numerico, foco visivel e tabelas em cartoes no celular
   && stylesCss.includes('table.tabela-cartoes') && stylesCss.includes('content:attr(data-label)')
   && stylesCss.includes('min-height:44px'));
 check('redesenho: PWA e service worker atualizados',
-  swJs.includes('app-shell-v18-plano-auditado') && manifest.start_url === '/app'
+  swJs.includes('app-shell-v19-financeiro-parcelado') && manifest.start_url === '/app'
   && manifest.display === 'standalone' && indexHtml.includes('skeleton-pagina'));
 
 // Financeiro editável por quem tem editar; somente leitura é recusado no servidor.
@@ -938,6 +938,96 @@ check('front: orçamento inline, matriz seis ações, desfazer e layout responsi
   appJsPlano.includes('orcamento-item') && appJsPlano.includes('Salvar revisão')
   && appJsPlano.includes('ACOES_PERMISSAO') && appJsPlano.includes("rotulo: 'Desfazer'")
   && stylesPlano.includes('@media(min-width:1180px)') && stylesPlano.includes('.lista-ferramentas'));
+
+// Financeiro parcelado: entrada + parcelas individuais sem duplicar total.
+r = await dono('/api/financeiro/resumo');
+const resumoAntesParcelado = r.data;
+const mesSeguinte = (meses) => {
+  const d = new Date(); d.setUTCDate(15); d.setUTCMonth(d.getUTCMonth() + meses);
+  return d.toISOString().slice(0, 10);
+};
+r = await comercial('/api/lancamentos/parcelado', { method: 'POST', body: { tipo: 'despesa', descricao: 'Sem permissão', valorTotal: 100, quantidadeParcelas: 2, primeiroVencimento: hoje } });
+check('parcelado: cargo sem Financeiro não cria (403 no servidor)', r.status === 403);
+r = await financeira('/api/lancamentos/parcelado', { method: 'POST', body: {
+  tipo: 'despesa', descricao: 'Material parcelado teste', obraId: obraA.id, categoria: 'Material parcelado',
+  valorTotal: 1000, entradaValor: 100, entradaVencimento: hoje, entradaPaga: true,
+  quantidadeParcelas: 3, primeiroVencimento: dataRel(-5), competencia: hoje,
+  parcelas: [
+    { valor: 300, vencimento: dataRel(-5), status: 'pendente' },
+    { valor: 300, vencimento: mesSeguinte(1), status: 'pendente' },
+    { valor: 300, vencimento: mesSeguinte(2), status: 'pendente' },
+  ],
+  idempotencyKey: 'teste-parcelado-1',
+} });
+check('parcelado: entrada paga + 3 parcelas com datas próprias criadas',
+  r.status === 201 && r.data.itens.length === 4
+  && r.data.itens[0].parcelaTipo === 'entrada' && r.data.itens[0].status === 'pago'
+  && r.data.itens.slice(1).every((l, i) => l.parcelaNumero === i + 1 && l.parcelaTotal === 3 && l.valor === 300)
+  && r.data.itens.reduce((a, l) => a + l.valor, 0) === 1000, JSON.stringify(r.data));
+const grupoParceladoId = r.data.grupoParcelamentoId;
+const parcelasTeste = r.data.itens;
+r = await financeira('/api/lancamentos/parcelado', { method: 'POST', body: {
+  tipo: 'despesa', descricao: 'Material parcelado teste', valorTotal: 1000, entradaValor: 100,
+  quantidadeParcelas: 3, primeiroVencimento: dataRel(-5), idempotencyKey: 'teste-parcelado-1',
+} });
+check('parcelado: idempotência não duplica o conjunto', r.status === 200 && r.data.idempotente === true && r.data.grupoParcelamentoId === grupoParceladoId);
+r = await financeira('/api/lancamentos/parcelado', { method: 'POST', body: {
+  tipo: 'receita', descricao: 'Soma errada', valorTotal: 100, quantidadeParcelas: 2,
+  parcelas: [{ valor: 40, vencimento: hoje }, { valor: 40, vencimento: mesSeguinte(1) }],
+} });
+check('parcelado: soma diferente do total é recusada', r.status === 400);
+r = await dono('/api/financeiro/resumo');
+check('parcelado: saldo só baixa entrada paga e A pagar soma parcelas pendentes',
+  r.data.fluxoCaixa.dinheiroEmContaHoje === resumoAntesParcelado.fluxoCaixa.dinheiroEmContaHoje - 100
+  && r.data.fluxoCaixa.aPagar === resumoAntesParcelado.fluxoCaixa.aPagar + 900,
+  JSON.stringify({ antes: resumoAntesParcelado.fluxoCaixa, depois: r.data.fluxoCaixa }));
+check('parcelado: DRE por competência conta o total uma vez e fluxo projeta por vencimento',
+  r.data.dre.despesas.some((d) => d.categoria === 'Material parcelado' && d.valor === 1000)
+  && r.data.fluxoProjetado[0].vencidosSaidas >= 300
+  && r.data.fluxoProjetado[1].saidas >= 300 && r.data.fluxoProjetado[2].saidas >= 300,
+  JSON.stringify({ dre: r.data.dre.despesas, fluxo: r.data.fluxoProjetado }));
+r = await financeira(`/api/lancamentos/${parcelasTeste[2].id}`, { method: 'PATCH', body: { valor: 250, vencimento: mesSeguinte(1), status: 'pago', pagoEm: hoje } });
+check('parcela individual editável e baixável sem tocar nas outras',
+  r.status === 200 && r.data.item.valor === 250 && r.data.item.status === 'pago' && r.data.item.parcelaNumero === 2);
+r = await financeira(`/api/lancamentos/${parcelasTeste[3].id}/baixa-parcial`, { method: 'POST', body: { valor: 100, pagoEm: hoje } });
+check('baixa parcial separa valor baixado e mantém restante pendente',
+  r.status === 201 && r.data.item.valor === 200 && r.data.item.status === 'pendente'
+  && r.data.baixado.valor === 100 && r.data.baixado.status === 'pago', JSON.stringify(r.data));
+r = await financeira(`/api/lancamentos/parcelamento/${grupoParceladoId}`, { method: 'PATCH', body: { descricao: 'Material parcelado editado', categoria: 'Material parcelado editado' } });
+check('conjunto parcelado editável nos campos comuns, preservando parcelas',
+  r.status === 200 && r.data.itens.length === 5 && r.data.itens.every((l) => l.descricao === 'Material parcelado editado'));
+r = await dono('/api/financeiro/exportar.csv');
+check('CSV exporta identificação da parcela', r.status === 200 && r.text.includes('Parcela 1/3') && r.text.includes('Entrada'));
+r = await financeira(`/api/lancamentos/parcelamento/${grupoParceladoId}`, { method: 'DELETE' });
+check('parcelado: Financeiro sem excluir não apaga conjunto (403)', r.status === 403);
+r = await dono('/api/lancamentos', { method: 'POST', body: { tipo: 'aporte', descricao: 'Aporte teste parcelado', valor: 50, status: 'pago', pagoEm: hoje } });
+check('lançamento à vista preserva tipo aporte', r.status === 201 && r.data.item.tipo === 'aporte');
+const aporteTesteId = r.data.item.id;
+r = await dono('/api/lancamentos', { method: 'POST', body: { tipo: 'despesa', descricao: 'Data inválida', valor: 10, vencimento: '2026-02-31' } });
+check('lançamento com data inválida é recusado', r.status === 400);
+r = await dono(`/api/lancamentos/${aporteTesteId}`, { method: 'DELETE' });
+check('aporte de teste excluído', r.status === 200);
+r = await dono(`/api/lancamentos/parcelamento/${grupoParceladoId}`, { method: 'DELETE' });
+check('conjunto parcelado excluível com desfazer', r.status === 200 && r.data.excluidos === 5 && !!r.data.desfazer);
+const desfazerGrupo = r.data.desfazer;
+r = await dono('/api/lancamentos');
+check('parcelas excluídas somem da lista', !r.data.itens.some((l) => l.grupoParcelamentoId === grupoParceladoId));
+r = await dono(desfazerGrupo, { method: 'POST', body: {} });
+check('desfazer restaura todo o conjunto parcelado', r.status === 200 && r.data.restaurado === true);
+r = await dono('/api/lancamentos');
+check('conjunto restaurado volta completo', r.data.itens.filter((l) => l.grupoParcelamentoId === grupoParceladoId).length === 5);
+r = await dono(`/api/lancamentos/parcelamento/${grupoParceladoId}`, { method: 'DELETE' });
+check('conjunto parcelado excluído ao fim do teste', r.status === 200 && r.data.excluidos === 5);
+r = await dono('/api/auditoria');
+check('auditoria registra criação, baixa parcial e exclusão do parcelamento',
+  ['lancamentos.parcelado.criar', 'lancamentos.baixa-parcial', 'lancamentos.parcelado.excluir']
+    .every((acao) => r.data.itens.some((a) => a.acao === acao)));
+const appJsParcelado = fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+check('front: parcelado com entrada, prévia editável, vencidas, baixa parcial e conjunto',
+  ['fin-parcelado', 'fin-gerar-parcelas', 'data-parcela-vencimento', 'data-fin-filtro-vencidas',
+    'data-fin-baixa-parcial', 'data-fin-editar-grupo', 'data-fin-excluir-grupo', 'rotuloParcela']
+    .every((trecho) => appJsParcelado.includes(trecho)));
+
 
 // 9e) Produto SaaS (servidor separado APP_MODE=produto, banco limpo):
 // multi-empresa, onboarding, convite, senha, plano, backup/exportação

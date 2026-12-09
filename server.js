@@ -1349,7 +1349,7 @@ function redigirRegistro(user, colecao, item) {
   if (colecao === 'rh' && !podeVerSensivel(user, 'rh')) { delete out.salario; delete out.documento; delete out.avaliacao; }
   if (colecao === 'rhDocumentos' && !podeVerSensivel(user, 'rh')) { delete out.numero; delete out.arquivo; }
   if (colecao === 'contasBancarias' && !podeVerSensivel(user, 'bancario')) { delete out.agencia; delete out.conta; delete out.saldoInicial; }
-  if (colecao === 'lancamentos' && restrito) { delete out.valor; }
+  if (colecao === 'lancamentos' && restrito) { delete out.valor; delete out.valorTotalParcelamento; }
   return out;
 }
 function moverParaLixeira(user, colecao, item, contexto = {}) {
@@ -1522,7 +1522,7 @@ function parseOfx(content) {
 }
 function tryAutoReconcile(tx) {
   const alvo = db.lancamentos.find((l) => {
-    if (l.conciliadoCom) return false;
+    if (l.conciliadoCom || !['receita', 'despesa'].includes(l.tipo)) return false;
     const valorLanc = l.tipo === 'receita' ? Math.abs(l.valor) : -Math.abs(l.valor);
     if (Math.abs(valorLanc - tx.valor) > 0.005) return false;
     const ref = l.pagoEm || l.vencimento;
@@ -1731,6 +1731,46 @@ function normalizarLancamento(item) {
   item.natureza = ['opex', 'capex'].includes(item.natureza) ? item.natureza : (item.tipo === 'despesa' ? 'opex' : '');
   item.comportamento = ['fixo', 'variavel'].includes(item.comportamento) ? item.comportamento : '';
   item.recorrente = ['sim', 'nao'].includes(item.recorrente) ? item.recorrente : 'nao';
+  return item;
+}
+/* Parcelamento: cada parcela é um lançamento próprio (valor, vencimento e
+ * situação individuais), ligado pelo grupoParcelamentoId. Assim saldo, DRE,
+ * fluxo projetado, ciclo de caixa e filtros contam cada parcela uma única
+ * vez, na sua data, sem um lançamento "pai" duplicando o total. */
+function dataIsoValida(valor) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(valor || ''))) return false;
+  const d = new Date(`${valor}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === valor;
+}
+function somarMesesIso(iso, meses) {
+  const [ano, mes, dia] = iso.split('-').map(Number);
+  const alvo = new Date(Date.UTC(ano, mes - 1 + meses, 1));
+  const ultimoDia = new Date(Date.UTC(alvo.getUTCFullYear(), alvo.getUTCMonth() + 1, 0)).getUTCDate();
+  alvo.setUTCDate(Math.min(dia, ultimoDia));
+  return alvo.toISOString().slice(0, 10);
+}
+function dividirCentavos(total, quantidade) {
+  const centavos = Math.round(Math.abs(num(total)) * 100);
+  const base = Math.floor(centavos / quantidade);
+  const resto = centavos - base * quantidade;
+  return Array.from({ length: quantidade }, (_, i) => (base + (i < resto ? 1 : 0)) / 100);
+}
+function validarLancamentoFinanceiro(item) {
+  if (!['receita', 'despesa', 'aporte', 'ajuste_saldo'].includes(item.tipo)) return 'Tipo de lançamento inválido.';
+  if (!['pendente', 'pago'].includes(item.status)) return 'Situação inválida.';
+  if (item.tipo === 'ajuste_saldo' ? round2(num(item.valor)) === 0 : !(Math.abs(num(item.valor)) > 0)) {
+    return 'Informe um valor maior que zero.';
+  }
+  for (const campo of ['competencia', 'vencimento', 'pagoEm']) {
+    if (item[campo] && !dataIsoValida(item[campo])) return `Data inválida em ${campo}.`;
+  }
+  return null;
+}
+function prepararLancamentoFinanceiro(item) {
+  item.valor = item.tipo === 'ajuste_saldo' ? round2(num(item.valor)) : round2(Math.abs(num(item.valor)));
+  if (item.status === 'pago' && !item.pagoEm) item.pagoEm = hojeIso();
+  if (item.status === 'pendente') item.pagoEm = '';
+  normalizarLancamento(item);
   return item;
 }
 const movimentoLancamento = (l) => (l.tipo === 'ajuste_saldo'
@@ -2787,7 +2827,11 @@ async function handleApiInterno(req, res, url) {
         if (!obra.etapas.some((e) => e.id === registro.item.id)) obra.etapas.push(registro.item);
         syncObraProgresso(obra);
       } else if (Array.isArray(db[registro.colecao])) {
-        if (!db[registro.colecao].some((i) => i.id === registro.item.id)) db[registro.colecao].push(registro.item);
+        const itensRestaurar = registro.contexto && Array.isArray(registro.contexto.itensGrupo)
+          ? registro.contexto.itensGrupo : [registro.item];
+        for (const itemRestaurar of itensRestaurar) {
+          if (!db[registro.colecao].some((i) => i.id === itemRestaurar.id)) db[registro.colecao].push(itemRestaurar);
+        }
       } else return fail(res, 409, 'Coleção não restaurável.');
       db.lixeira = db.lixeira.filter((i) => i.id !== registro.id);
       audit(user, 'lixeira.restaurar', `Restaurou registro de ${registro.colecao}.`, { colecao: registro.colecao, registroId: registro.registroId });
@@ -3013,6 +3057,11 @@ async function handleApiInterno(req, res, url) {
     const tx = db.transacoesBanco.find((x) => x.id === body.transacaoId);
     const lanc = db.lancamentos.find((x) => x.id === body.lancamentoId);
     if (!tx || !lanc) return fail(res, 404, 'Transação ou lançamento não encontrado.');
+    const valorLancConciliar = lanc.tipo === 'receita' ? Math.abs(lanc.valor) : lanc.tipo === 'despesa' ? -Math.abs(lanc.valor) : null;
+    if (valorLancConciliar === null || Math.abs(valorLancConciliar - num(tx.valor)) > 0.005) {
+      return fail(res, 400, 'O valor/sinal da movimentação não confere com o lançamento selecionado.');
+    }
+    if (lanc.conciliadoCom && lanc.conciliadoCom !== tx.id) return fail(res, 409, 'Este lançamento já está conciliado com outra movimentação.');
     tx.conciliada = true; tx.lancamentoId = lanc.id;
     lanc.conciliadoCom = tx.id; lanc.status = 'pago'; if (!lanc.pagoEm) lanc.pagoEm = tx.data;
     audit(user, 'financeiro.conciliar', `Conciliou "${tx.descricao}" com "${lanc.descricao}".`);
@@ -3043,10 +3092,13 @@ async function handleApiInterno(req, res, url) {
       await save();
       return sendJson(res, 200, { ok: true, lixeiraId: excluido.id, desfazer: `/api/lixeira/${excluido.id}/restaurar` });
     }
-    if (body.descricao !== undefined) tx.descricao = str(body.descricao, 300);
-    if (body.data !== undefined) tx.data = str(body.data, 10);
-    if (body.valor !== undefined) tx.valor = round2(num(body.valor));
-    if (!tx.descricao) return fail(res, 400, 'Informe a descrição da movimentação.');
+    const novaDescricaoTx = body.descricao !== undefined ? str(body.descricao, 300) : tx.descricao;
+    const novaDataTx = body.data !== undefined ? str(body.data, 10) : tx.data;
+    const novoValorTx = body.valor !== undefined ? round2(num(body.valor)) : tx.valor;
+    if (!novaDescricaoTx) return fail(res, 400, 'Informe a descrição da movimentação.');
+    if (!dataIsoValida(novaDataTx)) return fail(res, 400, 'Informe uma data válida para a movimentação.');
+    if (!novoValorTx) return fail(res, 400, 'Informe um valor diferente de zero para a movimentação.');
+    tx.descricao = novaDescricaoTx; tx.data = novaDataTx; tx.valor = novoValorTx;
     audit(user, 'financeiro.extrato.alterar', `Alterou movimentação do extrato "${tx.descricao}".`);
     await save();
     return sendJson(res, 200, { item: tx });
@@ -3333,8 +3385,8 @@ async function handleApiInterno(req, res, url) {
     if (!can(user, 'financeiro', 'export')) return fail(res, 403, 'Sem permissão para o financeiro.');
     const obraNomeCsv = (id) => (db.obras.find((o) => o.id === id) || {}).nome || '';
     return sendCsv(res, 'lancamentos-j4.csv', [
-      ['Descrição', 'Tipo', 'Categoria', 'Centro de custo', 'Obra', 'Valor', 'Competência', 'Vencimento', 'Pago em', 'Status', 'OPEX/CAPEX', 'Fixo/Variável', 'Recorrente', 'Observações'],
-      ...db.lancamentos.map((l) => [l.descricao, l.tipo, l.categoria || '', l.centroCusto || '', obraNomeCsv(l.obraId), l.tipo === 'ajuste_saldo' ? num(l.valor) : Math.abs(l.valor), l.competencia || '', l.vencimento || '', l.pagoEm || '', l.status, l.natureza || '', l.comportamento || '', l.recorrente || '', l.observacoes || '']),
+      ['Descrição', 'Tipo', 'Categoria', 'Centro de custo', 'Obra', 'Valor', 'Competência', 'Vencimento', 'Pago em', 'Status', 'OPEX/CAPEX', 'Fixo/Variável', 'Recorrente', 'Parcela', 'Valor total parcelado', 'Observações'],
+      ...db.lancamentos.map((l) => [l.descricao, l.tipo, l.categoria || '', l.centroCusto || '', obraNomeCsv(l.obraId), l.tipo === 'ajuste_saldo' ? num(l.valor) : Math.abs(l.valor), l.competencia || '', l.vencimento || '', l.pagoEm || '', l.status, l.natureza || '', l.comportamento || '', l.recorrente || '', l.grupoParcelamentoId ? (l.parcelaTipo === 'entrada' ? 'Entrada' : `Parcela ${l.parcelaNumero}/${l.parcelaTotal}`) : '', l.valorTotalParcelamento || '', l.observacoes || '']),
     ]);
   }
 
@@ -3454,6 +3506,160 @@ async function handleApiInterno(req, res, url) {
     return sendJson(res, 201, { item: check, pendenciasCriadas });
   }
 
+  /* Financeiro parcelado: entrada (opcional) + parcelas individuais. */
+  if (parts[1] === 'lancamentos' && parts[2] === 'parcelado' && method === 'POST') {
+    if (!can(user, 'financeiro', 'create')) return fail(res, 403, 'Sem permissão para criar lançamento parcelado.');
+    const chaveIdempotencia = str(body.idempotencyKey || req.headers['idempotency-key'] || '', 120);
+    if (chaveIdempotencia) {
+      db.idempotencia = db.idempotencia || {};
+      const grupoAnterior = db.idempotencia[`lancamentos-parcelado:${chaveIdempotencia}`];
+      if (grupoAnterior) {
+        const existentes = db.lancamentos.filter((l) => l.grupoParcelamentoId === grupoAnterior);
+        if (existentes.length) return sendJson(res, 200, { grupoParcelamentoId: grupoAnterior, itens: existentes.map((l) => redigirRegistro(user, 'lancamentos', l)), idempotente: true });
+      }
+    }
+    const refInvalida = validarReferenciasTenant(body);
+    if (refInvalida) return fail(res, 400, `Referência não encontrada nesta empresa: ${refInvalida}.`);
+    const base = pickFields(COLLECTIONS.lancamentos, body);
+    base.tipo = ['receita', 'despesa'].includes(base.tipo) ? base.tipo : '';
+    const valorTotal = round2(Math.abs(num(body.valorTotal !== undefined ? body.valorTotal : body.valor)));
+    const entradaValor = round2(Math.abs(num(body.entradaValor)));
+    const quantidade = Math.trunc(num(body.quantidadeParcelas));
+    const intervaloMeses = Math.min(12, Math.max(1, Math.trunc(num(body.intervaloMeses) || 1)));
+    const primeiroVencimento = str(body.primeiroVencimento || body.vencimento, 10);
+    if (!base.descricao) return fail(res, 400, 'Informe a descrição.');
+    if (!base.tipo) return fail(res, 400, 'Parcelamento é para conta a pagar ou a receber.');
+    if (!(valorTotal > 0)) return fail(res, 400, 'Informe o valor total maior que zero.');
+    if (quantidade < 1 || quantidade > 120) return fail(res, 400, 'Informe de 1 a 120 parcelas.');
+    if (entradaValor >= valorTotal) return fail(res, 400, 'A entrada precisa ser menor que o valor total.');
+    if (base.obraId && !canAccessObra(user, base.obraId)) return fail(res, 403, 'Você só acessa as obras atribuídas a você.');
+    let parcelasEntrada = Array.isArray(body.parcelas) ? body.parcelas : null;
+    if (parcelasEntrada && parcelasEntrada.length !== quantidade) return fail(res, 400, 'A lista de parcelas não confere com a quantidade informada.');
+    if (!parcelasEntrada) {
+      if (!dataIsoValida(primeiroVencimento)) return fail(res, 400, 'Informe o primeiro vencimento.');
+      const valores = dividirCentavos(round2(valorTotal - entradaValor), quantidade);
+      parcelasEntrada = valores.map((valor, i) => ({ valor, vencimento: somarMesesIso(primeiroVencimento, i * intervaloMeses), status: 'pendente', pagoEm: '' }));
+    }
+    const parcelasNormalizadas = parcelasEntrada.map((parcela, i) => ({
+      valor: round2(Math.abs(num(parcela && parcela.valor))),
+      vencimento: str(parcela && parcela.vencimento, 10),
+      status: parcela && parcela.status === 'pago' ? 'pago' : 'pendente',
+      pagoEm: str(parcela && parcela.pagoEm, 10),
+      numero: i + 1,
+    }));
+    if (parcelasNormalizadas.some((parcela) => !(parcela.valor > 0) || !dataIsoValida(parcela.vencimento)
+      || (parcela.pagoEm && !dataIsoValida(parcela.pagoEm)))) {
+      return fail(res, 400, 'Cada parcela precisa de valor maior que zero e vencimento válido.');
+    }
+    const somaParcelas = round2(parcelasNormalizadas.reduce((a, parcela) => a + parcela.valor, 0) + entradaValor);
+    if (Math.abs(somaParcelas - valorTotal) > 0.005) {
+      return fail(res, 400, `Entrada + parcelas somam ${somaParcelas.toFixed(2)}, diferente do valor total ${valorTotal.toFixed(2)}.`);
+    }
+    const entradaVencimento = str(body.entradaVencimento || primeiroVencimento || parcelasNormalizadas[0].vencimento, 10);
+    const entradaPagoEm = str(body.entradaPagoEm, 10);
+    if (entradaValor > 0 && (!dataIsoValida(entradaVencimento) || (entradaPagoEm && !dataIsoValida(entradaPagoEm)))) {
+      return fail(res, 400, 'Informe vencimento válido para a entrada.');
+    }
+    if (base.competencia && !dataIsoValida(base.competencia)) return fail(res, 400, 'Data inválida em competencia.');
+    const grupoParcelamentoId = uid();
+    const criarItem = (dados) => prepararLancamentoFinanceiro({
+      id: uid(), ...base, valor: dados.valor, vencimento: dados.vencimento,
+      status: dados.status, pagoEm: dados.pagoEm || '', conciliadoCom: null,
+      grupoParcelamentoId, parcelaNumero: dados.numero, parcelaTotal: quantidade,
+      parcelaTipo: dados.parcelaTipo, valorTotalParcelamento: valorTotal,
+      criadoEm: now(), criadoPor: user.nome,
+    });
+    const itens = [];
+    if (entradaValor > 0) {
+      itens.push(criarItem({ valor: entradaValor, vencimento: entradaVencimento, numero: 0, parcelaTipo: 'entrada',
+        status: body.entradaStatus === 'pago' || body.entradaPaga ? 'pago' : 'pendente', pagoEm: entradaPagoEm }));
+    }
+    for (const parcela of parcelasNormalizadas) itens.push(criarItem({ ...parcela, parcelaTipo: 'parcela' }));
+    db.lancamentos.push(...itens);
+    if (chaveIdempotencia) { db.idempotencia = db.idempotencia || {}; db.idempotencia[`lancamentos-parcelado:${chaveIdempotencia}`] = grupoParcelamentoId; }
+    audit(user, 'lancamentos.parcelado.criar',
+      `Criou "${base.descricao}" parcelado em ${quantidade}x${entradaValor > 0 ? ' com entrada' : ''}, total ${valorTotal.toFixed(2)}.`,
+      { colecao: 'lancamentos', registroId: grupoParcelamentoId, alteracoes: diffRegistros({}, { descricao: base.descricao, tipo: base.tipo, valorTotal, entradaValor, quantidadeParcelas: quantidade, intervaloMeses, primeiroVencimento: parcelasNormalizadas[0].vencimento }) });
+    await save();
+    return sendJson(res, 201, { grupoParcelamentoId, itens: itens.map((l) => redigirRegistro(user, 'lancamentos', l)), valorTotal });
+  }
+
+  /* Editar/excluir o conjunto parcelado sem tocar valor/vencimento/status
+   * individuais de cada parcela. */
+  if (parts[1] === 'lancamentos' && parts[2] === 'parcelamento' && parts[3] && ['PATCH', 'DELETE'].includes(method)) {
+    if (!can(user, 'financeiro', method === 'DELETE' ? 'delete' : 'edit')) return fail(res, 403, 'Sem permissão para esta ação no Financeiro.');
+    const itensGrupo = db.lancamentos.filter((l) => l.grupoParcelamentoId === parts[3]);
+    if (!itensGrupo.length) return fail(res, 404, 'Parcelamento não encontrado.');
+    if (itensGrupo.some((l) => l.obraId && !canAccessObra(user, l.obraId))) return fail(res, 403, 'Você só acessa as obras atribuídas a você.');
+    if (method === 'DELETE') {
+      for (const itemGrupo of itensGrupo) {
+        if (itemGrupo.conciliadoCom) {
+          const tx = db.transacoesBanco.find((x) => x.id === itemGrupo.conciliadoCom);
+          if (tx) { tx.conciliada = false; tx.lancamentoId = null; }
+        }
+      }
+      const idsGrupo = new Set(itensGrupo.map((l) => l.id));
+      db.lancamentos = db.lancamentos.filter((l) => !idsGrupo.has(l.id));
+      const excluido = moverParaLixeira(user, 'lancamentos', itensGrupo[0], { itensGrupo: JSON.parse(JSON.stringify(itensGrupo)) });
+      audit(user, 'lancamentos.parcelado.excluir', `Excluiu o parcelamento "${itensGrupo[0].descricao}" (${itensGrupo.length} lançamentos).`,
+        { colecao: 'lancamentos', registroId: parts[3], alteracoes: diffRegistros({ descricao: itensGrupo[0].descricao, quantidade: itensGrupo.length }, {}) });
+      await save();
+      return sendJson(res, 200, { ok: true, excluidos: itensGrupo.length, lixeiraId: excluido.id, desfazer: `/api/lixeira/${excluido.id}/restaurar` });
+    }
+    const refInvalida = validarReferenciasTenant(body);
+    if (refInvalida) return fail(res, 400, `Referência não encontrada nesta empresa: ${refInvalida}.`);
+    const camposComuns = ['obraId', 'descricao', 'categoria', 'centroCusto', 'contaBancariaId', 'competencia',
+      'fornecedorId', 'clienteId', 'natureza', 'comportamento', 'recorrente', 'observacoes'];
+    const changes = {};
+    for (const campo of camposComuns) if (body[campo] !== undefined) changes[campo] = str(body[campo], campo === 'observacoes' ? 2000 : 300);
+    if (changes.descricao !== undefined && !changes.descricao) return fail(res, 400, 'Informe a descrição.');
+    if (changes.competencia && !dataIsoValida(changes.competencia)) return fail(res, 400, 'Data inválida em competencia.');
+    if (changes.obraId && !canAccessObra(user, changes.obraId)) return fail(res, 403, 'Você só acessa as obras atribuídas a você.');
+    const antesGrupo = { ...itensGrupo[0] };
+    for (const itemGrupo of itensGrupo) {
+      Object.assign(itemGrupo, changes);
+      normalizarLancamento(itemGrupo);
+      itemGrupo.alteradoEm = now(); itemGrupo.alteradoPor = user.nome;
+    }
+    audit(user, 'lancamentos.parcelado.alterar', `Alterou o conjunto parcelado "${itensGrupo[0].descricao}" (${itensGrupo.length} lançamentos).`,
+      { colecao: 'lancamentos', registroId: parts[3], alteracoes: diffRegistros(antesGrupo, itensGrupo[0]) });
+    await save();
+    return sendJson(res, 200, { itens: itensGrupo.map((l) => redigirRegistro(user, 'lancamentos', l)) });
+  }
+
+  /* Baixa parcial: separa o valor baixado e mantém o restante pendente,
+   * preservando o total (sem duplicar nem sumir centavos). */
+  if (parts[1] === 'lancamentos' && parts[3] === 'baixa-parcial' && method === 'POST') {
+    if (!can(user, 'financeiro', 'edit')) return fail(res, 403, 'Sem permissão para baixar lançamento.');
+    const original = db.lancamentos.find((l) => l.id === parts[2]);
+    if (!original) return fail(res, 404, 'Lançamento não encontrado.');
+    if (original.obraId && !canAccessObra(user, original.obraId)) return fail(res, 403, 'Você só acessa as obras atribuídas a você.');
+    if (!['receita', 'despesa'].includes(original.tipo) || original.status === 'pago') {
+      return fail(res, 400, 'Baixa parcial é para conta a pagar/receber ainda pendente.');
+    }
+    const valorBaixa = round2(Math.abs(num(body.valor)));
+    const pagoEm = str(body.pagoEm, 10) || hojeIso();
+    if (!(valorBaixa > 0) || valorBaixa >= round2(Math.abs(num(original.valor)))) {
+      return fail(res, 400, 'Informe um valor parcial maior que zero e menor que o saldo do lançamento.');
+    }
+    if (!dataIsoValida(pagoEm)) return fail(res, 400, 'Informe uma data válida para a baixa.');
+    const antesBaixa = JSON.parse(JSON.stringify(original));
+    const baixado = prepararLancamentoFinanceiro({
+      ...JSON.parse(JSON.stringify(original)), id: uid(), valor: valorBaixa, status: 'pago', pagoEm,
+      conciliadoCom: null, parcelaTipo: original.grupoParcelamentoId ? 'baixa_parcial' : original.parcelaTipo || '',
+      observacoes: [original.observacoes, 'Baixa parcial registrada no sistema.'].filter(Boolean).join('\n'),
+      criadoEm: now(), criadoPor: user.nome,
+    });
+    delete baixado.seedId;
+    original.valor = round2(Math.abs(num(original.valor)) - valorBaixa);
+    original.alteradoEm = now(); original.alteradoPor = user.nome;
+    db.lancamentos.push(baixado);
+    audit(user, 'lancamentos.baixa-parcial', `Baixa parcial de ${valorBaixa.toFixed(2)} em "${original.descricao}"; restante ${original.valor.toFixed(2)}.`,
+      { colecao: 'lancamentos', registroId: original.id, alteracoes: diffRegistros(antesBaixa, original) });
+    await save();
+    return sendJson(res, 201, { item: redigirRegistro(user, 'lancamentos', original), baixado: redigirRegistro(user, 'lancamentos', baixado) });
+  }
+
   /* Coleções genéricas com permissão por módulo */
   const cfg = COLLECTIONS[parts[1]];
   if (cfg) {
@@ -3524,11 +3730,11 @@ async function handleApiInterno(req, res, url) {
       if (parts[1] === 'estoque') { item.quantidade = num(item.quantidade); item.estoqueMinimo = num(item.estoqueMinimo); item.custoUnitario = Math.abs(num(item.custoUnitario)); }
       if (parts[1] === 'obras' && item.progresso !== undefined) item.progresso = Math.min(100, Math.max(0, num(item.progresso)));
       if (parts[1] === 'lancamentos') {
-        item.tipo = item.tipo === 'receita' ? 'receita' : 'despesa';
-        item.valor = Math.abs(num(item.valor));
+        item.tipo = ['receita', 'despesa', 'aporte', 'ajuste_saldo'].includes(item.tipo) ? item.tipo : 'despesa';
         item.status = item.status === 'pago' ? 'pago' : 'pendente';
-        if (item.status === 'pago' && !item.pagoEm) item.pagoEm = hojeIso();
-        normalizarLancamento(item);
+        const erroLancamento = validarLancamentoFinanceiro(item);
+        if (erroLancamento) return fail(res, 400, erroLancamento);
+        prepararLancamentoFinanceiro(item);
         item.conciliadoCom = null;
       }
       const required = { propostas: 'titulo', clientes: 'nome', fornecedores: 'nome', obras: 'nome', compras: 'item', lancamentos: 'descricao', rh: 'nome', estoque: 'nome', cotacoes: 'item', tarefas: 'titulo', medicoes: 'titulo', documentos: 'titulo', orcamento: 'categoria', composicoes: 'nome', oportunidades: 'nome', contratos: 'titulo', checklists: 'titulo', pendencias: 'titulo', contasBancarias: 'banco', presencas: 'nome', rhDocumentos: 'tipo', assistencias: 'titulo', metas: 'mes' }[parts[1]];
@@ -3616,9 +3822,9 @@ async function handleApiInterno(req, res, url) {
       if (parts[1] === 'composicoes' && body.itens !== undefined) item.itens = normalizeComposicaoItens(body.itens);
       if (parts[1] === 'orcamento') item.valorPrevisto = orcamentoValor(item);
       if (parts[1] === 'lancamentos') {
-        item.valor = item.tipo === 'ajuste_saldo' ? round2(num(item.valor)) : Math.abs(num(item.valor));
-        if (item.status === 'pago' && !item.pagoEm) item.pagoEm = hojeIso();
-        normalizarLancamento(item);
+        const erroLancamento = validarLancamentoFinanceiro(item);
+        if (erroLancamento) { Object.assign(item, antesPatch); return fail(res, 400, erroLancamento); }
+        prepararLancamentoFinanceiro(item);
       }
       if (parts[1] === 'estoque') item.custoUnitario = Math.abs(num(item.custoUnitario));
       if (parts[1] === 'obras' && item.progresso !== undefined) item.progresso = Math.min(100, Math.max(0, num(item.progresso)));

@@ -1778,19 +1778,29 @@ function faturamentoHtml(f) {
 }
 async function vFinanceiro() {
   await loadObras();
-  const [resumo, lanc, extrato] = await Promise.all([
+  const [resumo, lanc, extrato, clientesFin, fornecedoresFin] = await Promise.all([
     api('/api/financeiro/resumo'), api('/api/lancamentos'), api('/api/financeiro/extrato'),
+    can('clientes') ? api('/api/clientes').catch(() => ({ itens: [] })) : Promise.resolve({ itens: [] }),
+    can('fornecedores') ? api('/api/fornecedores').catch(() => ({ itens: [] })) : Promise.resolve({ itens: [] }),
   ]);
   const fc = resumo.fluxoCaixa;
   const podeEditar = can('financeiro', 'edit');
   const pendentes = lanc.itens.filter((l) => !l.conciliadoCom);
   const filtroAba = (abaAtiva() && abaAtiva().params && abaAtiva().params.filtro) || {};
   const ordenarVencimento = (itens) => [...itens].sort((a, b) => String(a.vencimento || '9999-12-31').localeCompare(String(b.vencimento || '9999-12-31')));
+  const hojeFin = new Date().toISOString().slice(0, 10);
+  const estaVencida = (l) => l.status !== 'pago' && !!l.vencimento && l.vencimento < hojeFin;
+  const rotuloParcela = (l) => (!l.grupoParcelamentoId ? ''
+    : l.parcelaTipo === 'entrada' ? 'Entrada'
+      : l.parcelaTipo === 'baixa_parcial' ? `Baixa parcial da parcela ${l.parcelaNumero}/${l.parcelaTotal}`
+        : `Parcela ${l.parcelaNumero}/${l.parcelaTotal}`);
   const aplicarFiltroLanc = (itens) => ordenarVencimento(itens.filter((l) =>
     (!filtroAba.tipo || l.tipo === filtroAba.tipo) &&
     (!filtroAba.status || l.status === filtroAba.status) &&
     (!filtroAba.categoria || l.categoria === filtroAba.categoria) &&
     (!filtroAba.mes || String(l.pagoEm || l.competencia || l.vencimento || '').startsWith(filtroAba.mes)) &&
+    (!filtroAba.vencidas || estaVencida(l)) &&
+    (!filtroAba.grupoParcelamentoId || l.grupoParcelamentoId === filtroAba.grupoParcelamentoId) &&
     (!filtroAba.obraId || l.obraId === filtroAba.obraId)));
   const aReceberItens = aplicarFiltroLanc(lanc.itens.filter((l) => l.tipo === 'receita' && l.status === 'pendente'));
   const aPagarItens = aplicarFiltroLanc(lanc.itens.filter((l) => l.tipo === 'despesa' && l.status === 'pendente'));
@@ -1803,8 +1813,8 @@ async function vFinanceiro() {
     <h2>${esc(titulo)}</h2></div>`;
   const itemLanc = (l) => `<button type="button" class="fin-item" data-fin-lancamento="${esc(l.id)}">
       <span class="fin-item-texto"><strong>${esc(l.descricao)}</strong>
-      <small>${esc(l.obraId ? obraNome(l.obraId) : 'Empresa')}${l.vencimento ? ` · vence ${fmtData(l.vencimento)}` : ''}</small></span>
-      <span class="fin-item-valor">${valorLanc(l)}<small>${esc(rotuloStatus(l.status))}${l.conciliadoCom ? ' · conciliado' : ''}</small></span>
+      <small>${esc(l.obraId ? obraNome(l.obraId) : 'Empresa')}${rotuloParcela(l) ? ` · ${esc(rotuloParcela(l))}` : ''}${l.vencimento ? ` · vence ${fmtData(l.vencimento)}` : ''}</small></span>
+      <span class="fin-item-valor">${valorLanc(l)}<small>${estaVencida(l) ? 'vencida · ' : ''}${esc(rotuloStatus(l.status))}${l.conciliadoCom ? ' · conciliado' : ''}</small></span>
       <span class="chevron" aria-hidden="true">${icon('avancar')}</span></button>`;
   const listaLanc = (itens, vazio) => (itens.length
     ? `<div class="fin-lista">${itens.map(itemLanc).join('')}</div>`
@@ -1817,8 +1827,8 @@ async function vFinanceiro() {
   </section>
   <nav class="fin-menu" aria-label="Áreas do Financeiro">
     ${[
-      ['receber', 'Contas a receber', brl(fc.aReceber), `${aReceberItens.length} em aberto`],
-      ['pagar', 'Contas a pagar', brl(fc.aPagar), `${aPagarItens.length} em aberto`],
+      ['receber', 'Contas a receber', brl(fc.aReceber), `${aReceberItens.length} em aberto${aReceberItens.some(estaVencida) ? ` · ${aReceberItens.filter(estaVencida).length} vencida(s)` : ''}`],
+      ['pagar', 'Contas a pagar', brl(fc.aPagar), `${aPagarItens.length} em aberto${aPagarItens.some(estaVencida) ? ` · ${aPagarItens.filter(estaVencida).length} vencida(s)` : ''}`],
       ['lancamentos', 'Lançamentos', String(lanc.itens.length), 'todos os registros'],
       ['fluxo', 'Fluxo de caixa', resumo.cicloCaixa && resumo.cicloCaixa.cicloDias !== null && resumo.cicloCaixa.cicloDias !== undefined ? fmtDias(resumo.cicloCaixa.cicloDias) : brl(fc.saldoBancario), 'ciclo e projeção'],
       ['obras', 'Por obra', String((resumo.porObra || []).length), 'resultado de cada obra'],
@@ -1828,17 +1838,19 @@ async function vFinanceiro() {
       <span class="fin-item-texto"><strong>${titulo}</strong><small>${sub}</small></span>
       <span class="fin-item-valor">${valor}</span><span class="chevron" aria-hidden="true">${icon('avancar')}</span></button>`).join('')}
     ${can('financeiro', 'create') ? `<button type="button" class="fin-menu-item fin-menu-novo" data-fin-tela="novo">
-      <span class="fin-item-texto"><strong>Novo lançamento</strong><small>receita ou despesa</small></span>
+      <span class="fin-item-texto"><strong>Novo lançamento</strong><small>à vista ou parcelado</small></span>
       <span class="fin-novo-mais" aria-hidden="true">${icon('adicionar')}</span></button>` : ''}
   </nav>`,
 
     receber: () => `${cabecalho('Contas a receber')}
-  <div class="cartao fin-total"><span>Total em aberto</span><strong>${brl(fc.aReceber)}</strong></div>
-  ${listaLanc(aReceberItens, 'Nada a receber em aberto.')}`,
+  <div class="cartao fin-total"><span>${filtroAba.vencidas ? 'Total vencido' : 'Total em aberto'}</span><strong>${brl(aReceberItens.reduce((soma, l) => soma + Math.abs(Number(l.valor || 0)), 0))}</strong></div>
+  <div class="linha fin-filtros"><button type="button" class="${filtroAba.vencidas ? 'secundario' : ''}" data-fin-filtro-vencidas="receber:todas">Todas</button><button type="button" class="${filtroAba.vencidas ? '' : 'secundario'}" data-fin-filtro-vencidas="receber:vencidas">Vencidas</button></div>
+  ${listaLanc(aReceberItens, filtroAba.vencidas ? 'Nenhuma conta a receber vencida.' : 'Nada a receber em aberto.')}`,
 
     pagar: () => `${cabecalho('Contas a pagar')}
-  <div class="cartao fin-total"><span>Total em aberto</span><strong>${brl(fc.aPagar)}</strong></div>
-  ${listaLanc(aPagarItens, 'Nada a pagar em aberto.')}`,
+  <div class="cartao fin-total"><span>${filtroAba.vencidas ? 'Total vencido' : 'Total em aberto'}</span><strong>${brl(aPagarItens.reduce((soma, l) => soma + Math.abs(Number(l.valor || 0)), 0))}</strong></div>
+  <div class="linha fin-filtros"><button type="button" class="${filtroAba.vencidas ? 'secundario' : ''}" data-fin-filtro-vencidas="pagar:todas">Todas</button><button type="button" class="${filtroAba.vencidas ? '' : 'secundario'}" data-fin-filtro-vencidas="pagar:vencidas">Vencidas</button></div>
+  ${listaLanc(aPagarItens, filtroAba.vencidas ? 'Nenhuma conta a pagar vencida.' : 'Nada a pagar em aberto.')}`,
 
     lancamentos: () => `${cabecalho(filtroAba.titulo || 'Lançamentos')}
   <div class="cartao fin-total"><span>Total filtrado</span><strong>${brl(lancamentosFiltrados.reduce((soma, l) => soma + (['receita', 'aporte'].includes(l.tipo) ? Number(l.valor || 0) : -Math.abs(Number(l.valor || 0))), 0))}</strong></div>
@@ -1847,6 +1859,13 @@ async function vFinanceiro() {
     lancamento: () => {
       const l = lanc.itens.find((x) => x.id === financeiroLancamentoId);
       if (!l) return `${cabecalho('Lançamento')}<div class="vazio">Lançamento não encontrado.</div>`;
+      const grupoParcelas = l.grupoParcelamentoId
+        ? lanc.itens.filter((x) => x.grupoParcelamentoId === l.grupoParcelamentoId)
+          .sort((a, b) => (a.parcelaNumero - b.parcelaNumero) || String(a.vencimento || '').localeCompare(String(b.vencimento || '')))
+        : [];
+      const totalGrupo = grupoParcelas.reduce((soma, x) => soma + Math.abs(Number(x.valor || 0)), 0);
+      const abertoGrupo = grupoParcelas.filter((x) => x.status !== 'pago').reduce((soma, x) => soma + Math.abs(Number(x.valor || 0)), 0);
+      const baixadoGrupo = totalGrupo - abertoGrupo;
       return `<div class="fin-cabecalho">
     <button type="button" class="fin-voltar" data-fin-voltar-lista aria-label="Voltar à lista">${icon('voltar')} Voltar</button>
     <h2>${esc(l.descricao)}</h2></div>
@@ -1862,7 +1881,10 @@ async function vFinanceiro() {
       l.pagoEm ? ['Pago/recebido em', fmtData(l.pagoEm)] : null,
       l.natureza ? ['Classificação', esc(String(l.natureza).toUpperCase())] : null,
       l.comportamento ? ['Comportamento', esc(rotuloStatus(l.comportamento))] : null,
-      l.recorrente ? ['Recorrente', 'Sim'] : null,
+      l.recorrente === 'sim' ? ['Recorrente', 'Sim'] : null,
+      rotuloParcela(l) ? ['Parcela', esc(rotuloParcela(l))] : null,
+      l.valorTotalParcelamento ? ['Valor total parcelado', brl(l.valorTotalParcelamento)] : null,
+      estaVencida(l) ? ['Situação do vencimento', 'Vencida'] : null,
     ])}
     ${l.observacoes ? descricaoHtml(l.observacoes) : ''}
     ${podeEditar ? `<div class="linha acoes-registro">
@@ -1870,8 +1892,35 @@ async function vFinanceiro() {
         ? `<button type="button" data-fin-marcar-pago="${esc(l.id)}">${l.tipo === 'receita' ? 'Marcar recebido' : 'Marcar pago'}</button>`
         : `<button type="button" class="secundario" data-fin-reabrir="${esc(l.id)}">Reabrir</button>`}
     </div>` : ''}
+    ${podeEditar && l.status !== 'pago' && ['receita', 'despesa'].includes(l.tipo) ? `<form class="fin-baixa-parcial" data-fin-baixa-parcial="${esc(l.id)}">
+      <h3>Baixa parcial</h3>
+      <div class="linha"><label>Valor baixado (R$)<input name="valor" type="number" step="0.01" min="0.01" inputmode="decimal" required></label>
+      <label>Data da baixa<input name="pagoEm" type="date" value="${hojeFin}"></label></div>
+      <button type="submit" class="secundario">Registrar baixa parcial</button></form>` : ''}
     ${acoesRegistro('lancamentos', l)}
-  </div>`;
+  </div>
+  ${grupoParcelas.length ? `<div class="cartao" style="margin-top:1rem"><h3>Parcelamento</h3>
+    ${dadosGrade([
+      ['Total do conjunto', brl(totalGrupo)],
+      ['Em aberto', brl(abertoGrupo)],
+      ['Baixado', brl(baixadoGrupo)],
+      ['Lançamentos', String(grupoParcelas.length)],
+    ])}
+    <div class="fin-lista fin-grupo-lista">${grupoParcelas.map((parcela) => `<button type="button" class="fin-item ${parcela.id === l.id ? 'fin-item-atual' : ''}" data-fin-lancamento="${esc(parcela.id)}">
+      <span class="fin-item-texto"><strong>${esc(rotuloParcela(parcela))}</strong><small>vence ${fmtData(parcela.vencimento)}${parcela.pagoEm ? ` · baixa ${fmtData(parcela.pagoEm)}` : ''}</small></span>
+      <span class="fin-item-valor">${valorLanc(parcela)}<small>${estaVencida(parcela) ? 'vencida · ' : ''}${esc(rotuloStatus(parcela.status))}</small></span>
+      <span class="chevron" aria-hidden="true">${icon('avancar')}</span></button>`).join('')}</div>
+    ${podeEditar ? detalhesHtml('Editar conjunto', `<form data-fin-editar-grupo="${esc(l.grupoParcelamentoId)}">
+      <label>Descrição<input name="descricao" required value="${esc(l.descricao)}"></label>
+      <div class="linha"><label>Obra<select name="obraId"><option value="">Empresa (geral)</option>${obraOptions(l.obraId)}</select></label>
+      <label>Competência<input name="competencia" type="date" value="${esc(l.competencia || '')}"></label></div>
+      <div class="linha"><label>Categoria<input name="categoria" value="${esc(l.categoria || '')}"></label>
+      <label>Centro de custo<input name="centroCusto" value="${esc(l.centroCusto || '')}"></label></div>
+      <label>Observações<textarea name="observacoes" rows="2">${esc(l.observacoes || '')}</textarea></label>
+      <p class="muted">Valor, vencimento e situação continuam individuais por parcela.</p>
+      <button type="submit">Salvar conjunto</button></form>`) : ''}
+    ${can('financeiro', 'delete') ? `<div class="linha acoes-registro"><button type="button" class="perigo" data-fin-excluir-grupo="${esc(l.grupoParcelamentoId)}">${icon('excluir')} Excluir conjunto</button></div>` : ''}
+  </div>` : ''}`;
     },
 
     fluxo: () => `${cabecalho('Fluxo de caixa')}
@@ -1967,15 +2016,32 @@ async function vFinanceiro() {
     novo: () => `${cabecalho('Novo lançamento')}
   <form class="cartao" id="f">
     <div class="linha"><label>Tipo<select name="tipo"><option value="despesa">Despesa / a pagar</option><option value="receita">Receita / a receber</option></select></label>
+    <label>Forma<select name="forma" id="fin-forma"><option value="avista">À vista</option><option value="parcelado">Parcelado</option></select></label>
     <label>Obra<select name="obraId"><option value="">Empresa (geral)</option>${obraOptions()}</select></label></div>
     <label>Descrição<input name="descricao" required></label>
-    <div class="linha"><label>Valor (R$)<input name="valor" type="number" step="0.01" min="0" required></label>
+    <div class="linha"><label>Valor total (R$)<input name="valor" id="fin-valor-total" type="number" step="0.01" min="0.01" inputmode="decimal" required></label>
     <label>Competência<input name="competencia" type="date"></label>
-    <label>Vencimento<input name="vencimento" type="date"></label></div>
-    <div class="linha"><label>Situação<select name="status"><option value="pendente">Pendente</option><option value="pago">Pago/recebido</option></select></label>
-    <label>Pago/recebido em<input name="pagoEm" type="date"></label></div>
+    <label>Vencimento<input name="vencimento" id="fin-vencimento" type="date"></label></div>
+    <div id="fin-avista">
+      <div class="linha"><label>Situação<select name="status"><option value="pendente">Pendente</option><option value="pago">Pago/recebido</option></select></label>
+      <label>Pago/recebido em<input name="pagoEm" type="date"></label></div>
+    </div>
+    <div id="fin-parcelado" hidden>
+      <div class="linha"><label>Entrada (R$)<input name="entradaValor" id="fin-entrada-valor" type="number" step="0.01" min="0" inputmode="decimal" value="0"></label>
+      <label>Vencimento da entrada<input name="entradaVencimento" type="date"></label>
+      <label class="check"><input name="entradaPaga" type="checkbox"> Entrada já paga/recebida</label></div>
+      <div class="linha"><label>Quantidade de parcelas<input name="quantidadeParcelas" id="fin-qtd-parcelas" type="number" step="1" min="1" max="120" inputmode="numeric" value="2"></label>
+      <label>Primeiro vencimento<input name="primeiroVencimento" id="fin-primeiro-vencimento" type="date"></label>
+      <label>Intervalo<select name="intervaloMeses" id="fin-intervalo"><option value="1">Mensal</option><option value="2">A cada 2 meses</option><option value="3">Trimestral</option><option value="6">Semestral</option><option value="12">Anual</option></select></label></div>
+      <button type="button" class="secundario" id="fin-gerar-parcelas">Gerar parcelas</button>
+      <p class="muted" id="fin-parcelas-resumo">Confira valor e vencimento de cada parcela antes de salvar.</p>
+      <div id="fin-parcelas-lista" class="fin-parcelas-lista"></div>
+    </div>
     <div class="linha"><label>Categoria<input name="categoria" placeholder="Material, mão de obra, medição"></label>
     <label>Centro de custo<input name="centroCusto" placeholder="Obra, escritório, frota"></label></div>
+    <div class="linha"><label>Conta bancária<select name="contaBancariaId"><option value="">Não vincular</option>${(resumo.contasBancarias || []).map((c) => `<option value="${esc(c.id)}">${esc(c.banco)}</option>`).join('')}</select></label>
+    <label>Cliente<select name="clienteId"><option value="">Não vincular</option>${clientesFin.itens.map((c) => `<option value="${esc(c.id)}">${esc(c.nome)}</option>`).join('')}</select></label>
+    <label>Fornecedor<select name="fornecedorId"><option value="">Não vincular</option>${fornecedoresFin.itens.map((c) => `<option value="${esc(c.id)}">${esc(c.nome)}</option>`).join('')}</select></label></div>
     <div class="linha"><label>Classificação<select name="natureza"><option value="opex">OPEX — despesa operacional</option><option value="capex">CAPEX — investimento/ativo</option></select></label>
     <label>Comportamento<select name="comportamento"><option value="">Não classificar</option><option value="fixo">Fixo</option><option value="variavel">Variável</option></select></label>
     <label>Recorrente?<select name="recorrente"><option value="nao">Não</option><option value="sim">Sim, todo mês</option></select></label></div>
@@ -2024,8 +2090,135 @@ async function vFinanceiro() {
   document.querySelectorAll('button[data-fin-reabrir]').forEach((b) => {
     b.onclick = async () => { try { await api(`/api/lancamentos/${b.dataset.finReabrir}`, { method: 'PATCH', body: { status: 'pendente', pagoEm: '' } }); vFinanceiro(); } catch (err) { showError(err); } };
   });
+  document.querySelectorAll('button[data-fin-filtro-vencidas]').forEach((b) => {
+    b.onclick = () => {
+      const [tela, filtro] = b.dataset.finFiltroVencidas.split(':');
+      financeiroTela = tela;
+      abrirFinanceiro(tela, null, '', filtro === 'vencidas' ? { vencidas: true } : {});
+    };
+  });
+  document.querySelectorAll('form[data-fin-baixa-parcial]').forEach((formBaixa) => {
+    formBaixa.onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const dados = formData(formBaixa);
+        await api(`/api/lancamentos/${formBaixa.dataset.finBaixaParcial}/baixa-parcial`, {
+          method: 'POST', body: { valor: Number(dados.valor), pagoEm: dados.pagoEm },
+        });
+        showOk('Baixa parcial registrada. O restante continua pendente.');
+        vFinanceiro();
+      } catch (err) { showError(err); }
+    };
+  });
+  document.querySelectorAll('form[data-fin-editar-grupo]').forEach((formGrupo) => {
+    formGrupo.onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await api(`/api/lancamentos/parcelamento/${formGrupo.dataset.finEditarGrupo}`, { method: 'PATCH', body: formData(formGrupo) });
+        showOk('Conjunto parcelado atualizado.');
+        vFinanceiro();
+      } catch (err) { showError(err); }
+    };
+  });
+  document.querySelectorAll('button[data-fin-excluir-grupo]').forEach((b) => {
+    b.onclick = async () => {
+      if (!confirm('Excluir todo o conjunto parcelado?')) return;
+      try {
+        const exclusao = await api(`/api/lancamentos/parcelamento/${b.dataset.finExcluirGrupo}`, { method: 'DELETE' });
+        toast('Conjunto parcelado excluído.', 'ok', exclusao.desfazer ? { rotulo: 'Desfazer', executar: async () => { await api(exclusao.desfazer, { method: 'POST', body: {} }); vFinanceiro(); } } : null);
+        financeiroTela = 'lancamentos'; financeiroLancamentoId = null;
+        abrirFinanceiro('lancamentos');
+        const abaLista = abaAtiva(); if (abaLista) renderizarAba(abaLista, true);
+      } catch (err) { showError(err); }
+    };
+  });
   const f = document.getElementById('f');
-  if (f) f.onsubmit = async (e) => { e.preventDefault(); await api('/api/lancamentos', { method: 'POST', body: formData(f) }); financeiroTela = 'lancamentos'; buscaCache.em = 0; const abaNovo = abaAtiva(); if (abaNovo && abaNovo.chave === 'financeiro:novo') await fecharAba(abaNovo.id); abrirFinanceiro('lancamentos'); const abaLista = abaAtiva(); if (abaLista) renderizarAba(abaLista, true); };
+  if (f && financeiroTela === 'novo') {
+    const forma = document.getElementById('fin-forma');
+    const blocoAvista = document.getElementById('fin-avista');
+    const blocoParcelado = document.getElementById('fin-parcelado');
+    const listaParcelas = document.getElementById('fin-parcelas-lista');
+    const resumoParcelas = document.getElementById('fin-parcelas-resumo');
+    const somarMeses = (iso, meses) => {
+      const [ano, mes, dia] = iso.split('-').map(Number);
+      const alvo = new Date(Date.UTC(ano, mes - 1 + meses, 1));
+      const ultimoDia = new Date(Date.UTC(alvo.getUTCFullYear(), alvo.getUTCMonth() + 1, 0)).getUTCDate();
+      alvo.setUTCDate(Math.min(dia, ultimoDia));
+      return alvo.toISOString().slice(0, 10);
+    };
+    const atualizarResumoParcelas = () => {
+      const total = Number(document.getElementById('fin-valor-total').value || 0);
+      const entrada = Number(document.getElementById('fin-entrada-valor').value || 0);
+      const soma = [...listaParcelas.querySelectorAll('[data-parcela-valor]')]
+        .reduce((acc, input) => acc + Number(input.value || 0), entrada);
+      resumoParcelas.textContent = `Entrada + parcelas: ${brl(soma)} de ${brl(total)}.`;
+    };
+    const gerarParcelas = () => {
+      const total = Number(document.getElementById('fin-valor-total').value || 0);
+      const entrada = Number(document.getElementById('fin-entrada-valor').value || 0);
+      const quantidade = Math.trunc(Number(document.getElementById('fin-qtd-parcelas').value || 0));
+      const primeiro = document.getElementById('fin-primeiro-vencimento').value
+        || document.getElementById('fin-vencimento').value;
+      const intervalo = Number(document.getElementById('fin-intervalo').value || 1);
+      if (!(total > 0) || quantidade < 1 || quantidade > 120 || entrada < 0 || entrada >= total || !primeiro) {
+        showError(new Error('Informe valor total, entrada menor que o total, quantidade de parcelas e primeiro vencimento.'));
+        return false;
+      }
+      const centavos = Math.round((total - entrada) * 100);
+      const baseCentavos = Math.floor(centavos / quantidade);
+      const resto = centavos - baseCentavos * quantidade;
+      listaParcelas.innerHTML = Array.from({ length: quantidade }, (_, i) => {
+        const valor = (baseCentavos + (i < resto ? 1 : 0)) / 100;
+        return `<div class="fin-parcela-linha">
+          <strong>Parcela ${i + 1}/${quantidade}</strong>
+          <label>Valor (R$)<input data-parcela-valor type="number" step="0.01" min="0.01" inputmode="decimal" required value="${valor.toFixed(2)}"></label>
+          <label>Vencimento<input data-parcela-vencimento type="date" required value="${somarMeses(primeiro, i * intervalo)}"></label>
+          <label>Situação<select data-parcela-status><option value="pendente">Pendente</option><option value="pago">Pago/recebido</option></select></label>
+        </div>`;
+      }).join('');
+      listaParcelas.querySelectorAll('[data-parcela-valor]').forEach((input) => { input.oninput = atualizarResumoParcelas; });
+      atualizarResumoParcelas();
+      return true;
+    };
+    const alternarForma = () => {
+      const parcelado = forma.value === 'parcelado';
+      blocoParcelado.hidden = !parcelado;
+      blocoAvista.hidden = parcelado;
+      if (parcelado && !listaParcelas.children.length) gerarParcelas();
+    };
+    forma.onchange = alternarForma;
+    document.getElementById('fin-gerar-parcelas').onclick = gerarParcelas;
+    ['fin-valor-total', 'fin-entrada-valor', 'fin-qtd-parcelas', 'fin-primeiro-vencimento', 'fin-intervalo'].forEach((id) => {
+      document.getElementById(id).addEventListener('change', () => { if (forma.value === 'parcelado') gerarParcelas(); });
+    });
+    alternarForma();
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const dados = formData(f);
+        if (dados.forma === 'parcelado') {
+          if (!listaParcelas.children.length && !gerarParcelas()) return;
+          const parcelas = [...listaParcelas.querySelectorAll('.fin-parcela-linha')].map((linha) => ({
+            valor: Number(linha.querySelector('[data-parcela-valor]').value),
+            vencimento: linha.querySelector('[data-parcela-vencimento]').value,
+            status: linha.querySelector('[data-parcela-status]').value,
+          }));
+          await api('/api/lancamentos/parcelado', { method: 'POST', body: {
+            ...dados, valorTotal: Number(dados.valor), entradaValor: Number(dados.entradaValor || 0),
+            quantidadeParcelas: Number(dados.quantidadeParcelas), intervaloMeses: Number(dados.intervaloMeses || 1),
+            entradaPaga: !!f.querySelector('[name="entradaPaga"]').checked, parcelas,
+          } });
+          showOk('Lançamento parcelado salvo.');
+        } else {
+          await api('/api/lancamentos', { method: 'POST', body: dados });
+        }
+        financeiroTela = 'lancamentos'; buscaCache.em = 0;
+        const abaNovo = abaAtiva(); if (abaNovo && abaNovo.chave === 'financeiro:novo') await fecharAba(abaNovo.id);
+        abrirFinanceiro('lancamentos');
+        const abaLista = abaAtiva(); if (abaLista) renderizarAba(abaLista, true);
+      } catch (err) { showError(err); }
+    };
+  }
   const fconta = document.getElementById('fconta');
   if (fconta) fconta.onsubmit = async (e) => { e.preventDefault(); await api('/api/contasBancarias', { method: 'POST', body: formData(fconta) }); financeiroTela = 'bancos'; vFinanceiro(); };
   const btn = document.getElementById('importar');

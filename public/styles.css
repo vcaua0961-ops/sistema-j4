@@ -592,3 +592,19 @@ button.linha-acionavel{width:100%;min-height:48px;padding:10px 4px}
   .grade{grid-template-columns:repeat(3,minmax(0,1fr))}
   .metricas{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
+
+/* Financeiro parcelado */
+.fin-filtros{margin-bottom:12px}
+.fin-filtros button{flex:1}
+.fin-parcelas-lista{display:grid;gap:10px;margin:12px 0}
+.fin-parcela-linha{display:grid;grid-template-columns:128px repeat(3,minmax(0,1fr));gap:0 10px;align-items:start;padding:12px;border:1px solid var(--separador);border-radius:var(--raio-menor);background:var(--fundo)}
+.fin-parcela-linha strong{padding-top:34px}
+.fin-parcela-linha label{margin:0}
+.fin-baixa-parcial{margin-top:16px;padding-top:16px;border-top:1px solid var(--separador)}
+.fin-grupo-lista{margin-top:12px;box-shadow:none}
+.fin-item-atual{background:var(--preenchimento)}
+#fin-parcelado[hidden],#fin-avista[hidden]{display:none}
+@media(max-width:640px){
+  .fin-parcela-linha{grid-template-columns:1fr 1fr}
+  .fin-parcela-linha strong{grid-column:1/-1;padding-top:0}
+}

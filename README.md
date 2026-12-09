@@ -92,8 +92,11 @@ permissões por módulo e obras de cada um.
   **Editar/Excluir** no cartão/detalhe, abrindo tela própria com Voltar.
   Quem só visualiza não vê os botões e o servidor recusa a edição; excluir
   obra/login continua só do dono.
-- **Financeiro:** contas a pagar/receber por obra, fluxo de caixa calculado dos
-  lançamentos (realizado e previsto) e **conciliação com extrato Santander
+- **Financeiro:** contas a pagar/receber por obra, à vista ou **parceladas**
+  (entrada opcional e cada parcela com valor, vencimento e situação próprios,
+  editáveis individualmente; baixa parcial mantém o restante pendente),
+  fluxo de caixa calculado dos lançamentos (realizado e previsto) e
+  **conciliação com extrato Santander
   Empresas via importação de arquivo OFX** (baixado do internet banking).
   Movimentações casam automaticamente por valor e data próxima; o resto pode ser
   conciliado manualmente. Reimportar o mesmo OFX não duplica.
