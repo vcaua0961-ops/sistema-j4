@@ -102,6 +102,7 @@ function emptyTenantData() {
     seedTarefaNotebookBrenoV27: false,
     seedLevantamentoDepositoV28: false,
     seedCorrecaoCoBrandingV29: false,
+    seedPropostaConfissoesV30: false,
     realidadeFinanceira: null,
     permissoesCargos: null,
     idempotencia: {},
@@ -3092,6 +3093,94 @@ function seedCorrecaoCoBrandingV29() {
   return true;
 }
 
+
+/*
+ * Proposta de parcelamento das confissões preparada e aprovada pelo
+ * Marcolino em 2026-12-10, aguardando preenchimento/assinatura de
+ * cada confissão: ainda não é conta a pagar nem acordo assinado. Vinculada às pendências financeiras já existentes de
+ * Hélio, Ismael, Mário, Felipe (filho do Robson), Jackson e Robson,
+ * preservando os valores. Total da proposta: R$ 10.580,00. Gilmar
+ * não entra: R$ 800,00 seguem urgentes separados e R$ 4.000,00
+ * seguem pendência separada. Premissa: caixa apertado, compromissos
+ * existentes com Calimério/Weverton/DAS, recebíveis Spotlight de
+ * R$ 9.086,50 condicionados à conclusão e Edicarlos de R$ 1.100,00;
+ * inícios escalonados para não empilhar tudo no mesmo mês.
+ * Migração versionada (flag seedPropostaConfissoesV30), idempotente,
+ * só J4.
+ */
+function seedPropostaConfissoesV30() {
+  if (db.seedPropostaConfissoesV30) return false;
+  const premissa = 'Caixa apertado; compromissos existentes com '
+    + 'Calimério/Weverton/DAS; recebíveis Spotlight de R$ 9.086,50 '
+    + 'condicionados à conclusão e Edicarlos de R$ 1.100,00; inícios '
+    + 'escalonados para não empilhar tudo no mesmo mês.';
+  const parcelasMensais = (inicio, valores) => {
+    const [ano, mes, dia] = inicio.split('-').map(Number);
+    return valores.map((valor, i) => {
+      const d = new Date(Date.UTC(ano, mes - 1 + i, dia));
+      return { numero: i + 1, valor, vencimento: d.toISOString().slice(0, 10) };
+    });
+  };
+  const propostas = [
+    { seedIds: ['tarefa-pendencia-financeira-helio'], nome: 'Hélio', total: 2050,
+      resumo: 'R$ 300,00 mais urgente na aprovação/assinatura + 7 parcelas mensais de R$ 250,00 a partir de 05/02/2027',
+      pagamentoUrgente: { valor: 300, momento: 'na aprovação/assinatura' },
+      parcelas: parcelasMensais('2027-02-05', Array(7).fill(250)) },
+    { seedIds: ['tarefa-pendencia-financeira-ismael'], nome: 'Ismael', total: 1000,
+      resumo: '5 parcelas mensais de R$ 200,00 a partir de 05/02/2027',
+      parcelas: parcelasMensais('2027-02-05', Array(5).fill(200)) },
+    { seedIds: ['tarefa-pendencia-financeira-mario-eletricista'], nome: 'Mário eletricista', total: 1550,
+      resumo: '8 parcelas mensais de R$ 193,75 a partir de 05/02/2027',
+      parcelas: parcelasMensais('2027-02-05', Array(8).fill(193.75)) },
+    { seedIds: ['tarefa-confirmar-divida-felipe', 'tarefa-pendencia-financeira-felipe-filho-robson'],
+      nome: 'Felipe (filho do Robson)', total: 1180,
+      resumo: '6 parcelas mensais, 5 de R$ 196,67 e última de R$ 196,65, a partir de 05/03/2027',
+      parcelas: parcelasMensais('2027-03-05', [196.67, 196.67, 196.67, 196.67, 196.67, 196.65]) },
+    { seedIds: ['tarefa-pendencia-financeira-jackson'], nome: 'Jackson', total: 1800,
+      resumo: '9 parcelas mensais de R$ 200,00 a partir de 05/04/2027',
+      parcelas: parcelasMensais('2027-04-05', Array(9).fill(200)) },
+    { seedIds: ['tarefa-confirmar-divida-robson', 'tarefa-pendencia-financeira-robson-pedreiro'],
+      nome: 'Robson Pedreiro', total: 3000,
+      resumo: '12 parcelas mensais de R$ 250,00 a partir de 05/05/2027',
+      parcelas: parcelasMensais('2027-05-05', Array(12).fill(250)) },
+  ];
+  let vinculadas = 0;
+  for (const proposta of propostas) {
+    const tarefa = db.tarefas.find((t) => proposta.seedIds.includes(t.seedId));
+    if (!tarefa) continue;
+    vinculadas += 1;
+    const soma = Math.round(((proposta.pagamentoUrgente ? proposta.pagamentoUrgente.valor : 0)
+      + proposta.parcelas.reduce((a, x) => a + x.valor, 0)) * 100) / 100;
+    tarefa.propostaParcelamentoConfissao = {
+      status: 'aprovada_pelo_dono_aguardando_assinatura',
+      dataProposta: '2026-12-10',
+      total: proposta.total,
+      somaParcelas: soma,
+      resumo: proposta.resumo,
+      pagamentoUrgente: proposta.pagamentoUrgente || null,
+      parcelas: proposta.parcelas,
+      premissa,
+      contaAPagar: false,
+      acordoFechado: false,
+    };
+    tarefa.propostaConfissaoStatus = 'aprovada_pelo_dono_aguardando_assinatura';
+    tarefa.propostaConfissaoData = '2026-12-10';
+    tarefa.propostaConfissaoTotal = proposta.total;
+    tarefa.propostaConfissaoResumo = proposta.resumo;
+    tarefa.confissaoDividaRegistrada = false;
+    tarefa.registrarComoDivida = false;
+    tarefa.somaTotalAPagar = false;
+    const linha = `Proposta aprovada pelo Marcolino (10/12/2026), aguardando preenchimento/assinatura: ${proposta.resumo}. Ainda não é conta a pagar nem acordo assinado.`;
+    if (!String(tarefa.descricao || '').includes(linha)) {
+      tarefa.descricao = `${linha} ${tarefa.descricao || ''}`.trim();
+    }
+  }
+  db.seedPropostaConfissoesV30 = true;
+  audit(null, 'seed.proposta-confissoes-v30',
+    `Proposta de parcelamento das confissões registrada como pendente de aprovação do Marcolino em ${vinculadas} pendência(s) existente(s), total de R$ 10.580,00 (Hélio, Ismael, Mário, Felipe filho do Robson, Jackson e Robson), sem conta a pagar e sem acordo fechado. Gilmar fora da proposta: R$ 800,00 urgentes separados e R$ 4.000,00 em pendência separada. Premissa: ${premissa}`);
+  return true;
+}
+
 const seedPainelAplicado = MODO_J4 && seedInitialData();
 const seedPropostasAplicado = MODO_J4 && seedPropostasICloud();
 const seedRegistrosAplicado = MODO_J4 && seedRegistrosReaisV2();
@@ -3122,7 +3211,8 @@ const seedPlanejamentoFelipeAdvogadoAplicado = MODO_J4 && seedPlanejamentoFelipe
 const seedTarefaNotebookBrenoAplicado = MODO_J4 && seedTarefaNotebookBrenoV27();
 const seedLevantamentoDepositoAplicado = MODO_J4 && seedLevantamentoDepositoV28();
 const seedCoBrandingAplicado = MODO_J4 && seedCorrecaoCoBrandingV29();
-if (seedPainelAplicado || seedPropostasAplicado || seedRegistrosAplicado || seedPixAplicado || seedConfirmacoesAplicado || seedRealidadeAplicado || seedCarlosAplicado || seedMaterialPoliAplicado || seedEdicarlosAplicado || seedFinanceiroEdicarlosAplicado || seedPendenciaDepositoAplicado || seedSimplesNacionalAplicado || seedConfissaoWevertonAplicado || seedDividaRenatoAplicado || seedPendenciasFelipeRobsonAplicado || seedDistratoCalimerioAplicado || seedCorrecaoWevertonAplicado || seedPendenciaMarioAplicado || seedPendenciaJacksonAplicado || seedAtualizacaoRobsonAplicado || seedAtualizacaoFelipeAplicado || seedPendenciaGilmarAplicado || seedPendenciaHelioAplicado || seedPendenciaIsmaelAplicado || seedPendenciaCristianoAplicado || seedPlanejamentoMarketingAplicado || seedPlanejamentoFelipeAdvogadoAplicado || seedTarefaNotebookBrenoAplicado || seedLevantamentoDepositoAplicado || seedCoBrandingAplicado) save();
+const seedPropostaConfissoesAplicado = MODO_J4 && seedPropostaConfissoesV30();
+if (seedPainelAplicado || seedPropostasAplicado || seedRegistrosAplicado || seedPixAplicado || seedConfirmacoesAplicado || seedRealidadeAplicado || seedCarlosAplicado || seedMaterialPoliAplicado || seedEdicarlosAplicado || seedFinanceiroEdicarlosAplicado || seedPendenciaDepositoAplicado || seedSimplesNacionalAplicado || seedConfissaoWevertonAplicado || seedDividaRenatoAplicado || seedPendenciasFelipeRobsonAplicado || seedDistratoCalimerioAplicado || seedCorrecaoWevertonAplicado || seedPendenciaMarioAplicado || seedPendenciaJacksonAplicado || seedAtualizacaoRobsonAplicado || seedAtualizacaoFelipeAplicado || seedPendenciaGilmarAplicado || seedPendenciaHelioAplicado || seedPendenciaIsmaelAplicado || seedPendenciaCristianoAplicado || seedPlanejamentoMarketingAplicado || seedPlanejamentoFelipeAdvogadoAplicado || seedTarefaNotebookBrenoAplicado || seedLevantamentoDepositoAplicado || seedCoBrandingAplicado || seedPropostaConfissoesAplicado) save();
 
 function publicUser(u) {
   if (!u) return null;

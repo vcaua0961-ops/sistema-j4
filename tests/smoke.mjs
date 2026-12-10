@@ -246,6 +246,39 @@ check('seed V23: pendência financeira do Ismael fora do total a pagar',
     && t.descricao.includes('diferença de R$ 100,00 explicitada')
     && t.descricao.includes('Não somar como conta a pagar ainda')).length === 1,
   JSON.stringify(r.data.itens.filter((t) => String(t.seedId || '').includes('ismael'))));
+check('seed V30: proposta das confissões aprovada pelo dono aguardando assinatura, sem conta a pagar/acordo',
+  (() => {
+    const porSeed = (id) => r.data.itens.find((t) => t.seedId === id);
+    const casos = [
+      ['tarefa-pendencia-financeira-helio', 2050, 7, '2027-02-05', '2027-08-05'],
+      ['tarefa-pendencia-financeira-ismael', 1000, 5, '2027-02-05', '2027-06-05'],
+      ['tarefa-pendencia-financeira-mario-eletricista', 1550, 8, '2027-02-05', '2027-09-05'],
+      ['tarefa-confirmar-divida-felipe', 1180, 6, '2027-03-05', '2027-08-05'],
+      ['tarefa-pendencia-financeira-jackson', 1800, 9, '2027-04-05', '2027-12-05'],
+      ['tarefa-confirmar-divida-robson', 3000, 12, '2027-05-05', '2028-04-05'],
+    ];
+    const gilmar = porSeed('tarefa-pendencia-financeira-gilmar');
+    return casos.every(([id, total, qtd, inicio, fim]) => {
+      const t = porSeed(id); const prop = t && t.propostaParcelamentoConfissao;
+      return !!prop && prop.status === 'aprovada_pelo_dono_aguardando_assinatura'
+        && prop.dataProposta === '2026-12-10' && prop.total === total
+        && prop.somaParcelas === total && prop.parcelas.length === qtd
+        && prop.parcelas[0].vencimento === inicio
+        && prop.parcelas[qtd - 1].vencimento === fim
+        && prop.contaAPagar === false && prop.acordoFechado === false
+        && prop.premissa.includes('R$ 9.086,50')
+        && t.valorInformado === total && t.somaTotalAPagar === false
+        && t.registrarComoDivida === false
+        && t.descricao.startsWith('Proposta aprovada pelo Marcolino (10/12/2026), aguardando preenchimento/assinatura:');
+    })
+      && casos.reduce((a, c) => a + c[1], 0) === 10580
+      && porSeed('tarefa-pendencia-financeira-helio').propostaParcelamentoConfissao.pagamentoUrgente.valor === 300
+      && porSeed('tarefa-confirmar-divida-felipe').propostaParcelamentoConfissao.parcelas[5].valor === 196.65
+      && !!gilmar && !gilmar.propostaParcelamentoConfissao
+      && gilmar.valorInformado === 4800 && gilmar.somaTotalAPagar === false;
+  })(),
+  JSON.stringify(r.data.itens.filter((t) => t.propostaParcelamentoConfissao)
+    .map((t) => [t.seedId, t.propostaParcelamentoConfissao.total])));
 check('seed V24: pendência do Cristiano sem valor e fora do total a pagar',
   r.data.itens.filter((t) => t.seedId === 'tarefa-pendencia-financeira-cristiano'
     && t.titulo === 'Pedir total dos honorários ao Cristiano (contador)'
@@ -1692,6 +1725,8 @@ if (fs.existsSync(path.join(dataDir, 'db.json'))) {
   dadosAntigos.seedTarefaNotebookBrenoV27 = false;
   dadosAntigos.seedLevantamentoDepositoV28 = false;
   dadosAntigos.seedCorrecaoCoBrandingV29 = false;
+  dadosAntigos.seedPropostaConfissoesV30 = false;
+  for (const t of dadosAntigos.tarefas) { delete t.propostaParcelamentoConfissao; delete t.propostaConfissaoStatus; }
   // Banco anterior à correção de grafia: observação do cliente MR com a
   // grafia antiga, que a V3 não reescreve (só acrescenta) e a V29 corrige.
   const grafiaAntiga = 'Co-' + 'Braind';
@@ -1939,6 +1974,15 @@ if (fs.existsSync(path.join(dataDir, 'db.json'))) {
       r.data.itens.filter((t) => t.seedId === 'tarefa-pendencia-financeira-ismael'
         && t.valorInformado === 1000 && t.somaDiarias === 900
         && t.somaTotalAPagar === false).length === 1);
+    check('migração V30 vincula proposta das confissões uma vez no banco anterior, sem conta a pagar',
+      r.data.itens.filter((t) => t.propostaParcelamentoConfissao
+        && t.propostaParcelamentoConfissao.status === 'aprovada_pelo_dono_aguardando_assinatura'
+        && t.propostaParcelamentoConfissao.contaAPagar === false
+        && t.propostaParcelamentoConfissao.acordoFechado === false
+        && t.somaTotalAPagar === false).length === 6
+      && r.data.itens.filter((t) => t.propostaParcelamentoConfissao)
+        .reduce((a, t) => a + t.propostaParcelamentoConfissao.total, 0) === 10580
+      && !r.data.itens.find((t) => t.seedId === 'tarefa-pendencia-financeira-gilmar').propostaParcelamentoConfissao);
     check('migração V24 cria pendência do Cristiano uma vez no banco anterior, sem valor/conta a pagar',
       r.data.itens.filter((t) => t.seedId === 'tarefa-pendencia-financeira-cristiano'
         && t.valorInformado === null && t.somaTotalAPagar === false).length === 1);
