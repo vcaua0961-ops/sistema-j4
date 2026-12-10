@@ -99,6 +99,7 @@ function emptyTenantData() {
     seedPendenciaCristianoV24: false,
     seedPlanejamentoMarketingV25: false,
     seedPlanejamentoFelipeAdvogadoV26: false,
+    seedTarefaNotebookBrenoV27: false,
     realidadeFinanceira: null,
     permissoesCargos: null,
     idempotencia: {},
@@ -2865,6 +2866,41 @@ function seedPlanejamentoFelipeAdvogadoV26() {
   return true;
 }
 
+/*
+ * Tarefa "Arrumar notebook", responsabilidade de Breno, registrada a
+ * pedido do dono em 2026-12-10. Contexto: notebook Linux em emergency
+ * mode, aguardando verificar se o SSD aparece na BIOS (checklist em
+ * ~/workspace/linux-recovery-checklist.md). Sem prazo/custo inventados.
+ * Migração versionada (flag seedTarefaNotebookBrenoV27), idempotente,
+ * só J4.
+ */
+function seedTarefaNotebookBrenoV27() {
+  if (db.seedTarefaNotebookBrenoV27) return false;
+  const breno = db.rh.find((p) => String(p.nome || '').trim().toLowerCase() === 'breno');
+  let tarefa = db.tarefas.find((t) => t.seedId === 'tarefa-arrumar-notebook-breno');
+  if (!tarefa) {
+    tarefa = { id: uid(), seedId: 'tarefa-arrumar-notebook-breno',
+      criadoEm: now(), criadoPor: 'sistema' };
+    db.tarefas.push(tarefa);
+  }
+  Object.assign(tarefa, {
+    titulo: 'Arrumar notebook',
+    descricao: 'Notebook Linux em emergency mode, aguardando verificar '
+      + 'se o SSD aparece na BIOS. Checklist de recuperação em '
+      + '~/workspace/linux-recovery-checklist.md. Responsabilidade: Breno.',
+    responsavel: 'Breno', responsavelId: breno ? breno.id : '',
+    rhId: breno ? breno.id : '', obraId: '',
+    prazo: '', prioridade: 'normal', status: 'pendente',
+    categoria: 'operacional',
+  });
+  db.seedTarefaNotebookBrenoV27 = true;
+  audit(null, 'seed.tarefa-notebook-breno-v27',
+    'Tarefa registrada: Arrumar notebook, responsabilidade de Breno. '
+    + 'Notebook Linux em emergency mode, aguardando verificar se o SSD '
+    + 'aparece na BIOS, sem prazo/custo definidos.');
+  return true;
+}
+
 const seedPainelAplicado = MODO_J4 && seedInitialData();
 const seedPropostasAplicado = MODO_J4 && seedPropostasICloud();
 const seedRegistrosAplicado = MODO_J4 && seedRegistrosReaisV2();
@@ -2892,7 +2928,8 @@ const seedPendenciaIsmaelAplicado = MODO_J4 && seedPendenciaIsmaelV23();
 const seedPendenciaCristianoAplicado = MODO_J4 && seedPendenciaCristianoV24();
 const seedPlanejamentoMarketingAplicado = MODO_J4 && seedPlanejamentoMarketingV25();
 const seedPlanejamentoFelipeAdvogadoAplicado = MODO_J4 && seedPlanejamentoFelipeAdvogadoV26();
-if (seedPainelAplicado || seedPropostasAplicado || seedRegistrosAplicado || seedPixAplicado || seedConfirmacoesAplicado || seedRealidadeAplicado || seedCarlosAplicado || seedMaterialPoliAplicado || seedEdicarlosAplicado || seedFinanceiroEdicarlosAplicado || seedPendenciaDepositoAplicado || seedSimplesNacionalAplicado || seedConfissaoWevertonAplicado || seedDividaRenatoAplicado || seedPendenciasFelipeRobsonAplicado || seedDistratoCalimerioAplicado || seedCorrecaoWevertonAplicado || seedPendenciaMarioAplicado || seedPendenciaJacksonAplicado || seedAtualizacaoRobsonAplicado || seedAtualizacaoFelipeAplicado || seedPendenciaGilmarAplicado || seedPendenciaHelioAplicado || seedPendenciaIsmaelAplicado || seedPendenciaCristianoAplicado || seedPlanejamentoMarketingAplicado || seedPlanejamentoFelipeAdvogadoAplicado) save();
+const seedTarefaNotebookBrenoAplicado = MODO_J4 && seedTarefaNotebookBrenoV27();
+if (seedPainelAplicado || seedPropostasAplicado || seedRegistrosAplicado || seedPixAplicado || seedConfirmacoesAplicado || seedRealidadeAplicado || seedCarlosAplicado || seedMaterialPoliAplicado || seedEdicarlosAplicado || seedFinanceiroEdicarlosAplicado || seedPendenciaDepositoAplicado || seedSimplesNacionalAplicado || seedConfissaoWevertonAplicado || seedDividaRenatoAplicado || seedPendenciasFelipeRobsonAplicado || seedDistratoCalimerioAplicado || seedCorrecaoWevertonAplicado || seedPendenciaMarioAplicado || seedPendenciaJacksonAplicado || seedAtualizacaoRobsonAplicado || seedAtualizacaoFelipeAplicado || seedPendenciaGilmarAplicado || seedPendenciaHelioAplicado || seedPendenciaIsmaelAplicado || seedPendenciaCristianoAplicado || seedPlanejamentoMarketingAplicado || seedPlanejamentoFelipeAdvogadoAplicado || seedTarefaNotebookBrenoAplicado) save();
 
 function publicUser(u) {
   if (!u) return null;

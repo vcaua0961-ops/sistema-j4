@@ -289,6 +289,13 @@ check('seed V26: Felipe advogado planejado, contrato não assinado, fora do tota
     && t.descricao.includes('ainda não assinado e não pago')
     && t.descricao.includes('Não registrar como conta a pagar/dívida até assinatura/decisão')).length === 1,
   JSON.stringify(r.data.itens.filter((t) => String(t.seedId || '').includes('felipe-advogado'))));
+check('seed V27: tarefa Arrumar notebook do Breno, sem prazo/custo inventados',
+  r.data.itens.filter((t) => t.seedId === 'tarefa-arrumar-notebook-breno'
+    && t.titulo === 'Arrumar notebook' && t.responsavel === 'Breno'
+    && t.status === 'pendente' && !t.prazo && t.valorInformado === undefined
+    && t.descricao.includes('emergency mode')
+    && t.descricao.includes('SSD aparece na BIOS')).length === 1,
+  JSON.stringify(r.data.itens.filter((t) => String(t.seedId || '').includes('notebook'))));
 r = await dono('/api/fornecedores');
 check('seed V17: fornecedor Mário eletricista vinculado à pendência',
   r.data.itens.filter((f) => f.seedId === 'fornecedor-mario-eletricista'
@@ -1501,6 +1508,8 @@ check('modo produto: pendências Ismael/Cristiano/Marketing J4 não vazam para o
   && !JSON.stringify(r.data).includes('pendencia-financeira-cristiano')
   && !JSON.stringify(r.data).includes('planejamento-marketing')
   && !JSON.stringify(r.data).includes('felipe-advogado'));
+check('modo produto: tarefa do notebook/Breno J4 não vaza para o ObraClara',
+  !JSON.stringify(r.data).includes('arrumar-notebook'));
 r = await empresaB('/api/usuarios');
 check('empresa B só lista usuários dela', r.data.itens.length === 2 && r.data.itens.every((u) => u.empresaId === empresaBId));
 r = await empresaB(`/api/obras/${obraEmpresaA.id}`, { method: 'PATCH', body: { nome: 'Invadida' } });
@@ -1632,6 +1641,8 @@ if (fs.existsSync(path.join(dataDir, 'db.json'))) {
   dadosAntigos.seedPendenciaCristianoV24 = false;
   dadosAntigos.seedPlanejamentoMarketingV25 = false;
   dadosAntigos.seedPlanejamentoFelipeAdvogadoV26 = false;
+  dadosAntigos.seedTarefaNotebookBrenoV27 = false;
+  dadosAntigos.tarefas = dadosAntigos.tarefas.filter((t) => t.seedId !== 'tarefa-arrumar-notebook-breno');
   dadosAntigos.lancamentos = dadosAntigos.lancamentos.filter((l) => l.seedId !== 'lancamento-renato-pintor-divida'
     && l.seedId !== 'lancamento-ajuste-saldo-distrato-calimerio-v15'
     && !String(l.seedId || '').startsWith('lancamento-distrato-calimerio-parcela-'));
@@ -1879,6 +1890,10 @@ if (fs.existsSync(path.join(dataDir, 'db.json'))) {
         && t.valorTotalPlanejado === 1600 && t.quantidadeParcelas === 2
         && t.valorParcela === 800 && t.contratoAssinado === false
         && t.dividaAtual === false && t.somaTotalAPagar === false).length === 1);
+    check('migração V27 cria tarefa do notebook do Breno uma vez no banco anterior',
+      r.data.itens.filter((t) => t.seedId === 'tarefa-arrumar-notebook-breno'
+        && t.titulo === 'Arrumar notebook' && t.responsavel === 'Breno'
+        && t.status === 'pendente' && !t.prazo).length === 1);
     r = await dono2('/api/obras');
     check('migração V5+V6+V8: Perdizes e Edicarlos em andamento, demais semeadas histórico',
       semeadasReinicio.filter((o) => o.status === 'em andamento').length === 1
