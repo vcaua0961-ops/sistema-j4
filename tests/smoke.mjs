@@ -168,10 +168,10 @@ check('MR como parceria Co-Braind guarda-chuva de várias obras',
     && o.observacoes.includes('não uma obra única')));
 const obrasSemeadas = r.data.itens.filter((o) => ['obra-perdizes-manutencao-predial',
   'obra-calimerio-reforma-dois-apartamentos', 'obra-mr-construcoes-subcontratacao', 'obra-cooperpac'].includes(o.seedId));
-check('realidade: única obra semeada em andamento é Perdizes/Spotlight',
+check('realidade: Perdizes/Spotlight em andamento, sem ser a única (Carlos também)',
   obrasSemeadas.filter((o) => o.status === 'em andamento').length === 1
   && obrasSemeadas.find((o) => o.status === 'em andamento').seedId === 'obra-perdizes-manutencao-predial'
-  && obraSeed.unicaEmAndamento === true && obraSeed.aReceberSpotlight === 9086.50
+  && obraSeed.unicaEmAndamento === false && obraSeed.aReceberSpotlight === 9086.50
   && obraSeed.recebidoHistoricoSpotlight === 14601.50,
   JSON.stringify(obrasSemeadas.map((o) => [o.nome, o.status])));
 check('Spotlight: impermeabilização concluída e demais atividades a concluir',
@@ -182,6 +182,26 @@ check('Spotlight: impermeabilização concluída e demais atividades a concluir'
   && obraSeed.observacoes.includes('Total a receber do Spotlight ao concluir')
   && obraSeed.observacoes.includes('R$ 9.086,50'),
   JSON.stringify(obraSeed.etapas));
+const obraCarlos = r.data.itens.find((o) => o.seedId === 'obra-carlos-rua-das-carpas');
+check('seed V6: obra do Carlos em andamento, piso 90x90 51m² x R$70 = R$3.570, extras sem valor',
+  r.data.itens.filter((o) => o.seedId === 'obra-carlos-rua-das-carpas').length === 1
+  && !!obraCarlos && obraCarlos.clienteNome === 'Carlos' && obraCarlos.status === 'em andamento'
+  && obraCarlos.orcamento === 3570
+  && obraCarlos.endereco.includes('Rua das Carpas, 180') && obraCarlos.endereco.includes('04648-125')
+  && obraCarlos.observacoes.includes('Conferir o bairro')
+  && obraCarlos.observacoes.includes('sem valor informado')
+  && obraCarlos.observacoes.includes('Falta pouco: piso do banheiro e reboco da outra parede')
+  && obraCarlos.etapas.some((e) => e.seedId === 'etapa-carlos-piso-90x90')
+  && obraCarlos.etapas.some((e) => e.seedId === 'etapa-carlos-reboco-paredes' && e.nome.includes('sem valor'))
+  && obraCarlos.etapas.some((e) => e.seedId === 'etapa-carlos-contrapiso-banheiro' && e.nome.includes('1,85 x 2,00'))
+  && obraCarlos.etapas.some((e) => e.seedId === 'etapa-carlos-piso-banheiro'),
+  JSON.stringify(obraCarlos));
+r = await dono(`/api/orcamentos?obraId=${obraCarlos.id}`); r.data = r.data.itens[0];
+check('seed V6: orçamento versionado do Carlos confere 51 x 70 = 3570, sem extras precificados',
+  r.data.valores.orcado === 3570 && r.data.vigente.itens.length === 1
+  && r.data.vigente.itens[0].quantidade === 51 && r.data.vigente.itens[0].precoUnitario === 70
+  && r.data.vigente.totais.preco === 3570, JSON.stringify(r.data));
+r = await dono('/api/obras');
 r = await dono('/api/clientes');
 check('clientes Calimerio, Marielle e MR cadastrados uma vez',
   r.data.itens.filter((c) => c.nome === 'Calimerio Botos de Carvalho').length === 1
@@ -648,7 +668,7 @@ check('documento inválido é recusado', r.status === 400);
 r = await dono('/api/orcamento', { method: 'POST', body: { obraId: obraA.id, categoria: 'Material', valorPrevisto: 10000, descricao: 'Materiais da estrutura' } });
 check('item de orçamento criado', r.status === 201);
 r = await dono('/api/orcamento');
-const orcItem = r.data.itens[0];
+const orcItem = r.data.itens.find((i) => i.obraId === obraA.id && i.categoria === 'Material');
 check('orçamento previsto × realizado (despesas Material da obra A)',
   orcItem.realizado === 36500 && orcItem.diferenca === -26500 && orcItem.percentualConsumido === 365, JSON.stringify(orcItem));
 
@@ -1094,6 +1114,8 @@ r = await empresaB('/api/obras');
 check('empresa nova não recebe seed/dados da J4', r.data.itens.length === 1 && r.data.itens[0].nome === 'Obra B');
 r = await empresaB('/api/propostas');
 check('empresa nova começa sem propostas da J4', r.data.itens.length === 0);
+r = await empresaA('/api/obras');
+check('modo produto: obra do Carlos/J4 não vaza para o ObraClara', !JSON.stringify(r.data).includes('Rua das Carpas') && !JSON.stringify(r.data).includes('Carlos'));
 r = await empresaB('/api/usuarios');
 check('empresa B só lista usuários dela', r.data.itens.length === 2 && r.data.itens.every((u) => u.empresaId === empresaBId));
 r = await empresaB(`/api/obras/${obraEmpresaA.id}`, { method: 'PATCH', body: { nome: 'Invadida' } });
@@ -1204,6 +1226,12 @@ if (fs.existsSync(path.join(dataDir, 'db.json'))) {
   dadosAntigos.seedConfirmacaoPixV3 = false;
   dadosAntigos.seedConfirmacoesDonoV4 = false;
   dadosAntigos.seedRealidadeFinanceiraV5 = false;
+  dadosAntigos.seedObraCarlosV6 = false;
+  dadosAntigos.obras = dadosAntigos.obras.filter((o) => o.seedId !== 'obra-carlos-rua-das-carpas');
+  dadosAntigos.clientes = dadosAntigos.clientes.filter((c) => c.seedId !== 'cliente-carlos-rua-das-carpas');
+  dadosAntigos.orcamento = dadosAntigos.orcamento.filter((i) => i.seedId !== 'orcamento-carlos-piso-90x90');
+  dadosAntigos.orcamentos = dadosAntigos.orcamentos.filter((o) => !dadosAntigos.orcamentoVersoes.some((v) => v.orcamentoId === o.id && (v.itens || []).some((i) => i.itemId === 'orcamento-carlos-piso-90x90')));
+  dadosAntigos.orcamentoVersoes = dadosAntigos.orcamentoVersoes.filter((v) => !(v.itens || []).some((i) => i.itemId === 'orcamento-carlos-piso-90x90'));
   dadosAntigos.realidadeFinanceira = null;
   dadosAntigos.lancamentos = dadosAntigos.lancamentos.filter((l) => l.seedId !== 'lancamento-ajuste-realidade-saldo-v5'
     && !String(l.seedId || '').startsWith('lancamento-a-receber-spotlight-'));
@@ -1322,7 +1350,10 @@ if (fs.existsSync(path.join(dataDir, 'db.json'))) {
     r = await dono2('/api/obras');
     const semeadasReinicio = r.data.itens.filter((o) => ['obra-perdizes-manutencao-predial',
       'obra-calimerio-reforma-dois-apartamentos', 'obra-mr-construcoes-subcontratacao', 'obra-cooperpac'].includes(o.seedId));
-    check('migração V5 deixa só Perdizes/Spotlight em andamento no banco anterior',
+    check('migração V6 cria obra do Carlos uma vez no banco anterior',
+      r.data.itens.filter((o) => o.seedId === 'obra-carlos-rua-das-carpas'
+        && o.status === 'em andamento' && o.orcamento === 3570).length === 1);
+    check('migração V5+V6: Perdizes e Carlos em andamento, demais semeadas histórico',
       semeadasReinicio.filter((o) => o.status === 'em andamento').length === 1
       && semeadasReinicio.find((o) => o.status === 'em andamento').seedId === 'obra-perdizes-manutencao-predial'
       && semeadasReinicio.filter((o) => o.seedId !== 'obra-perdizes-manutencao-predial')

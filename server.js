@@ -78,6 +78,7 @@ function emptyTenantData() {
     seedConfirmacaoPixV3: false,
     seedConfirmacoesDonoV4: false,
     seedRealidadeFinanceiraV5: false,
+    seedObraCarlosV6: false,
     realidadeFinanceira: null,
     permissoesCargos: null,
     idempotencia: {},
@@ -1217,13 +1218,134 @@ function seedRealidadeFinanceiraV5() {
   return true;
 }
 
+/*
+ * Obra do Carlos informada pelo dono em 2026-12-10, já em andamento e ainda
+ * não cadastrada. Serviço principal: assentamento de revestimento/piso
+ * 90x90, 51 m² a R$ 70/m² = R$ 3.570,00. Extras (reboco de duas paredes e
+ * contrapiso do banheiro) entraram sem valor informado: ficam como etapas/
+ * observações, sem preço inventado. Medidas dos extras são aproximadas.
+ * Endereço informado: Rua das Carpas, 180. O dono achou que fosse Vila
+ * Prudente; a pesquisa indica Jardim Prudência/Vila Nova Caledônia,
+ * São Paulo-SP, CEP 04648-125 — bairro a conferir.
+ * Migração versionada (flag seedObraCarlosV6), idempotente, só no modo J4.
+ */
+function seedObraCarlosV6() {
+  if (db.seedObraCarlosV6) return false;
+  const appendObs = (obj, texto) => {
+    if (!obj || !texto) return;
+    const atual = String(obj.observacoes || '');
+    if (!atual.includes(texto)) obj.observacoes = atual ? `${atual} ${texto}` : texto;
+  };
+  const endereco = 'Rua das Carpas, 180 - Jardim Prudência/Vila Nova Caledônia, São Paulo - SP, 04648-125';
+  const obsEndereco = 'Endereço informado pelo dono em 2026-12-10: Rua das Carpas, 180. '
+    + 'Ele achou que fosse Vila Prudente; a pesquisa indica Jardim Prudência/Vila Nova Caledônia, '
+    + 'São Paulo-SP, CEP 04648-125. Conferir o bairro.';
+  const obsObra = 'Obra em andamento informada pelo dono em 2026-12-10, ainda não cadastrada. '
+    + 'Serviço principal: assentamento de revestimento/piso 90x90, 51 m² a R$ 70,00/m² = R$ 3.570,00. '
+    + 'Demandas extras surgidas durante o piso, sem valor informado (não precificadas): reboco de duas '
+    + 'paredes (medidas aproximadas: uma cerca de 2,00 x 2,00 m e outra cerca de 0,90 x 2,50 m) e '
+    + 'contrapiso de banheiro cerca de 1,85 x 2,00 m, com recorte. '
+    + 'Falta pouco: piso do banheiro e reboco da outra parede. ' + obsEndereco;
+
+  let cliente = db.clientes.find((c) => c.seedId === 'cliente-carlos-rua-das-carpas')
+    || db.clientes.find((c) => String(c.nome || '').trim().toLowerCase() === 'carlos'
+      && String(c.endereco || '').toLowerCase().includes('carpas'));
+  if (!cliente) {
+    cliente = { id: uid(), seedId: 'cliente-carlos-rua-das-carpas', nome: 'Carlos',
+      documento: '', telefone: '', email: '', endereco, observacoes: '',
+      criadoEm: now(), criadoPor: 'sistema' };
+    db.clientes.push(cliente);
+  }
+  cliente.seedId = cliente.seedId || 'cliente-carlos-rua-das-carpas';
+  if (!cliente.endereco) cliente.endereco = endereco;
+  appendObs(cliente, obsEndereco);
+
+  let obra = db.obras.find((o) => o.seedId === 'obra-carlos-rua-das-carpas')
+    || db.obras.find((o) => String(o.endereco || '').toLowerCase().includes('rua das carpas')
+      && String(o.clienteNome || o.nome || '').toLowerCase().includes('carlos'));
+  if (!obra) {
+    obra = { id: uid(), seedId: 'obra-carlos-rua-das-carpas',
+      nome: 'Carlos - Assentamento de piso 90x90', clienteId: cliente.id, clienteNome: 'Carlos',
+      endereco, responsavel: '', status: 'em andamento', dataInicio: '', dataPrevisao: '',
+      orcamento: 3570, progresso: 0, observacoes: '', etapas: [],
+      criadoEm: now(), criadoPor: 'sistema' };
+    db.obras.push(obra);
+  }
+  obra.seedId = obra.seedId || 'obra-carlos-rua-das-carpas';
+  obra.clienteId = obra.clienteId || cliente.id;
+  obra.clienteNome = obra.clienteNome || 'Carlos';
+  if (!obra.endereco) obra.endereco = endereco;
+  obra.status = 'em andamento';
+  if (!Number(obra.orcamento)) obra.orcamento = 3570;
+  appendObs(obra, obsObra);
+
+  obra.etapas = obra.etapas || [];
+  const etapas = [
+    ['etapa-carlos-piso-90x90', 'Assentamento de revestimento/piso 90x90 (51 m²)'],
+    ['etapa-carlos-reboco-paredes', 'Reboco de duas paredes (aprox. 2,00 x 2,00 m e 0,90 x 2,50 m) — extra sem valor informado'],
+    ['etapa-carlos-contrapiso-banheiro', 'Contrapiso do banheiro (aprox. 1,85 x 2,00 m, com recorte) — extra sem valor informado'],
+    ['etapa-carlos-piso-banheiro', 'Piso do banheiro — falta fazer'],
+  ];
+  for (const [seedId, nome] of etapas) {
+    let etapa = obra.etapas.find((e) => e.seedId === seedId || e.nome === nome);
+    if (!etapa) {
+      etapa = { id: uid(), seedId, nome, percentual: 0, responsavel: '',
+        dataInicio: '', dataFim: '', status: 'em andamento' };
+      obra.etapas.push(etapa);
+    } else {
+      etapa.seedId = etapa.seedId || seedId;
+    }
+  }
+
+  // Item principal do orçamento; extras ficam fora do orçamento por não
+  // terem valor informado. A migração de orçamentos versionados cria a
+  // versão vigente a partir deste item na inicialização.
+  const itemSeedId = 'orcamento-carlos-piso-90x90';
+  if (!db.orcamento.some((i) => i.seedId === itemSeedId || i.id === itemSeedId)
+    && !db.orcamentoVersoes.some((v) => v.obraId === obra.id
+      && (v.itens || []).some((i) => i.itemId === itemSeedId))) {
+    db.orcamento.push({ id: itemSeedId, seedId: itemSeedId, obraId: obra.id,
+      categoria: 'Revestimento', descricao: 'Assentamento de revestimento/piso 90x90',
+      codigo: '', unidade: 'm²', quantidade: 51, precoUnitario: 70, bdiPercentual: 0,
+      composicaoId: '', ordem: 0, valorPrevisto: 3570,
+      criadoEm: now(), criadoPor: 'sistema' });
+  }
+
+  // Não é mais a única obra em andamento: Perdizes/Spotlight segue em
+  // andamento e a do Carlos também.
+  const obraPerdizes = db.obras.find((o) => o.seedId === 'obra-perdizes-manutencao-predial');
+  if (obraPerdizes) {
+    obraPerdizes.unicaEmAndamento = false;
+    if (typeof obraPerdizes.observacoes === 'string') {
+      obraPerdizes.observacoes = obraPerdizes.observacoes.replace(
+        'Única obra em andamento. ',
+        'Obra em andamento (desde 2026-12-10, também a obra do Carlos, Rua das Carpas, 180). ');
+    }
+  }
+  if (db.realidadeFinanceira && typeof db.realidadeFinanceira === 'object') {
+    db.realidadeFinanceira.unicaObraEmAndamento = null;
+    db.realidadeFinanceira.obrasEmAndamento = [
+      'Perdizes - Manutenção Predial (Edifício Spotlight), etapa Depósito',
+      'Carlos - Assentamento de piso 90x90 (Rua das Carpas, 180)',
+    ];
+  }
+
+  db.seedObraCarlosV6 = true;
+  audit(null, 'seed.obra-carlos-v6',
+    'Obra do Carlos (Rua das Carpas, 180) cadastrada em andamento: piso 90x90, 51 m² a R$ 70/m² '
+    + '= R$ 3.570,00; extras de reboco e contrapiso do banheiro como etapas sem valor informado; '
+    + 'bairro a conferir (pesquisa indica Jardim Prudência/Vila Nova Caledônia, não Vila Prudente).');
+  return true;
+}
+
 const seedPainelAplicado = MODO_J4 && seedInitialData();
 const seedPropostasAplicado = MODO_J4 && seedPropostasICloud();
 const seedRegistrosAplicado = MODO_J4 && seedRegistrosReaisV2();
 const seedPixAplicado = MODO_J4 && seedConfirmacaoPixV3();
 const seedConfirmacoesAplicado = MODO_J4 && seedConfirmacoesDonoV4();
 const seedRealidadeAplicado = MODO_J4 && seedRealidadeFinanceiraV5();
-if (seedPainelAplicado || seedPropostasAplicado || seedRegistrosAplicado || seedPixAplicado || seedConfirmacoesAplicado || seedRealidadeAplicado) save();
+const seedCarlosAplicado = MODO_J4 && seedObraCarlosV6();
+if (seedPainelAplicado || seedPropostasAplicado || seedRegistrosAplicado || seedPixAplicado || seedConfirmacoesAplicado || seedRealidadeAplicado || seedCarlosAplicado) save();
 
 function publicUser(u) {
   if (!u) return null;
