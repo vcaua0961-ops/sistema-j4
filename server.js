@@ -85,6 +85,9 @@ function emptyTenantData() {
     seedPendenciaDepositoV10: false,
     seedSimplesNacionalV11: false,
     seedConfissaoWevertonV12: false,
+    seedDividaRenatoPintorV13: false,
+    seedPendenciasFelipeRobsonV14: false,
+    seedDistratoCalimerioV15: false,
     realidadeFinanceira: null,
     permissoesCargos: null,
     idempotencia: {},
@@ -1884,6 +1887,287 @@ function seedConfissaoWevertonV12() {
   return true;
 }
 
+/*
+ * Dívida com Renato Pintor informada pelo dono em 2026-12-10 a partir
+ * da conversa de WhatsApp: cobrança de mão de obra/pintura ligada ao
+ * Santander/Farol Santander, com menção também a Perdizes, sem obra
+ * confirmada para vincular. Em 04/12/2026 Renato escreveu
+ * "Era 825,00 - 250 625,00 ok": divergência matemática, pois
+ * 825 - 250 = 575. Correção do dono: registrar R$ 575,00.
+ * Pagamentos parciais mencionados na conversa (promessas e imagens
+ * ocultadas) não comprovam todos os valores.
+ * Migração versionada (flag seedDividaRenatoPintorV13), idempotente, só J4.
+ */
+function seedDividaRenatoPintorV13() {
+  if (db.seedDividaRenatoPintorV13) return false;
+  let fornecedor = db.fornecedores.find((f) => f.seedId === 'fornecedor-renato-pintor')
+    || db.fornecedores.find((f) => String(f.nome || '').toLowerCase() === 'renato pintor');
+  if (!fornecedor) {
+    fornecedor = { id: uid(), seedId: 'fornecedor-renato-pintor',
+      nome: 'Renato Pintor', documento: '', telefone: '', email: '',
+      endereco: '', categoria: 'Pintura', observacoes: 'Pintor; cobrança de '
+        + 'mão de obra/pintura ligada ao Santander/Farol Santander, com menção '
+        + 'também a Perdizes, sem obra confirmada para vincular.',
+      criadoEm: now(), criadoPor: 'sistema' };
+    db.fornecedores.push(fornecedor);
+  }
+  const divergencia = 'DIVERGÊNCIA NA MENSAGEM A CONFERIR ANTES DE PAGAR: em '
+    + '04/12/2026 Renato escreveu "Era 825,00 - 250 625,00 ok", mas '
+    + '825 - 250 = 575. Diferença de R$ 50,00. Correção do dono: saldo '
+    + 'registrado de R$ 575,00, não R$ 625,00. Pagamentos parciais '
+    + 'mencionados na conversa (promessas e imagens ocultadas) não comprovam '
+    + 'todos os valores.';
+  let lanc = db.lancamentos.find((l) => l.seedId === 'lancamento-renato-pintor-divida');
+  if (!lanc) {
+    lanc = { id: uid(), seedId: 'lancamento-renato-pintor-divida',
+      criadoEm: now(), criadoPor: 'sistema' };
+    db.lancamentos.push(lanc);
+  }
+  Object.assign(lanc, {
+    obraId: '', tipo: 'despesa', descricao: 'Renato Pintor — mão de obra/pintura',
+    categoria: 'Mão de obra', valor: 575, competencia: '',
+    vencimento: '2026-12-04', pagoEm: '', status: 'pendente',
+    fornecedorId: fornecedor.id, clienteId: '',
+    centroCusto: 'Empresa', contaBancariaId: '',
+    natureza: 'opex', comportamento: 'variavel', recorrente: 'nao',
+    conciliadoCom: null,
+    valorOriginalMencionado: 825, abatimentoMencionado: 250,
+    saldoAlegadoMensagem: 625, saldoCalculado: 575, divergenciaMensagem: 50,
+    observacoes: 'Conta a pagar vencida/em aberto de mão de obra/pintura '
+      + 'ligada ao Santander/Farol Santander, com menção também a Perdizes; '
+      + 'sem obra confirmada, nenhum vínculo de obra foi inventado. Vencimento '
+      + 'registrado pela data da cobrança do saldo (04/12/2026); vencimento '
+      + 'original não informado. ' + divergencia,
+  });
+  db.seedDividaRenatoPintorV13 = true;
+  audit(null, 'seed.divida-renato-pintor-v13',
+    'Dívida do Renato Pintor registrada em contas a pagar por R$ 575,00 '
+    + '(825 - 250), vencida/em aberto, sem obra vinculada por falta de '
+    + 'confirmação; mensagem dele dizia R$ 625,00, divergência de R$ 50,00 '
+    + 'a conferir antes de pagar.');
+  return true;
+}
+
+/*
+ * Pendências financeiras sem valor exato informadas pelo dono em
+ * 2026-12-10: Felipe, filho do Robson, com dívida de "1000 e pouco"
+ * mais R$ 180 de passagem (foto das contas não veio no zip, total
+ * exato desconhecido), e o pai Robson Pedreiro, cujo arquivo só tinha
+ * áudios ocultados, sem valor. Nenhum total é inventado e nenhuma
+ * conta a pagar com valor falso é criada: ficam tarefas urgentes de
+ * confirmação vinculadas aos fornecedores, fora do total a pagar.
+ * O dono prometeu documento/confissão com parcelas e datas em
+ * 07/12/2026.
+ * Migração versionada (flag seedPendenciasFelipeRobsonV14), idempotente, só J4.
+ */
+function seedPendenciasFelipeRobsonV14() {
+  if (db.seedPendenciasFelipeRobsonV14) return false;
+  const fornecedorDe = (seedId, nome, categoria, observacoes) => {
+    let f = db.fornecedores.find((x) => x.seedId === seedId)
+      || db.fornecedores.find((x) => String(x.nome || '').toLowerCase() === nome.toLowerCase());
+    if (!f) {
+      f = { id: uid(), seedId, nome, documento: '', telefone: '', email: '',
+        endereco: '', categoria, observacoes, criadoEm: now(), criadoPor: 'sistema' };
+      db.fornecedores.push(f);
+    }
+    return f;
+  };
+  const felipe = fornecedorDe('fornecedor-felipe-filho-robson', 'Felipe (filho do Robson)',
+    'Prestador', 'Filho do Robson Pedreiro; dívida com valor exato a confirmar '
+      + '("1000 e pouco" mais R$ 180 de passagem, sem total inventado).');
+  const robson = fornecedorDe('fornecedor-robson-pedreiro', 'Robson Pedreiro',
+    'Pedreiro', 'Pai do Felipe; dívida com valor a confirmar '
+      + '(conversa enviada só com áudios ocultados, sem valor).');
+  const tarefaDe = (seedId, dados) => {
+    let t = db.tarefas.find((x) => x.seedId === seedId);
+    if (!t) {
+      t = { id: uid(), seedId, criadoEm: now(), criadoPor: 'sistema' };
+      db.tarefas.push(t);
+    }
+    Object.assign(t, dados);
+    return t;
+  };
+  tarefaDe('tarefa-confirmar-divida-felipe', {
+    titulo: 'Confirmar valor exato da dívida — Felipe (filho do Robson)',
+    descricao: 'URGENTE — pendência financeira sem valor exato: conversa fala em '
+      + 'dívida de "1000 e pouco" mais R$ 180 de passagem; a foto das contas '
+      + 'não veio no zip e o total exato é desconhecido. Nenhum total foi '
+      + 'inventado e nenhuma conta a pagar foi criada com valor falso; não '
+      + 'soma no total a pagar até confirmar. Confirmar o valor exato com o '
+      + 'Felipe e só então lançar em Contas a pagar. O dono prometeu '
+      + 'documento/confissão com parcelas e datas em 07/12/2026.',
+    responsavel: 'Marcolino', obraId: '', fornecedorId: felipe.id,
+    prazo: '', prioridade: 'alta', status: 'pendente',
+    urgente: true, valorExatoConfirmado: false,
+  });
+  tarefaDe('tarefa-confirmar-divida-robson', {
+    titulo: 'Confirmar valor da dívida — Robson Pedreiro',
+    descricao: 'URGENTE — pendência financeira sem valor: o arquivo da conversa '
+      + 'com o Robson Pedreiro só tinha áudios ocultados, sem valor da dívida. '
+      + 'Nenhum valor foi inventado e nenhuma conta a pagar foi criada com '
+      + 'valor falso; não soma no total a pagar até confirmar. Confirmar o '
+      + 'valor e o serviço/obra com o Robson e só então lançar em Contas a '
+      + 'pagar. O dono prometeu documento/confissão com parcelas e datas em '
+      + '07/12/2026.',
+    responsavel: 'Marcolino', obraId: '', fornecedorId: robson.id,
+    prazo: '', prioridade: 'alta', status: 'pendente',
+    urgente: true, valorExatoConfirmado: false,
+  });
+  db.seedPendenciasFelipeRobsonV14 = true;
+  audit(null, 'seed.pendencias-felipe-robson-v14',
+    'Pendências financeiras urgentes de confirmação criadas sem valor inventado: '
+    + 'Felipe (filho do Robson), "1000 e pouco" mais R$ 180 de passagem, total '
+    + 'exato desconhecido; e Robson Pedreiro, conversa só com áudios ocultados, '
+    + 'sem valor. Nenhuma conta a pagar com valor falso; fora do total a pagar.');
+  return true;
+}
+
+/*
+ * Distrato/confissão do Calimerio informado pelo dono em 2026-12-10:
+ * principal confessado R$ 26.737,55 (devoluções de R$ 22.389,68 e
+ * R$ 6.097,87, menos abatimento de R$ 1.750,00), pago em 12 parcelas
+ * mensais com juros, total R$ 28.224,92 (11x R$ 2.352,08 e última de
+ * R$ 2.352,04). Primeira parcela paga por Pix em 13/11/2026,
+ * comprovada no extrato Santander PJ; saldo restante R$ 25.872,84. Vinculado ao cliente/obra Calimerio já existentes, sem
+ * duplicar a receita histórica recebida; obra marcada como
+ * distratada/encerrada sem apagar o histórico.
+ * Migração versionada (flag seedDistratoCalimerioV15), idempotente, só J4.
+ */
+function seedDistratoCalimerioV15() {
+  if (db.seedDistratoCalimerioV15) return false;
+  let cliente = db.clientes.find((c) => c.seedId === 'cliente-icloud-rua-helena')
+    || db.clientes.find((c) => String(c.nome || '').toLowerCase().includes('calimerio'));
+  if (!cliente) {
+    cliente = { id: uid(), seedId: 'cliente-icloud-rua-helena',
+      nome: 'Calimerio Botos de Carvalho', documento: '', telefone: '', email: '',
+      endereco: '', observacoes: '', criadoEm: now(), criadoPor: 'sistema' };
+    db.clientes.push(cliente);
+  }
+  let obra = db.obras.find((o) => o.seedId === 'obra-calimerio-reforma-dois-apartamentos');
+  if (!obra) {
+    obra = { id: uid(), seedId: 'obra-calimerio-reforma-dois-apartamentos',
+      nome: 'Calimerio - Reforma geral de dois apartamentos',
+      clienteId: cliente.id, clienteNome: cliente.nome, endereco: '',
+      status: 'distratada — encerrada (histórico)', orcamento: 102112.50,
+      progresso: 0, responsavel: '', etapas: [], observacoes: '',
+      criadoEm: now(), criadoPor: 'sistema' };
+    db.obras.push(obra);
+  }
+  obra.status = 'distratada — encerrada (histórico)';
+  obra.unicaEmAndamento = false;
+  if (!String(obra.observacoes || '').includes('Distrato/confissão registrado')) {
+    obra.observacoes = (`${obra.observacoes || ''} Distrato/confissão registrado em `
+      + '2026-12-10: principal confessado R$ 26.737,55, pago em 12 parcelas '
+      + 'mensais com juros, total R$ 28.224,92. Obra distratada/encerrada, '
+      + 'histórico preservado.').trim();
+  }
+  const vencimentos = ['2026-11-13', '2026-12-18', '2027-01-22', '2027-02-19',
+    '2027-03-19', '2027-04-23', '2027-05-21', '2027-06-18', '2027-07-23',
+    '2027-08-20', '2027-09-17', '2027-10-22'];
+  const grupoParcelamentoId = 'grupo-distrato-calimerio-v15';
+  const observacoes = 'Distrato/confissão de dívida do Calimerio: principal '
+    + 'confessado R$ 26.737,55 (devoluções de R$ 22.389,68 e R$ 6.097,87, '
+    + 'menos abatimento de R$ 1.750,00), pago em 12 parcelas mensais com '
+    + 'juros, total R$ 28.224,92. Primeira parcela paga por Pix em 13/11/2026, '
+    + 'comprovada no extrato Santander PJ; saldo das parcelas restantes '
+    + 'R$ 25.872,84. Não duplica a receita histórica recebida da obra.';
+  vencimentos.forEach((vencimento, i) => {
+    const seedId = `lancamento-distrato-calimerio-parcela-${i + 1}`;
+    let lanc = db.lancamentos.find((l) => l.seedId === seedId);
+    if (!lanc && i === 0) {
+      /* Não duplicar saída histórica já registrada do Pix de 13/11/2026. */
+      lanc = db.lancamentos.find((l) => l.tipo === 'despesa'
+        && Math.abs(Number(l.valor)) === 2352.08
+        && (l.pagoEm === '2026-11-13' || l.vencimento === '2026-11-13')
+        && !String(l.seedId || '').startsWith('lancamento-distrato-calimerio-'));
+      if (lanc) lanc.seedId = seedId;
+    }
+    if (!lanc) {
+      lanc = { id: uid(), seedId, criadoEm: now(), criadoPor: 'sistema' };
+      db.lancamentos.push(lanc);
+    }
+    const txPix = i === 0
+      ? (db.transacoesBanco || []).find((t) => t.data === '2026-11-13'
+        && Math.abs(Number(t.valor)) === 2352.08 && Number(t.valor) < 0)
+      : null;
+    if (txPix) { txPix.conciliada = true; txPix.lancamentoId = lanc.id; }
+    Object.assign(lanc, {
+      obraId: obra.id, tipo: 'despesa',
+      descricao: 'Distrato Calimerio — devolução/confissão de dívida',
+      categoria: 'Distrato — devolução ao cliente',
+      valor: i < 11 ? 2352.08 : 2352.04, competencia: '',
+      vencimento, pagoEm: i === 0 ? '2026-11-13' : '',
+      status: i === 0 ? 'pago' : 'pendente',
+      fornecedorId: '', clienteId: cliente.id,
+      centroCusto: 'Calimerio - Reforma geral de dois apartamentos',
+      contaBancariaId: lanc.contaBancariaId || '', natureza: 'opex',
+      comportamento: 'variavel', recorrente: 'nao',
+      conciliadoCom: txPix ? txPix.id : (lanc.conciliadoCom || null),
+      grupoParcelamentoId, parcelaNumero: i + 1, parcelaTotal: 12,
+      parcelaTipo: 'parcela', valorTotalParcelamento: 28224.92,
+      principalConfessado: 26737.55, saldoParcelasRestantes: 25872.84,
+      observacoes,
+    });
+  });
+  /* A parcela 1 paga em 13/11/2026 já está refletida no saldo em conta
+   * confirmado (R$ 0,00); ajuste compensatório evita saldo negativo
+   * artificial, sem virar despesa no DRE e sem apagar a baixa. */
+  let ajuste = db.lancamentos.find((l) => l.seedId === 'lancamento-ajuste-saldo-distrato-calimerio-v15');
+  if (!ajuste) {
+    ajuste = { id: uid(), seedId: 'lancamento-ajuste-saldo-distrato-calimerio-v15',
+      criadoEm: now(), criadoPor: 'sistema' };
+    db.lancamentos.push(ajuste);
+  }
+  Object.assign(ajuste, {
+    obraId: obra.id, tipo: 'ajuste_saldo', status: 'pago', valor: 2352.08,
+    descricao: 'Ajuste de realidade — parcela 1 do distrato Calimerio já refletida no saldo',
+    categoria: 'Ajuste de saldo', competencia: '2026-12-08',
+    vencimento: '2026-12-08', pagoEm: '2026-12-08', fornecedorId: '',
+    clienteId: cliente.id, centroCusto: 'Calimerio - Reforma geral de dois apartamentos',
+    contaBancariaId: '', natureza: '', comportamento: '', recorrente: 'nao',
+    conciliadoCom: null,
+    observacoes: 'Compensa a parcela 1 do distrato paga por Pix em 13/11/2026 '
+      + '(R$ 2.352,08, extrato Santander PJ) para manter o saldo em conta '
+      + 'confirmado pelo dono (R$ 0,00), no mesmo padrão do ajuste de '
+      + 'realidade V5. Não é receita nova, não entra no DRE e não apaga a baixa.',
+  });
+  let contrato = db.contratos.find((c) => c.seedId === 'contrato-distrato-calimerio');
+  if (!contrato) {
+    contrato = { id: uid(), seedId: 'contrato-distrato-calimerio',
+      criadoEm: now(), criadoPor: 'sistema', aditivos: [] };
+    db.contratos.push(contrato);
+  }
+  Object.assign(contrato, {
+    obraId: obra.id, clienteId: cliente.id, fornecedorId: '',
+    parteNome: cliente.nome, tipo: 'distrato_confissao_divida',
+    valor: 28224.92, valorOriginal: 26737.55,
+    dataInicio: '2026-11-13', dataFim: '2027-10-22',
+    statusAssinatura: 'a confirmar', status: 'distratado — em aberto',
+    garantiaMeses: 0, garantiaAte: '', observacoes,
+  });
+  let documento = db.documentos.find((d) => d.seedId === 'documento-distrato-calimerio');
+  if (!documento) {
+    documento = { id: uid(), seedId: 'documento-distrato-calimerio',
+      criadoEm: now(), criadoPor: 'sistema', arquivo: null, arquivoNome: '' };
+    db.documentos.push(documento);
+  }
+  Object.assign(documento, {
+    obraId: obra.id, titulo: 'Distrato/confissão de dívida — Calimerio',
+    tipo: 'contrato', numero: '', responsavel: cliente.nome,
+    validade: '2027-10-22', statusDocumento: 'em aberto', revisao: '',
+    restrito: true,
+    observacoes: observacoes + ' Registro sem dados pessoais sensíveis. '
+      + 'Acesso restrito (dono/financeiro).',
+  });
+  db.seedDistratoCalimerioV15 = true;
+  audit(null, 'seed.distrato-calimerio-v15',
+    'Distrato/confissão do Calimerio registrado em contas a pagar parcelado: '
+    + 'principal R$ 26.737,55, 12 parcelas com juros totalizando R$ 28.224,92, '
+    + 'primeira paga em 13/11/2026 e saldo restante R$ 25.872,84; obra marcada '
+    + 'distratada/encerrada sem apagar o histórico e sem duplicar receita recebida.');
+  return true;
+}
+
 const seedPainelAplicado = MODO_J4 && seedInitialData();
 const seedPropostasAplicado = MODO_J4 && seedPropostasICloud();
 const seedRegistrosAplicado = MODO_J4 && seedRegistrosReaisV2();
@@ -1897,7 +2181,10 @@ const seedFinanceiroEdicarlosAplicado = MODO_J4 && seedFinanceiroEdicarlosV9();
 const seedPendenciaDepositoAplicado = MODO_J4 && seedPendenciaDepositoV10();
 const seedSimplesNacionalAplicado = MODO_J4 && seedSimplesNacionalV11();
 const seedConfissaoWevertonAplicado = MODO_J4 && seedConfissaoWevertonV12();
-if (seedPainelAplicado || seedPropostasAplicado || seedRegistrosAplicado || seedPixAplicado || seedConfirmacoesAplicado || seedRealidadeAplicado || seedCarlosAplicado || seedMaterialPoliAplicado || seedEdicarlosAplicado || seedFinanceiroEdicarlosAplicado || seedPendenciaDepositoAplicado || seedSimplesNacionalAplicado || seedConfissaoWevertonAplicado) save();
+const seedDividaRenatoAplicado = MODO_J4 && seedDividaRenatoPintorV13();
+const seedPendenciasFelipeRobsonAplicado = MODO_J4 && seedPendenciasFelipeRobsonV14();
+const seedDistratoCalimerioAplicado = MODO_J4 && seedDistratoCalimerioV15();
+if (seedPainelAplicado || seedPropostasAplicado || seedRegistrosAplicado || seedPixAplicado || seedConfirmacoesAplicado || seedRealidadeAplicado || seedCarlosAplicado || seedMaterialPoliAplicado || seedEdicarlosAplicado || seedFinanceiroEdicarlosAplicado || seedPendenciaDepositoAplicado || seedSimplesNacionalAplicado || seedConfissaoWevertonAplicado || seedDividaRenatoAplicado || seedPendenciasFelipeRobsonAplicado || seedDistratoCalimerioAplicado) save();
 
 function publicUser(u) {
   if (!u) return null;

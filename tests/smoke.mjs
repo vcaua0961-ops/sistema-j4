@@ -87,7 +87,60 @@ check('seed V12: despesa Weverton-Pintor uma vez, vinculada à confissão, diver
   && lancSeed[0].observacoes.includes('DIVERGÊNCIA A CONFERIR ANTES DE PAGAR')
   && lancSeed[0].observacoes.includes('nenhuma parcela adicional foi inventada'),
   JSON.stringify(lancSeed));
+const lancRenato = r.data.itens.filter((l) => l.seedId === 'lancamento-renato-pintor-divida');
+check('seed V13: dívida Renato Pintor R$ 575 (825-250), divergência de R$ 50 da mensagem',
+  lancRenato.length === 1 && lancRenato[0].tipo === 'despesa' && lancRenato[0].categoria === 'Mão de obra'
+  && lancRenato[0].valor === 575 && lancRenato[0].vencimento === '2026-12-04'
+  && lancRenato[0].status === 'pendente' && !lancRenato[0].pagoEm
+  && !lancRenato[0].obraId && !!lancRenato[0].fornecedorId
+  && lancRenato[0].valorOriginalMencionado === 825 && lancRenato[0].abatimentoMencionado === 250
+  && lancRenato[0].saldoAlegadoMensagem === 625 && lancRenato[0].saldoCalculado === 575
+  && lancRenato[0].divergenciaMensagem === 50
+  && lancRenato[0].observacoes.includes('825 - 250 = 575')
+  && lancRenato[0].observacoes.includes('nenhum vínculo de obra foi inventado'),
+  JSON.stringify(lancRenato));
+check('seed V14: Felipe/Robson sem conta a pagar com valor falso',
+  !r.data.itens.some((l) => String(l.seedId || '').includes('felipe') || String(l.seedId || '').includes('robson')));
+r = await dono('/api/tarefas');
+check('seed V14: pendências urgentes de confirmar valor de Felipe e Robson, fora do a pagar',
+  r.data.itens.filter((t) => t.seedId === 'tarefa-confirmar-divida-felipe'
+    && t.prioridade === 'alta' && t.status === 'pendente' && !!t.fornecedorId
+    && t.valorExatoConfirmado === false
+    && t.descricao.includes('1000 e pouco') && t.descricao.includes('R$ 180 de passagem')
+    && t.descricao.includes('nenhuma conta a pagar foi criada com valor falso')).length === 1
+  && r.data.itens.filter((t) => t.seedId === 'tarefa-confirmar-divida-robson'
+    && t.prioridade === 'alta' && t.status === 'pendente' && !!t.fornecedorId
+    && t.valorExatoConfirmado === false
+    && t.descricao.includes('áudios ocultados')
+    && t.descricao.includes('nenhuma conta a pagar foi criada com valor falso')).length === 1,
+  JSON.stringify(r.data.itens.filter((t) => String(t.seedId || '').startsWith('tarefa-confirmar-divida-'))));
+r = await dono('/api/lancamentos');
+const parcelasCalimerio = r.data.itens
+  .filter((l) => String(l.seedId || '').startsWith('lancamento-distrato-calimerio-parcela-'))
+  .sort((a, b) => a.parcelaNumero - b.parcelaNumero);
+check('seed V15: distrato Calimerio parcelado 12x total R$ 28.224,92, primeira paga, saldo R$ 25.872,84',
+  parcelasCalimerio.length === 12
+  && parcelasCalimerio[0].status === 'pago' && parcelasCalimerio[0].pagoEm === '2026-11-13'
+  && parcelasCalimerio.slice(1).every((l) => l.status === 'pendente' && !l.pagoEm)
+  && parcelasCalimerio.slice(1).reduce((a, l) => a + l.valor, 0).toFixed(2) === '25872.84'
+  && parcelasCalimerio.every((l) => l.tipo === 'despesa'
+    && !!l.obraId && !!l.clienteId && l.parcelaTotal === 12
+    && l.valorTotalParcelamento === 28224.92 && l.principalConfessado === 26737.55
+    && l.grupoParcelamentoId === 'grupo-distrato-calimerio-v15')
+  && parcelasCalimerio.slice(0, 11).every((l) => l.valor === 2352.08)
+  && parcelasCalimerio[11].valor === 2352.04
+  && parcelasCalimerio.reduce((a, l) => a + l.valor, 0).toFixed(2) === '28224.92'
+  && parcelasCalimerio[0].vencimento === '2026-11-13'
+  && parcelasCalimerio[1].vencimento === '2026-12-18'
+  && parcelasCalimerio[11].vencimento === '2027-10-22'
+  && parcelasCalimerio[0].observacoes.includes('Primeira parcela paga por Pix em 13/11/2026')
+  && parcelasCalimerio[0].observacoes.includes('Não duplica a receita histórica recebida'),
+  JSON.stringify(parcelasCalimerio.map((l) => [l.parcelaNumero, l.valor, l.vencimento])));
 r = await dono('/api/contratos');
+check('seed V15: contrato de distrato do Calimerio vinculado à obra/cliente',
+  r.data.itens.filter((c) => c.seedId === 'contrato-distrato-calimerio'
+    && c.valor === 28224.92 && c.valorOriginal === 26737.55
+    && !!c.obraId && !!c.clienteId && c.status === 'distratado — em aberto').length === 1);
 check('seed V12: contrato de confissão do Weverton vinculado, sem duplicar valor',
   r.data.itens.filter((c) => c.seedId === 'contrato-confissao-weverton-farol-santander'
     && c.valor === 1800 && c.parteNome === 'Weverton Luis Braga Rosa'
@@ -96,6 +149,9 @@ r = await dono('/api/documentos');
 check('seed V12: documento restrito da confissão do Weverton',
   r.data.itens.filter((d) => d.seedId === 'documento-confissao-weverton-farol-santander'
     && d.restrito === true).length === 1);
+check('seed V15: documento restrito do distrato do Calimerio',
+  r.data.itens.filter((d) => d.seedId === 'documento-distrato-calimerio'
+    && d.restrito === true && !!d.obraId).length === 1);
 r = await dono('/api/dashboard');
 const obraSeedDash = r.data.obras.find((o) => o.id === obraSeed.id);
 check('seed: dashboard mostra a obra com progresso de 60%', !!obraSeedDash && obraSeedDash.progresso === 60);
@@ -172,7 +228,8 @@ check('obra Calimerio com dois endereços e reforma geral',
   && obraCalimerio.endereco.includes('Rua Doutor Rodrigues Alceu, 291')
   && obraCalimerio.endereco.includes('Rua Inhambu, 666')
   && JSON.stringify(obraCalimerio.enderecos) === JSON.stringify(['Rua Doutor Rodrigues Alceu, 291', 'Rua Inhambu, 666'])
-  && obraCalimerio.orcamento === 102112.50 && obraCalimerio.status === 'encerrada — histórico',
+  && obraCalimerio.orcamento === 102112.50 && obraCalimerio.status === 'distratada — encerrada (histórico)'
+  && obraCalimerio.observacoes.includes('Distrato/confissão registrado'),
   JSON.stringify(obraCalimerio));
 check('MR como parceria Co-Braind guarda-chuva de várias obras',
   r.data.itens.some((o) => o.seedId === 'obra-mr-construcoes-subcontratacao'
@@ -639,7 +696,7 @@ check('OFX importado e 1 conciliada automaticamente', r.status === 200 && r.data
 r = await dono('/api/financeiro/ofx', { method: 'POST', body: { conteudo: ofx } });
 check('reimportar mesmo OFX não duplica', r.data.novas === 0 && r.data.duplicadas === 2);
 r = await dono('/api/financeiro/resumo');
-check('fluxo de caixa calculado dos lançamentos', r.data.fluxoCaixa.despesasPagas === 1500 && r.data.porObra.find((o) => o.obraId === obraA.id).despesas === 1500, JSON.stringify(r.data.fluxoCaixa));
+check('fluxo de caixa calculado dos lançamentos', r.data.fluxoCaixa.despesasPagas === 3852.08 && r.data.porObra.find((o) => o.obraId === obraA.id).despesas === 1500, JSON.stringify(r.data.fluxoCaixa));
 
 // 8b) Ciclo de conversão de caixa: prazos, capital preso, buraco e quebra por obra
 const dataRel = (dias) => new Date(Date.now() + dias * 864e5).toISOString().slice(0, 10);
@@ -671,8 +728,8 @@ const estoqueCicloId = r.data.item.id;
 r = await dono('/api/dashboard');
 check('ciclo sem custo de estoque não inventa prazo de estoque (PMR inclui notas de Perdizes)',
   r.data.cicloCaixa && r.data.cicloCaixa.pmr.dias === 29.3 && r.data.cicloCaixa.pmr.fonte === 'historico'
-  && r.data.cicloCaixa.pmp.dias === 15 && r.data.cicloCaixa.estoque.semValorCadastrado === true
-  && r.data.cicloCaixa.estoque.prazoDias === null && r.data.cicloCaixa.cicloDias === 14.3,
+  && r.data.cicloCaixa.pmp.dias === 14 && r.data.cicloCaixa.estoque.semValorCadastrado === true
+  && r.data.cicloCaixa.estoque.prazoDias === null && r.data.cicloCaixa.cicloDias === 15.3,
   JSON.stringify(r.data.cicloCaixa));
 r = await encarregado('/api/dashboard');
 check('encarregado não vê ciclo de caixa no painel', r.status === 200 && r.data.cicloCaixa === null && r.data.fluxoCaixa === null);
@@ -680,23 +737,23 @@ r = await dono(`/api/estoque/${estoqueCicloId}`, { method: 'PATCH', body: { cust
 check('custo unitário do estoque salvo', r.status === 200 && r.data.item.custoUnitario === 100);
 r = await dono('/api/financeiro/resumo');
 const ciclo = r.data.cicloCaixa;
-check('ciclo com estoque: 2,9 + 29,3 - 15 = 17,2 dias',
+check('ciclo com estoque: 2,9 + 29,3 - 14 = 18,2 dias',
   ciclo && ciclo.incluiEstoque === true && ciclo.estoque.valor === 1000 && ciclo.estoque.prazoDias === 2.9
-  && ciclo.cicloDias === 17.2, JSON.stringify(ciclo));
-check('capital preso inclui COOPERPAC, Spotlight e Edicarlos a receber: 44742,50 + 1000 - 44664,11 = 1078,39',
-  ciclo.capitalPreso === 1078.39 && ciclo.componentes.aReceber === 44742.50
-  && ciclo.componentes.aPagar === 44664.11, JSON.stringify(ciclo.componentes));
+  && ciclo.cicloDias === 18.2, JSON.stringify(ciclo));
+check('capital preso inclui a receber, estoque e a pagar com Renato/Calimerio: 44742,50 + 1000 - 71111,95 = -25369,45',
+  ciclo.capitalPreso === -25369.45 && ciclo.componentes.aReceber === 44742.50
+  && ciclo.componentes.aPagar === 71111.95, JSON.stringify(ciclo.componentes));
 check('buraco projetado considera saldo em conta de hoje e inclui vencidos/sem vencimento',
   ciclo.dinheiroEmContaHoje === 500
-  && ciclo.buracos[0].buraco === -7578.39 && ciclo.buracos[0].faltaCaixa === false
-  && ciclo.buracos[1].buraco === -578.39 && ciclo.buracos[2].buraco === -578.39,
+  && ciclo.buracos[0].buraco === -4651.31 && ciclo.buracos[0].faltaCaixa === false
+  && ciclo.buracos[1].buraco === 4700.77 && ciclo.buracos[2].buraco === 7052.85,
   JSON.stringify(ciclo.buracos));
 const cicloObraA = ciclo.porObra.find((o) => o.obraId === obraA.id);
 const cicloEmpresa = ciclo.porObra.find((o) => o.obraNome === 'Empresa');
 check('quebra por obra e Empresa no ciclo',
   ciclo.porObra[0].obraId === obraA.id && cicloObraA.capitalPreso === 16000
   && cicloObraA.prazoRecebimentoDias === 40 && cicloObraA.buracos[0].buraco === -15000
-  && cicloEmpresa.capitalPreso === -9664.11,
+  && cicloEmpresa.capitalPreso === -10239.11,
   JSON.stringify(ciclo.porObra));
 check('alertas do ciclo trazem conta vencida sem inventar buraco de 30 dias',
   !ciclo.alertas.some((a) => a.tipo === 'buraco_30') && ciclo.alertas.some((a) => a.tipo === 'pagar_vencido'),
@@ -1210,6 +1267,12 @@ check('modo produto: registro da Poli/J4 não vaza para o ObraClara', !JSON.stri
 r = await empresaA('/api/lancamentos');
 check('modo produto: débitos Simples Nacional/J4 não vazam para o ObraClara', !JSON.stringify(r.data).includes('simples-nacional'));
 check('modo produto: confissão do Weverton/J4 não vaza para o ObraClara', !JSON.stringify(r.data).includes('Weverton'));
+check('modo produto: dívida Renato/Felipe/Robson/Calimerio J4 não vazam para o ObraClara',
+  !JSON.stringify(r.data).includes('Renato Pintor')
+  && !JSON.stringify(r.data).includes('distrato-calimerio'));
+r = await empresaA('/api/tarefas');
+check('modo produto: pendências Felipe/Robson J4 não vazam para o ObraClara',
+  !JSON.stringify(r.data).includes('confirmar-divida'));
 r = await empresaB('/api/usuarios');
 check('empresa B só lista usuários dela', r.data.itens.length === 2 && r.data.itens.every((u) => u.empresaId === empresaBId));
 r = await empresaB(`/api/obras/${obraEmpresaA.id}`, { method: 'PATCH', body: { nome: 'Invadida' } });
@@ -1327,6 +1390,15 @@ if (fs.existsSync(path.join(dataDir, 'db.json'))) {
   dadosAntigos.seedPendenciaDepositoV10 = false;
   dadosAntigos.seedSimplesNacionalV11 = false;
   dadosAntigos.seedConfissaoWevertonV12 = false;
+  dadosAntigos.seedDividaRenatoPintorV13 = false;
+  dadosAntigos.seedPendenciasFelipeRobsonV14 = false;
+  dadosAntigos.seedDistratoCalimerioV15 = false;
+  dadosAntigos.lancamentos = dadosAntigos.lancamentos.filter((l) => l.seedId !== 'lancamento-renato-pintor-divida'
+    && l.seedId !== 'lancamento-ajuste-saldo-distrato-calimerio-v15'
+    && !String(l.seedId || '').startsWith('lancamento-distrato-calimerio-parcela-'));
+  dadosAntigos.tarefas = dadosAntigos.tarefas.filter((t) => !String(t.seedId || '').startsWith('tarefa-confirmar-divida-'));
+  dadosAntigos.contratos = dadosAntigos.contratos.filter((c) => c.seedId !== 'contrato-distrato-calimerio');
+  dadosAntigos.documentos = dadosAntigos.documentos.filter((d) => d.seedId !== 'documento-distrato-calimerio');
   dadosAntigos.contratos = dadosAntigos.contratos.filter((c) => c.seedId !== 'contrato-confissao-weverton-farol-santander');
   dadosAntigos.documentos = dadosAntigos.documentos.filter((d) => d.seedId !== 'documento-confissao-weverton-farol-santander');
   dadosAntigos.lancamentos = dadosAntigos.lancamentos.filter((l) => !String(l.seedId || '').startsWith('lancamento-simples-nacional-'));
@@ -1516,6 +1588,18 @@ if (fs.existsSync(path.join(dataDir, 'db.json'))) {
     check('migração V12 vincula confissão do Weverton sem duplicar a despesa antiga',
       r.data.itens.filter((l) => l.descricao === 'Weverton-Pintor' && l.valor === 1800
         && l.divergenciaAcordo === 600).length === 1);
+    check('migração V13 cria dívida Renato R$ 575 uma vez no banco anterior',
+      r.data.itens.filter((l) => l.seedId === 'lancamento-renato-pintor-divida'
+        && l.valor === 575 && l.divergenciaMensagem === 50).length === 1);
+    check('migração V15 cria distrato Calimerio 12 parcelas uma vez, primeira paga',
+      r.data.itens.filter((l) => String(l.seedId || '').startsWith('lancamento-distrato-calimerio-parcela-')).length === 12
+      && r.data.itens.filter((l) => l.seedId === 'lancamento-distrato-calimerio-parcela-1'
+        && l.status === 'pago' && l.pagoEm === '2026-11-13').length === 1
+      && r.data.itens.filter((l) => String(l.seedId || '').startsWith('lancamento-distrato-calimerio-parcela-')
+        && l.status === 'pendente').reduce((a, l) => a + l.valor, 0).toFixed(2) === '25872.84');
+    r = await dono2('/api/tarefas');
+    check('migração V14 cria pendências Felipe/Robson uma vez no banco anterior',
+      r.data.itens.filter((t) => String(t.seedId || '').startsWith('tarefa-confirmar-divida-')).length === 2);
     r = await dono2('/api/obras');
     check('migração V5+V6+V8: Perdizes e Edicarlos em andamento, demais semeadas histórico',
       semeadasReinicio.filter((o) => o.status === 'em andamento').length === 1
