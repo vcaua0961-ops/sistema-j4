@@ -76,12 +76,26 @@ check('seed: etapa Depósito com datas, progresso e status exatos',
   JSON.stringify(obraSeed.etapas));
 r = await dono('/api/lancamentos');
 const lancSeed = r.data.itens.filter((l) => l.descricao === 'Weverton-Pintor');
-check('seed: despesa Weverton-Pintor uma vez, exata e sem obra vinculada',
+check('seed V12: despesa Weverton-Pintor uma vez, vinculada à confissão, divergência de R$ 600',
   lancSeed.length === 1 && lancSeed[0].tipo === 'despesa' && lancSeed[0].categoria === 'Mão de obra'
-  && lancSeed[0].valor === 1800 && lancSeed[0].vencimento === '2026-10-20' && lancSeed[0].status === 'pendente'
-  && !lancSeed[0].obraId
-  && lancSeed[0].observacoes === 'Serviço no Santander de pintura\nOrçamento passado errado',
+  && lancSeed[0].valor === 1800 && lancSeed[0].competencia === '2026-10-28'
+  && lancSeed[0].vencimento === '2026-10-29' && lancSeed[0].status === 'pendente'
+  && !lancSeed[0].obraId && !!lancSeed[0].fornecedorId
+  && lancSeed[0].valorConfessado === 1800 && lancSeed[0].divergenciaAcordo === 600
+  && lancSeed[0].parcelasDocumento.length === 3
+  && lancSeed[0].parcelasDocumento.reduce((a, p) => a + p.valor, 0) === 1200
+  && lancSeed[0].observacoes.includes('DIVERGÊNCIA A CONFERIR ANTES DE PAGAR')
+  && lancSeed[0].observacoes.includes('nenhuma parcela adicional foi inventada'),
   JSON.stringify(lancSeed));
+r = await dono('/api/contratos');
+check('seed V12: contrato de confissão do Weverton vinculado, sem duplicar valor',
+  r.data.itens.filter((c) => c.seedId === 'contrato-confissao-weverton-farol-santander'
+    && c.valor === 1800 && c.parteNome === 'Weverton Luis Braga Rosa'
+    && c.observacoes.includes('Diferença de R$ 600,00')).length === 1);
+r = await dono('/api/documentos');
+check('seed V12: documento restrito da confissão do Weverton',
+  r.data.itens.filter((d) => d.seedId === 'documento-confissao-weverton-farol-santander'
+    && d.restrito === true).length === 1);
 r = await dono('/api/dashboard');
 const obraSeedDash = r.data.obras.find((o) => o.id === obraSeed.id);
 check('seed: dashboard mostra a obra com progresso de 60%', !!obraSeedDash && obraSeedDash.progresso === 60);
@@ -238,6 +252,30 @@ check('seed V10: pendência urgente Finalizar depósito atrasada, vinculada a ob
     && x.comprasPendentesSeedIds.length === 3
     && x.descricao.includes('R$ 9.086,50 a receber')),
   JSON.stringify(r.data.itens.filter((x) => x.titulo === 'Finalizar depósito')));
+r = await dono('/api/lancamentos');
+const debitosSimples = r.data.itens.filter((l) => String(l.seedId || '').startsWith('lancamento-simples-nacional-'));
+check('seed V11: Simples Nacional em contas a pagar, sem pagamento e sem inflar saldo',
+  debitosSimples.length === 3
+  && debitosSimples.every((l) => l.tipo === 'despesa' && l.status === 'pendente' && !l.pagoEm
+    && l.categoria === 'Impostos — Simples Nacional' && l.centroCusto === 'Empresa')
+  && debitosSimples.some((l) => l.valor === 455.18 && l.vencimento === '2026-07-20'
+    && l.observacoes.includes('principal R$ 363,53 + multa R$ 72,71 + juros R$ 18,94')
+    && l.observacoes.includes('pode atualizar'))
+  && debitosSimples.some((l) => l.valor === 285.40 && l.vencimento === '2026-11-23'
+    && l.observacoes.includes('principal R$ 267,70 + multa R$ 15,02 + juros R$ 2,68'))
+  && debitosSimples.some((l) => l.valor === 123.53 && l.vencimento === '2026-12-21'
+    && l.observacoes.includes('receita apurada R$ 2.745,00')
+    && l.observacoes.includes('declaração PGDAS-D retificadora')),
+  JSON.stringify(debitosSimples));
+r = await dono('/api/documentos');
+check('seed V11: documentos restritos do Simples Nacional vinculados',
+  r.data.itens.filter((d) => String(d.seedId || '').startsWith('documento-simples-nacional-')
+    && d.restrito === true && d.tipo === 'imposto').length === 2);
+r = await dono('/api/financeiro/resumo');
+check('seed V11: a pagar inclui Simples Nacional e saldo em conta segue zerado',
+  r.data.fluxoCaixa.aPagar >= 1800 + 455.18 + 285.40 + 123.53
+  && r.data.fluxoCaixa.dinheiroEmContaHoje === 0,
+  JSON.stringify(r.data.fluxoCaixa));
 r = await dono('/api/clientes');
 check('clientes Calimerio, Marielle e MR cadastrados uma vez',
   r.data.itens.filter((c) => c.nome === 'Calimerio Botos de Carvalho').length === 1
@@ -645,20 +683,20 @@ const ciclo = r.data.cicloCaixa;
 check('ciclo com estoque: 2,9 + 29,3 - 15 = 17,2 dias',
   ciclo && ciclo.incluiEstoque === true && ciclo.estoque.valor === 1000 && ciclo.estoque.prazoDias === 2.9
   && ciclo.cicloDias === 17.2, JSON.stringify(ciclo));
-check('capital preso inclui COOPERPAC, Spotlight e Edicarlos a receber: 44742,50 + 1000 - 43800 = 1942,50',
-  ciclo.capitalPreso === 1942.50 && ciclo.componentes.aReceber === 44742.50
-  && ciclo.componentes.aPagar === 43800, JSON.stringify(ciclo.componentes));
+check('capital preso inclui COOPERPAC, Spotlight e Edicarlos a receber: 44742,50 + 1000 - 44664,11 = 1078,39',
+  ciclo.capitalPreso === 1078.39 && ciclo.componentes.aReceber === 44742.50
+  && ciclo.componentes.aPagar === 44664.11, JSON.stringify(ciclo.componentes));
 check('buraco projetado considera saldo em conta de hoje e inclui vencidos/sem vencimento',
   ciclo.dinheiroEmContaHoje === 500
-  && ciclo.buracos[0].buraco === -8442.50 && ciclo.buracos[0].faltaCaixa === false
-  && ciclo.buracos[1].buraco === -1442.50 && ciclo.buracos[2].buraco === -1442.50,
+  && ciclo.buracos[0].buraco === -7578.39 && ciclo.buracos[0].faltaCaixa === false
+  && ciclo.buracos[1].buraco === -578.39 && ciclo.buracos[2].buraco === -578.39,
   JSON.stringify(ciclo.buracos));
 const cicloObraA = ciclo.porObra.find((o) => o.obraId === obraA.id);
 const cicloEmpresa = ciclo.porObra.find((o) => o.obraNome === 'Empresa');
 check('quebra por obra e Empresa no ciclo',
   ciclo.porObra[0].obraId === obraA.id && cicloObraA.capitalPreso === 16000
   && cicloObraA.prazoRecebimentoDias === 40 && cicloObraA.buracos[0].buraco === -15000
-  && cicloEmpresa.capitalPreso === -8800,
+  && cicloEmpresa.capitalPreso === -9664.11,
   JSON.stringify(ciclo.porObra));
 check('alertas do ciclo trazem conta vencida sem inventar buraco de 30 dias',
   !ciclo.alertas.some((a) => a.tipo === 'buraco_30') && ciclo.alertas.some((a) => a.tipo === 'pagar_vencido'),
@@ -1169,6 +1207,9 @@ r = await empresaA('/api/compras');
 check('modo produto: material do Depósito/J4 não vaza para o ObraClara', !JSON.stringify(r.data).includes('compra-deposito'));
 r = await empresaA('/api/rh');
 check('modo produto: registro da Poli/J4 não vaza para o ObraClara', !JSON.stringify(r.data).includes('rh-poli'));
+r = await empresaA('/api/lancamentos');
+check('modo produto: débitos Simples Nacional/J4 não vazam para o ObraClara', !JSON.stringify(r.data).includes('simples-nacional'));
+check('modo produto: confissão do Weverton/J4 não vaza para o ObraClara', !JSON.stringify(r.data).includes('Weverton'));
 r = await empresaB('/api/usuarios');
 check('empresa B só lista usuários dela', r.data.itens.length === 2 && r.data.itens.every((u) => u.empresaId === empresaBId));
 r = await empresaB(`/api/obras/${obraEmpresaA.id}`, { method: 'PATCH', body: { nome: 'Invadida' } });
@@ -1284,6 +1325,12 @@ if (fs.existsSync(path.join(dataDir, 'db.json'))) {
   dadosAntigos.seedCorrecaoEdicarlosV8 = false;
   dadosAntigos.seedFinanceiroEdicarlosV9 = false;
   dadosAntigos.seedPendenciaDepositoV10 = false;
+  dadosAntigos.seedSimplesNacionalV11 = false;
+  dadosAntigos.seedConfissaoWevertonV12 = false;
+  dadosAntigos.contratos = dadosAntigos.contratos.filter((c) => c.seedId !== 'contrato-confissao-weverton-farol-santander');
+  dadosAntigos.documentos = dadosAntigos.documentos.filter((d) => d.seedId !== 'documento-confissao-weverton-farol-santander');
+  dadosAntigos.lancamentos = dadosAntigos.lancamentos.filter((l) => !String(l.seedId || '').startsWith('lancamento-simples-nacional-'));
+  dadosAntigos.documentos = dadosAntigos.documentos.filter((d) => !String(d.seedId || '').startsWith('documento-simples-nacional-'));
   dadosAntigos.pendencias = dadosAntigos.pendencias.filter((x) => x.seedId !== 'pendencia-finalizar-deposito-spotlight');
   dadosAntigos.lancamentos = dadosAntigos.lancamentos.filter((l) => !String(l.seedId || '').startsWith('lancamento-edicarlos-') && l.seedId !== 'lancamento-ajuste-saldo-edicarlos-v9');
   dadosAntigos.compras = dadosAntigos.compras.filter((c) => !String(c.seedId || '').startsWith('compra-deposito-'));
@@ -1461,6 +1508,14 @@ if (fs.existsSync(path.join(dataDir, 'db.json'))) {
     check('migração V10 cria pendência Finalizar depósito uma vez no banco anterior',
       r.data.itens.filter((x) => x.seedId === 'pendencia-finalizar-deposito-spotlight'
         && x.status === 'aberta' && x.prazo === '2026-12-04').length === 1);
+    r = await dono2('/api/lancamentos');
+    check('migração V11 cria débitos Simples Nacional uma vez no banco anterior',
+      r.data.itens.filter((l) => String(l.seedId || '').startsWith('lancamento-simples-nacional-')).length === 3
+      && r.data.itens.filter((l) => String(l.seedId || '').startsWith('lancamento-simples-nacional-'))
+        .reduce((a, l) => a + l.valor, 0).toFixed(2) === '864.11');
+    check('migração V12 vincula confissão do Weverton sem duplicar a despesa antiga',
+      r.data.itens.filter((l) => l.descricao === 'Weverton-Pintor' && l.valor === 1800
+        && l.divergenciaAcordo === 600).length === 1);
     r = await dono2('/api/obras');
     check('migração V5+V6+V8: Perdizes e Edicarlos em andamento, demais semeadas histórico',
       semeadasReinicio.filter((o) => o.status === 'em andamento').length === 1

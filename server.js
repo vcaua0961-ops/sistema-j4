@@ -83,6 +83,8 @@ function emptyTenantData() {
     seedCorrecaoEdicarlosV8: false,
     seedFinanceiroEdicarlosV9: false,
     seedPendenciaDepositoV10: false,
+    seedSimplesNacionalV11: false,
+    seedConfissaoWevertonV12: false,
     realidadeFinanceira: null,
     permissoesCargos: null,
     idempotencia: {},
@@ -1708,6 +1710,180 @@ function seedPendenciaDepositoV10() {
   return true;
 }
 
+/*
+ * Débitos do Simples Nacional informados pelo dono em 2026-12-10
+ * (DAS de novembro/2026 e tela de débitos do e-CAC). Registrados como
+ * contas a pagar de imposto, em aberto/vencidas, sem pagamento e sem
+ * dados sensíveis de cobrança. Valores dos débitos anteriores são os
+ * saldos exibidos em 2026-12-10 e podem atualizar com multa/juros.
+ * Migração versionada (flag seedSimplesNacionalV11), idempotente, só J4.
+ */
+function seedSimplesNacionalV11() {
+  if (db.seedSimplesNacionalV11) return false;
+  const base = { obraId: '', clienteId: '', fornecedorId: '', contaBancariaId: '',
+    centroCusto: 'Empresa', categoria: 'Impostos — Simples Nacional',
+    natureza: 'opex', comportamento: 'variavel', recorrente: 'nao',
+    conciliadoCom: null, criadoPor: 'sistema' };
+  const debitos = [
+    ['lancamento-simples-nacional-2026-06', {
+      tipo: 'despesa', status: 'pendente', valor: 455.18,
+      descricao: 'Simples Nacional — débito período 06/2026 (vencido)',
+      competencia: '2026-06-01', vencimento: '2026-07-20', pagoEm: '',
+      observacoes: 'Débito do Simples Nacional em aberto, período de apuração 06/2026, '
+        + 'vencimento 20/07/2026. Saldo exibido no e-CAC em 10/12/2026: principal '
+        + 'R$ 363,53 + multa R$ 72,71 + juros R$ 18,94 = R$ 455,18. Valor pode '
+        + 'atualizar com multa/juros até o pagamento. Não pago.',
+    }],
+    ['lancamento-simples-nacional-2026-10', {
+      tipo: 'despesa', status: 'pendente', valor: 285.40,
+      descricao: 'Simples Nacional — débito período 10/2026 (vencido)',
+      competencia: '2026-10-01', vencimento: '2026-11-23', pagoEm: '',
+      observacoes: 'Débito do Simples Nacional em aberto, período de apuração 10/2026, '
+        + 'vencimento 23/11/2026. Saldo exibido no e-CAC em 10/12/2026: principal '
+        + 'R$ 267,70 + multa R$ 15,02 + juros R$ 2,68 = R$ 285,40. Valor pode '
+        + 'atualizar com multa/juros até o pagamento. Não pago.',
+    }],
+    ['lancamento-simples-nacional-das-2026-11', {
+      tipo: 'despesa', status: 'pendente', valor: 123.53,
+      descricao: 'DAS Simples Nacional — novembro/2026',
+      competencia: '2026-11-01', vencimento: '2026-12-21', pagoEm: '',
+      observacoes: 'DAS do Simples Nacional de novembro/2026 em aberto, vencimento '
+        + '21/12/2026, receita apurada R$ 2.745,00, declaração PGDAS-D retificadora. '
+        + 'Não pago.',
+    }],
+  ];
+  for (const [seedId, dados] of debitos) {
+    let lanc = db.lancamentos.find((l) => l.seedId === seedId);
+    if (!lanc) {
+      lanc = { id: uid(), seedId, criadoEm: now(), ...base };
+      db.lancamentos.push(lanc);
+    }
+    Object.assign(lanc, base, dados);
+  }
+  const documentos = [
+    { seedId: 'documento-simples-nacional-das-2026-11',
+      titulo: 'DAS Simples Nacional — novembro/2026', tipo: 'imposto',
+      numero: 'PGDAS-D 11/2026', validade: '2026-12-21', statusDocumento: 'em aberto',
+      restrito: true,
+      observacoes: 'DAS de novembro/2026 de R$ 123,53, vencimento 21/12/2026, '
+        + 'receita apurada R$ 2.745,00, declaração retificadora. Registro sem dados '
+        + 'sensíveis de cobrança. Acesso restrito (dono/financeiro).' },
+    { seedId: 'documento-simples-nacional-debitos-ecac-2026-12-10',
+      titulo: 'Débitos Simples Nacional — e-CAC 10/12/2026', tipo: 'imposto',
+      numero: 'PGDAS-D débitos 06/2026 e 10/2026', validade: '', statusDocumento: 'em aberto',
+      restrito: true,
+      observacoes: 'Saldos exibidos em 10/12/2026: 06/2026 R$ 455,18 '
+        + '(vencimento 20/07/2026) e 10/2026 R$ 285,40 (vencimento 23/11/2026). '
+        + 'Valores podem atualizar com multa/juros. Registro sem dados sensíveis. '
+        + 'Acesso restrito (dono/financeiro).' },
+  ];
+  for (const doc of documentos) {
+    let existente = db.documentos.find((d) => d.seedId === doc.seedId);
+    if (!existente) {
+      existente = { id: uid(), obraId: '', responsavel: '', revisao: '',
+        arquivo: null, arquivoNome: '', criadoEm: now(), criadoPor: 'sistema' };
+      db.documentos.push(existente);
+    }
+    Object.assign(existente, doc);
+  }
+  db.seedSimplesNacionalV11 = true;
+  audit(null, 'seed.simples-nacional-v11',
+    'Simples Nacional: contas a pagar de imposto registradas sem pagamento — '
+    + '06/2026 R$ 455,18 vencida em 20/07/2026, 10/2026 R$ 285,40 vencida em '
+    + '23/11/2026 e DAS 11/2026 R$ 123,53 com vencimento em 21/12/2026; '
+    + 'documentos restritos vinculados, sem dados sensíveis de cobrança.');
+  return true;
+}
+
+/*
+ * Confissão de dívida do Weverton informada pelo dono em 2026-12-10:
+ * pintura artística no rooftop do Farol Santander, total confessado
+ * R$ 1.800,00, serviço entregue em 28/10/2026, vencimento original
+ * 29/10/2026. A tabela do documento traz 3 parcelas de R$ 400,00
+ * (11/12/2026, 05/01/2027 e 05/02/2027), somando R$ 1.200,00, com
+ * saldos inconsistentes: divergência de R$ 600,00 a conferir antes de
+ * pagar. Vincula à despesa antiga Weverton-Pintor de R$ 1.800,00 já
+ * existente, sem duplicar e sem inventar parcela adicional.
+ * Migração versionada (flag seedConfissaoWevertonV12), idempotente, só J4.
+ */
+function seedConfissaoWevertonV12() {
+  if (db.seedConfissaoWevertonV12) return false;
+  let fornecedor = db.fornecedores.find((f) => f.seedId === 'fornecedor-weverton-luis-braga-rosa')
+    || db.fornecedores.find((f) => String(f.nome || '').toLowerCase().includes('weverton'));
+  if (!fornecedor) {
+    fornecedor = { id: uid(), seedId: 'fornecedor-weverton-luis-braga-rosa',
+      nome: 'Weverton Luis Braga Rosa', documento: '', telefone: '', email: '',
+      endereco: '', categoria: 'Pintura', observacoes: 'Pintor; confissão de dívida '
+        + 'da pintura artística do rooftop do Farol Santander.',
+      criadoEm: now(), criadoPor: 'sistema' };
+    db.fornecedores.push(fornecedor);
+  }
+  const divergencia = 'DIVERGÊNCIA A CONFERIR ANTES DE PAGAR: total confessado '
+    + 'R$ 1.800,00, mas a tabela do documento traz 3 parcelas de R$ 400,00 '
+    + '(11/12/2026, 05/01/2027 e 05/02/2027), somando R$ 1.200,00, com saldos '
+    + 'inconsistentes. Diferença de R$ 600,00 sem parcela correspondente no '
+    + 'documento; nenhuma parcela adicional foi inventada.';
+  let lanc = db.lancamentos.find((l) => l.seedId === 'lancamento-weverton-pintor')
+    || db.lancamentos.find((l) => l.descricao === 'Weverton-Pintor' && Math.abs(Number(l.valor)) === 1800);
+  if (!lanc) {
+    lanc = { id: uid(), seedId: 'lancamento-weverton-pintor', criadoEm: now(), criadoPor: 'sistema' };
+    db.lancamentos.push(lanc);
+  }
+  Object.assign(lanc, {
+    obraId: lanc.obraId || '', tipo: 'despesa', descricao: 'Weverton-Pintor',
+    categoria: 'Mão de obra', valor: 1800, competencia: '2026-10-28',
+    vencimento: '2026-10-29', pagoEm: '', status: 'pendente',
+    fornecedorId: fornecedor.id, clienteId: lanc.clienteId || '',
+    centroCusto: lanc.centroCusto || 'Empresa', contaBancariaId: lanc.contaBancariaId || '',
+    natureza: 'opex', comportamento: 'variavel', recorrente: 'nao',
+    conciliadoCom: lanc.conciliadoCom || null,
+    acordoConfissaoDivida: true, valorConfessado: 1800,
+    parcelasDocumento: [
+      { valor: 400, vencimento: '2026-12-11' },
+      { valor: 400, vencimento: '2027-01-05' },
+      { valor: 400, vencimento: '2027-02-05' },
+    ],
+    divergenciaAcordo: 600,
+    observacoes: 'Confissão de dívida: pintura artística no rooftop do Farol Santander, '
+      + 'serviço entregue em 28/10/2026, vencimento original 29/10/2026, total '
+      + 'confessado R$ 1.800,00. ' + divergencia,
+  });
+  let contrato = db.contratos.find((c) => c.seedId === 'contrato-confissao-weverton-farol-santander');
+  if (!contrato) {
+    contrato = { id: uid(), seedId: 'contrato-confissao-weverton-farol-santander',
+      criadoEm: now(), criadoPor: 'sistema', aditivos: [] };
+    db.contratos.push(contrato);
+  }
+  Object.assign(contrato, {
+    obraId: '', clienteId: '', fornecedorId: fornecedor.id,
+    parteNome: 'Weverton Luis Braga Rosa', tipo: 'confissao_divida',
+    valor: 1800, valorOriginal: 1800, dataInicio: '2026-10-28', dataFim: '2027-02-05',
+    statusAssinatura: 'a confirmar', status: 'em aberto', garantiaMeses: 0, garantiaAte: '',
+    observacoes: 'Pintura artística no rooftop do Farol Santander, entregue em '
+      + '28/10/2026, vencimento original 29/10/2026. ' + divergencia,
+  });
+  let documento = db.documentos.find((d) => d.seedId === 'documento-confissao-weverton-farol-santander');
+  if (!documento) {
+    documento = { id: uid(), seedId: 'documento-confissao-weverton-farol-santander',
+      criadoEm: now(), criadoPor: 'sistema', arquivo: null, arquivoNome: '' };
+    db.documentos.push(documento);
+  }
+  Object.assign(documento, {
+    obraId: '', titulo: 'Confissão de dívida — Weverton (Farol Santander)',
+    tipo: 'contrato', numero: '', responsavel: 'Weverton Luis Braga Rosa',
+    validade: '2027-02-05', statusDocumento: 'em aberto', revisao: '', restrito: true,
+    observacoes: 'Total confessado R$ 1.800,00. ' + divergencia
+      + ' Registro sem dados pessoais sensíveis. Acesso restrito (dono/financeiro).',
+  });
+  db.seedConfissaoWevertonV12 = true;
+  audit(null, 'seed.confissao-weverton-v12',
+    'Confissão de dívida do Weverton vinculada à despesa antiga de R$ 1.800,00 '
+    + 'sem duplicar: pintura artística do rooftop do Farol Santander, entregue em '
+    + '28/10/2026, vencimento original 29/10/2026; tabela de 3x R$ 400,00 soma '
+    + 'R$ 1.200,00, divergência de R$ 600,00 a conferir antes de pagar.');
+  return true;
+}
+
 const seedPainelAplicado = MODO_J4 && seedInitialData();
 const seedPropostasAplicado = MODO_J4 && seedPropostasICloud();
 const seedRegistrosAplicado = MODO_J4 && seedRegistrosReaisV2();
@@ -1719,7 +1895,9 @@ const seedMaterialPoliAplicado = MODO_J4 && seedMaterialDepositoPoliV7();
 const seedEdicarlosAplicado = MODO_J4 && seedCorrecaoEdicarlosV8();
 const seedFinanceiroEdicarlosAplicado = MODO_J4 && seedFinanceiroEdicarlosV9();
 const seedPendenciaDepositoAplicado = MODO_J4 && seedPendenciaDepositoV10();
-if (seedPainelAplicado || seedPropostasAplicado || seedRegistrosAplicado || seedPixAplicado || seedConfirmacoesAplicado || seedRealidadeAplicado || seedCarlosAplicado || seedMaterialPoliAplicado || seedEdicarlosAplicado || seedFinanceiroEdicarlosAplicado || seedPendenciaDepositoAplicado) save();
+const seedSimplesNacionalAplicado = MODO_J4 && seedSimplesNacionalV11();
+const seedConfissaoWevertonAplicado = MODO_J4 && seedConfissaoWevertonV12();
+if (seedPainelAplicado || seedPropostasAplicado || seedRegistrosAplicado || seedPixAplicado || seedConfirmacoesAplicado || seedRealidadeAplicado || seedCarlosAplicado || seedMaterialPoliAplicado || seedEdicarlosAplicado || seedFinanceiroEdicarlosAplicado || seedPendenciaDepositoAplicado || seedSimplesNacionalAplicado || seedConfissaoWevertonAplicado) save();
 
 function publicUser(u) {
   if (!u) return null;
