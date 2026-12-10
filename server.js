@@ -98,6 +98,7 @@ function emptyTenantData() {
     seedPendenciaIsmaelV23: false,
     seedPendenciaCristianoV24: false,
     seedPlanejamentoMarketingV25: false,
+    seedPlanejamentoFelipeAdvogadoV26: false,
     realidadeFinanceira: null,
     permissoesCargos: null,
     idempotencia: {},
@@ -2794,6 +2795,76 @@ function seedPlanejamentoMarketingV25() {
   return true;
 }
 
+/*
+ * Planejamento de assessoria jurídica do Felipe advogado (outro Felipe,
+ * diferente do Felipe filho do Robson), informado pelo dono em
+ * 2026-12-10: contrato feito por ele, ainda não assinado e não pago,
+ * em 2 parcelas de R$ 800,00 (total R$ 1.600,00). Não é dívida atual;
+ * entra para pagar/planejar como mensalidade/assessoria jurídica, ao
+ * lado de Cristiano contador e marketing. Marcolino quer advogado
+ * porque faz contrato a cada serviço fechado; Felipe quebrou galho
+ * 2-3 vezes e não quer fazer mais nada sem assinatura do contrato e
+ * posterior pagamento. Sem conta a pagar até assinatura/decisão.
+ * Migração versionada (flag seedPlanejamentoFelipeAdvogadoV26),
+ * idempotente, só J4.
+ */
+function seedPlanejamentoFelipeAdvogadoV26() {
+  if (db.seedPlanejamentoFelipeAdvogadoV26) return false;
+  let fornecedor = db.fornecedores.find((f) => f.seedId === 'fornecedor-felipe-advogado');
+  if (!fornecedor) {
+    fornecedor = { id: uid(), seedId: 'fornecedor-felipe-advogado',
+      nome: 'Felipe (advogado)', documento: '', telefone: '', email: '',
+      endereco: '', categoria: 'Advogado', observacoes: '',
+      criadoEm: now(), criadoPor: 'sistema' };
+    db.fornecedores.push(fornecedor);
+  }
+  fornecedor.categoria = fornecedor.categoria || 'Advogado';
+  fornecedor.observacoes = 'Advogado (outro Felipe, diferente do Felipe '
+    + 'filho do Robson). Contrato de assessoria jurídica feito por ele, '
+    + 'ainda não assinado e não pago, em 2 parcelas de R$ 800,00, total '
+    + 'de R$ 1.600,00. Não é dívida atual; planejamento para '
+    + 'pagar/mensalidade de assessoria jurídica, ao lado de Cristiano '
+    + 'contador e marketing. Sem conta a pagar até assinatura/decisão.';
+  let tarefa = db.tarefas.find((t) => t.seedId === 'tarefa-planejamento-felipe-advogado');
+  if (!tarefa) {
+    tarefa = { id: uid(), seedId: 'tarefa-planejamento-felipe-advogado',
+      criadoEm: now(), criadoPor: 'sistema' };
+    db.tarefas.push(tarefa);
+  }
+  Object.assign(tarefa, {
+    titulo: 'Felipe advogado: assinar contrato e planejar pagamento (não é dívida atual)',
+    descricao: 'Observação/pendência financeira: Felipe advogado (outro '
+      + 'Felipe, diferente do Felipe filho do Robson) fez um contrato de '
+      + 'assessoria jurídica ainda não assinado e não pago, em 2 parcelas '
+      + 'de R$ 800,00, total de R$ 1.600,00. Não é dívida atual; entra '
+      + 'para pagar/planejar como mensalidade/assessoria jurídica, ao '
+      + 'lado de Cristiano contador e marketing. Marcolino quer advogado '
+      + 'porque faz contrato a cada serviço fechado; Felipe quebrou '
+      + 'galho 2-3 vezes e não quer fazer mais nada sem assinatura do '
+      + 'contrato e posterior pagamento. Não registrar como conta a '
+      + 'pagar/dívida até assinatura/decisão.',
+    responsavel: 'Marcolino', obraId: '', fornecedorId: fornecedor.id,
+    prazo: '', prioridade: 'alta', status: 'pendente',
+    categoria: 'financeiro', pendenciaFinanceira: true,
+    planejamento: true, dividaAtual: false,
+    contratoAssinado: false, contratoPago: false,
+    valorInformado: 1600, valorTotalPlanejado: 1600,
+    quantidadeParcelas: 2, valorParcela: 800,
+    componentes: [
+      { descricao: 'Parcela 1 do contrato do Felipe advogado', valor: 800 },
+      { descricao: 'Parcela 2 do contrato do Felipe advogado', valor: 800 },
+    ],
+    registrarComoDivida: false, somaTotalAPagar: false,
+  });
+  db.seedPlanejamentoFelipeAdvogadoV26 = true;
+  audit(null, 'seed.planejamento-felipe-advogado-v26',
+    'Planejamento de assessoria jurídica registrado sem dívida/conta a '
+    + 'pagar: Felipe advogado, contrato ainda não assinado e não pago, '
+    + 'em 2 parcelas de R$ 800,00, total planejado de R$ 1.600,00, até '
+    + 'assinatura/decisão.');
+  return true;
+}
+
 const seedPainelAplicado = MODO_J4 && seedInitialData();
 const seedPropostasAplicado = MODO_J4 && seedPropostasICloud();
 const seedRegistrosAplicado = MODO_J4 && seedRegistrosReaisV2();
@@ -2820,7 +2891,8 @@ const seedPendenciaHelioAplicado = MODO_J4 && seedPendenciaHelioV22();
 const seedPendenciaIsmaelAplicado = MODO_J4 && seedPendenciaIsmaelV23();
 const seedPendenciaCristianoAplicado = MODO_J4 && seedPendenciaCristianoV24();
 const seedPlanejamentoMarketingAplicado = MODO_J4 && seedPlanejamentoMarketingV25();
-if (seedPainelAplicado || seedPropostasAplicado || seedRegistrosAplicado || seedPixAplicado || seedConfirmacoesAplicado || seedRealidadeAplicado || seedCarlosAplicado || seedMaterialPoliAplicado || seedEdicarlosAplicado || seedFinanceiroEdicarlosAplicado || seedPendenciaDepositoAplicado || seedSimplesNacionalAplicado || seedConfissaoWevertonAplicado || seedDividaRenatoAplicado || seedPendenciasFelipeRobsonAplicado || seedDistratoCalimerioAplicado || seedCorrecaoWevertonAplicado || seedPendenciaMarioAplicado || seedPendenciaJacksonAplicado || seedAtualizacaoRobsonAplicado || seedAtualizacaoFelipeAplicado || seedPendenciaGilmarAplicado || seedPendenciaHelioAplicado || seedPendenciaIsmaelAplicado || seedPendenciaCristianoAplicado || seedPlanejamentoMarketingAplicado) save();
+const seedPlanejamentoFelipeAdvogadoAplicado = MODO_J4 && seedPlanejamentoFelipeAdvogadoV26();
+if (seedPainelAplicado || seedPropostasAplicado || seedRegistrosAplicado || seedPixAplicado || seedConfirmacoesAplicado || seedRealidadeAplicado || seedCarlosAplicado || seedMaterialPoliAplicado || seedEdicarlosAplicado || seedFinanceiroEdicarlosAplicado || seedPendenciaDepositoAplicado || seedSimplesNacionalAplicado || seedConfissaoWevertonAplicado || seedDividaRenatoAplicado || seedPendenciasFelipeRobsonAplicado || seedDistratoCalimerioAplicado || seedCorrecaoWevertonAplicado || seedPendenciaMarioAplicado || seedPendenciaJacksonAplicado || seedAtualizacaoRobsonAplicado || seedAtualizacaoFelipeAplicado || seedPendenciaGilmarAplicado || seedPendenciaHelioAplicado || seedPendenciaIsmaelAplicado || seedPendenciaCristianoAplicado || seedPlanejamentoMarketingAplicado || seedPlanejamentoFelipeAdvogadoAplicado) save();
 
 function publicUser(u) {
   if (!u) return null;

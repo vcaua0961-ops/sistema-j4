@@ -129,6 +129,9 @@ check('seed V24: Cristiano sem lançamento/conta a pagar',
 check('seed V25: Marketing sem lançamento/conta a pagar',
   !r.data.itens.some((l) => String(l.seedId || '').includes('marketing')
     || String(l.descricao || '').toLowerCase().includes('marketing')));
+check('seed V26: Felipe advogado sem lançamento/conta a pagar',
+  !r.data.itens.some((l) => String(l.seedId || '').includes('felipe-advogado')
+    || String(l.descricao || '').toLowerCase().includes('felipe advogado')));
 r = await dono('/api/tarefas');
 check('seed V19+V20: pendências financeiras de Felipe e Robson fora do total a pagar',
   r.data.itens.filter((t) => t.seedId === 'tarefa-confirmar-divida-felipe'
@@ -269,6 +272,23 @@ check('seed V25: Marketing planejado, não é dívida, fora do total a pagar',
     && t.descricao.includes('não é dívida atual')
     && t.descricao.includes('Não registrar como conta a pagar/dívida até decisão')).length === 1,
   JSON.stringify(r.data.itens.filter((t) => String(t.seedId || '').includes('marketing'))));
+check('seed V26: Felipe advogado planejado, contrato não assinado, fora do total a pagar',
+  r.data.itens.filter((t) => t.seedId === 'tarefa-planejamento-felipe-advogado'
+    && t.titulo === 'Felipe advogado: assinar contrato e planejar pagamento (não é dívida atual)'
+    && t.prioridade === 'alta' && t.status === 'pendente' && !!t.fornecedorId
+    && t.categoria === 'financeiro' && t.pendenciaFinanceira === true
+    && t.planejamento === true && t.dividaAtual === false
+    && t.contratoAssinado === false && t.contratoPago === false
+    && t.valorInformado === 1600 && t.valorTotalPlanejado === 1600
+    && t.quantidadeParcelas === 2 && t.valorParcela === 800
+    && t.componentes.length === 2
+    && t.componentes[0].valor === 800 && t.componentes[1].valor === 800
+    && t.componentes.reduce((a, c) => a + c.valor, 0) === 1600
+    && t.registrarComoDivida === false && t.somaTotalAPagar === false
+    && t.descricao.includes('diferente do Felipe filho do Robson')
+    && t.descricao.includes('ainda não assinado e não pago')
+    && t.descricao.includes('Não registrar como conta a pagar/dívida até assinatura/decisão')).length === 1,
+  JSON.stringify(r.data.itens.filter((t) => String(t.seedId || '').includes('felipe-advogado'))));
 r = await dono('/api/fornecedores');
 check('seed V17: fornecedor Mário eletricista vinculado à pendência',
   r.data.itens.filter((f) => f.seedId === 'fornecedor-mario-eletricista'
@@ -290,6 +310,11 @@ check('seed V23: fornecedor Ismael vinculado à pendência',
   r.data.itens.filter((f) => f.seedId === 'fornecedor-ismael'
     && f.nome === 'Ismael'
     && f.observacoes.includes('Total registrado a pedido do dono: R$ 1.000,00')).length === 1);
+check('seed V26: fornecedor Felipe advogado vinculado ao planejamento',
+  r.data.itens.filter((f) => f.seedId === 'fornecedor-felipe-advogado'
+    && f.nome === 'Felipe (advogado)' && f.categoria === 'Advogado'
+    && f.observacoes.includes('diferente do Felipe filho do Robson')
+    && f.observacoes.includes('total de R$ 1.600,00')).length === 1);
 check('seed V24: fornecedor Cristiano contador vinculado à pendência',
   r.data.itens.filter((f) => f.seedId === 'fornecedor-cristiano-contador'
     && f.nome === 'Cristiano' && f.categoria === 'Contador'
@@ -1474,7 +1499,8 @@ check('modo produto: pendência do Hélio/J4 não vaza para o ObraClara',
 check('modo produto: pendências Ismael/Cristiano/Marketing J4 não vazam para o ObraClara',
   !JSON.stringify(r.data).includes('pendencia-financeira-ismael')
   && !JSON.stringify(r.data).includes('pendencia-financeira-cristiano')
-  && !JSON.stringify(r.data).includes('planejamento-marketing'));
+  && !JSON.stringify(r.data).includes('planejamento-marketing')
+  && !JSON.stringify(r.data).includes('felipe-advogado'));
 r = await empresaB('/api/usuarios');
 check('empresa B só lista usuários dela', r.data.itens.length === 2 && r.data.itens.every((u) => u.empresaId === empresaBId));
 r = await empresaB(`/api/obras/${obraEmpresaA.id}`, { method: 'PATCH', body: { nome: 'Invadida' } });
@@ -1605,6 +1631,7 @@ if (fs.existsSync(path.join(dataDir, 'db.json'))) {
   dadosAntigos.seedPendenciaIsmaelV23 = false;
   dadosAntigos.seedPendenciaCristianoV24 = false;
   dadosAntigos.seedPlanejamentoMarketingV25 = false;
+  dadosAntigos.seedPlanejamentoFelipeAdvogadoV26 = false;
   dadosAntigos.lancamentos = dadosAntigos.lancamentos.filter((l) => l.seedId !== 'lancamento-renato-pintor-divida'
     && l.seedId !== 'lancamento-ajuste-saldo-distrato-calimerio-v15'
     && !String(l.seedId || '').startsWith('lancamento-distrato-calimerio-parcela-'));
@@ -1847,6 +1874,11 @@ if (fs.existsSync(path.join(dataDir, 'db.json'))) {
       r.data.itens.filter((t) => t.seedId === 'tarefa-planejamento-marketing'
         && t.valorTotalPlanejado === 4290 && t.dividaAtual === false
         && t.somaTotalAPagar === false).length === 1);
+    check('migração V26 cria planejamento do Felipe advogado uma vez no banco anterior, sem dívida/conta a pagar',
+      r.data.itens.filter((t) => t.seedId === 'tarefa-planejamento-felipe-advogado'
+        && t.valorTotalPlanejado === 1600 && t.quantidadeParcelas === 2
+        && t.valorParcela === 800 && t.contratoAssinado === false
+        && t.dividaAtual === false && t.somaTotalAPagar === false).length === 1);
     r = await dono2('/api/obras');
     check('migração V5+V6+V8: Perdizes e Edicarlos em andamento, demais semeadas histórico',
       semeadasReinicio.filter((o) => o.status === 'em andamento').length === 1
