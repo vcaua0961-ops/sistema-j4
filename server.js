@@ -100,6 +100,7 @@ function emptyTenantData() {
     seedPlanejamentoMarketingV25: false,
     seedPlanejamentoFelipeAdvogadoV26: false,
     seedTarefaNotebookBrenoV27: false,
+    seedLevantamentoDepositoV28: false,
     realidadeFinanceira: null,
     permissoesCargos: null,
     idempotencia: {},
@@ -2901,6 +2902,156 @@ function seedTarefaNotebookBrenoV27() {
   return true;
 }
 
+
+/*
+ * Levantamento quantitativo/custo do que falta para a etapa Depósito da
+ * obra Perdizes/Edifício Spotlight, feito em 2026-12-10, sem frete.
+ * Interliga obra, etapa, Compras/Suprimentos, cotações e a pendência
+ * "Finalizar depósito". É levantamento/estimativa: não gera conta a
+ * pagar. Já comprado estimado em R$ 75,99 e total geral estimado em
+ * R$ 306,64, com premissas registradas (valores pagos não informados;
+ * tamanho do Bianco e tipo da cola a confirmar).
+ * Migração versionada (flag seedLevantamentoDepositoV28), idempotente,
+ * só J4.
+ */
+function seedLevantamentoDepositoV28() {
+  if (db.seedLevantamentoDepositoV28) return false;
+  const obra = db.obras.find((o) => o.seedId === 'obra-perdizes-manutencao-predial')
+    || db.obras.find((o) => o.nome === 'Perdizes - Manutenção Predial');
+  if (!obra) { db.seedLevantamentoDepositoV28 = true; return true; }
+  const etapa = (obra.etapas || []).find((e) => e.seedId === 'etapa-deposito' || e.nome === 'Depósito');
+  const garantirFornecedor = (seedId, nome) => {
+    let f = db.fornecedores.find((x) => x.seedId === seedId)
+      || db.fornecedores.find((x) => String(x.nome || '').trim().toLowerCase() === nome.toLowerCase());
+    if (!f) {
+      f = { id: uid(), seedId, nome, documento: '', telefone: '', email: '',
+        categoria: 'Material de construção',
+        observacoes: 'Fornecedor do levantamento de material da etapa Depósito '
+          + '(Perdizes/Spotlight) em 2026-12-10, sem frete.',
+        criadoEm: now(), criadoPor: 'sistema' };
+      db.fornecedores.push(f);
+    }
+    f.seedId = f.seedId || seedId;
+    return f;
+  };
+  const leroy = garantirFornecedor('fornecedor-leroy-merlin', 'Leroy Merlin');
+  const telhanorte = garantirFornecedor('fornecedor-telhanorte', 'Telhanorte');
+  const resumo = 'Levantamento quantitativo/custo em 2026-12-10, sem frete: falta comprar '
+    + 'R$ 230,65 (2 baldes de massa corrida de 25 kg a R$ 49,90 = R$ 99,80 na Leroy Merlin; '
+    + 'piso cerâmico para cerca de 5 m² = 3 caixas de 1,97 m² a R$ 13,65 = R$ 40,95 na '
+    + 'Telhanorte, confirmar estoque das 3 caixas; 1 cimento queimado de 5 kg a R$ 89,90 na '
+    + 'Telhanorte, R$ 71,92 no Pix). Já comprado estimado em R$ 75,99 e total geral estimado '
+    + 'em R$ 306,64: estimativa, pois os valores pagos não foram informados e o tamanho do '
+    + 'Bianco e o tipo da cola para piso estão a confirmar. Levantamento não gera conta a pagar.';
+  const itens = [
+    ['compra-deposito-massa-corrida', 'cotacao-deposito-massa-corrida-2026-12-10', leroy, {
+      item: 'Massa corrida — balde de 25 kg', quantidade: 2, unidade: 'balde de 25 kg',
+      precoUnitarioEstimado: 49.90, valorEstimado: 99.80,
+      observacoes: 'Falta comprar. Levantamento em 2026-12-10, sem frete: 2 baldes de massa '
+        + 'corrida de 25 kg a R$ 49,90 = R$ 99,80 na Leroy Merlin. Material da etapa Depósito.',
+    }],
+    ['compra-deposito-piso-5m2', 'cotacao-deposito-piso-2026-12-10', telhanorte, {
+      item: 'Piso cerâmico do depósito (cerca de 5 m²)', quantidade: 3,
+      unidade: 'caixa de 1,97 m²', areaNecessariaM2: 5, areaPorCaixaM2: 1.97,
+      areaTotalCaixasM2: 5.91, precoUnitarioEstimado: 13.65, valorEstimado: 40.95,
+      observacoes: 'Falta comprar. Levantamento em 2026-12-10, sem frete: piso cerâmico para '
+        + 'cerca de 5 m² = 3 caixas de 1,97 m² (5,91 m²) a R$ 13,65 = R$ 40,95 na Telhanorte; '
+        + 'confirmar estoque das 3 caixas antes de comprar. Rodapé será cortado das próprias '
+        + 'peças do piso: não comprar rodapé separado.',
+    }],
+    ['compra-deposito-cimento-queimado', 'cotacao-deposito-cimento-queimado-2026-12-10', telhanorte, {
+      item: 'Cimento queimado — balde de 5 kg', quantidade: 1, unidade: 'balde de 5 kg',
+      precoUnitarioEstimado: 89.90, valorEstimado: 89.90, valorPixEstimado: 71.92,
+      observacoes: 'Falta comprar. Levantamento em 2026-12-10, sem frete: 1 cimento queimado '
+        + 'de 5 kg a R$ 89,90 na Telhanorte (R$ 71,92 no Pix). Material da etapa Depósito.',
+    }],
+  ];
+  const cotacoesSeedIds = [];
+  for (const [compraSeedId, cotacaoSeedId, fornecedor, dados] of itens) {
+    let compra = db.compras.find((c) => c.seedId === compraSeedId);
+    if (!compra) {
+      compra = { id: uid(), seedId: compraSeedId, criadoEm: now(), criadoPor: 'sistema' };
+      db.compras.push(compra);
+    }
+    Object.assign(compra, {
+      obraId: obra.id, etapa: 'Depósito', etapaId: etapa ? etapa.id : '',
+      status: 'solicitada', urgencia: compra.urgencia || '',
+      fornecedorId: fornecedor.id, fornecedorNome: fornecedor.nome,
+      dataPedido: compra.dataPedido || '', dataPrometida: compra.dataPrometida || '',
+      dataEntrega: compra.dataEntrega || '',
+      solicitadoPor: compra.solicitadoPor || 'Poli (auxiliar administrativa), a pedido do dono',
+      levantamentoData: '2026-12-10', levantamentoSemFrete: true,
+      cotacaoSeedId, pendenciaSeedId: 'pendencia-finalizar-deposito-spotlight',
+      gerarContaPagar: false,
+    }, dados);
+    let cotacao = db.cotacoes.find((c) => c.seedId === cotacaoSeedId);
+    if (!cotacao) {
+      cotacao = { id: uid(), seedId: cotacaoSeedId, criadoEm: now(), criadoPor: 'sistema' };
+      db.cotacoes.push(cotacao);
+    }
+    Object.assign(cotacao, {
+      obraId: obra.id, compraId: compra.id, etapa: 'Depósito',
+      etapaId: etapa ? etapa.id : '', item: dados.item,
+      fornecedorId: fornecedor.id, fornecedorNome: fornecedor.nome,
+      quantidade: dados.quantidade, unidade: dados.unidade,
+      precoUnitario: dados.precoUnitarioEstimado, valor: dados.valorEstimado,
+      valorPix: dados.valorPixEstimado || null, prazoDias: 0,
+      condicoes: 'Levantamento em 2026-12-10, sem frete.'
+        + (dados.valorPixEstimado ? ' Valor no Pix: R$ 71,92.' : '')
+        + (compraSeedId === 'compra-deposito-piso-5m2'
+          ? ' Confirmar estoque das 3 caixas antes de comprar.' : ''),
+      status: 'aberta', observacoes: dados.observacoes + ' ' + resumo,
+      levantamentoData: '2026-12-10', levantamentoSemFrete: true,
+      compraSeedId, pendenciaSeedId: 'pendencia-finalizar-deposito-spotlight',
+      gerarContaPagar: false,
+    });
+    compra.cotacaoId = cotacao.id;
+    cotacoesSeedIds.push(cotacaoSeedId);
+  }
+  let pendencia = db.pendencias.find((x) => x.seedId === 'pendencia-finalizar-deposito-spotlight');
+  if (!pendencia) {
+    pendencia = { id: uid(), seedId: 'pendencia-finalizar-deposito-spotlight',
+      obraId: obra.id, checklistId: '', titulo: 'Finalizar depósito',
+      descricao: '', responsavel: obra.responsavel || 'Breno', prazo: '2026-12-04',
+      prioridade: 'alta', status: 'aberta', etapa: 'Depósito',
+      etapaId: etapa ? etapa.id : '', criadoEm: now(), criadoPor: 'sistema' };
+    db.pendencias.push(pendencia);
+  }
+  if (!String(pendencia.descricao || '').includes(resumo)) {
+    pendencia.descricao = pendencia.descricao ? `${pendencia.descricao} ${resumo}` : resumo;
+  }
+  Object.assign(pendencia, {
+    obraId: obra.id, etapa: 'Depósito', etapaId: etapa ? etapa.id : (pendencia.etapaId || ''),
+    comprasPendentesSeedIds: itens.map(([seedId]) => seedId),
+    cotacoesSeedIds,
+    levantamentoData: '2026-12-10', levantamentoSemFrete: true,
+    valorMaterialFaltaEstimado: 230.65, valorJaCompradoEstimado: 75.99,
+    valorTotalMaterialEstimado: 306.64, gerarContaPagar: false,
+  });
+  if (etapa) {
+    etapa.levantamentoMaterial = {
+      data: '2026-12-10', semFrete: true, valorFaltaEstimado: 230.65,
+      valorJaCompradoEstimado: 75.99, valorTotalEstimado: 306.64,
+      comprasSeedIds: itens.map(([seedId]) => seedId), cotacoesSeedIds,
+      pendenciaSeedId: 'pendencia-finalizar-deposito-spotlight',
+      observacoes: resumo,
+    };
+    if (!String(etapa.observacoes || '').includes(resumo)) {
+      etapa.observacoes = etapa.observacoes ? `${etapa.observacoes} ${resumo}` : resumo;
+    }
+  }
+  if (!String(obra.observacoes || '').includes(resumo)) {
+    obra.observacoes = obra.observacoes ? `${obra.observacoes} ${resumo}` : resumo;
+  }
+  db.seedLevantamentoDepositoV28 = true;
+  audit(null, 'seed.levantamento-deposito-v28',
+    'Levantamento quantitativo/custo do que falta para a etapa Depósito '
+    + '(Perdizes/Spotlight) em 2026-12-10, sem frete: R$ 230,65 em Compras/cotações '
+    + 'interligadas à obra, etapa e pendência Finalizar depósito; já comprado estimado '
+    + 'R$ 75,99 e total geral estimado R$ 306,64, sem gerar conta a pagar.');
+  return true;
+}
+
 const seedPainelAplicado = MODO_J4 && seedInitialData();
 const seedPropostasAplicado = MODO_J4 && seedPropostasICloud();
 const seedRegistrosAplicado = MODO_J4 && seedRegistrosReaisV2();
@@ -2929,7 +3080,8 @@ const seedPendenciaCristianoAplicado = MODO_J4 && seedPendenciaCristianoV24();
 const seedPlanejamentoMarketingAplicado = MODO_J4 && seedPlanejamentoMarketingV25();
 const seedPlanejamentoFelipeAdvogadoAplicado = MODO_J4 && seedPlanejamentoFelipeAdvogadoV26();
 const seedTarefaNotebookBrenoAplicado = MODO_J4 && seedTarefaNotebookBrenoV27();
-if (seedPainelAplicado || seedPropostasAplicado || seedRegistrosAplicado || seedPixAplicado || seedConfirmacoesAplicado || seedRealidadeAplicado || seedCarlosAplicado || seedMaterialPoliAplicado || seedEdicarlosAplicado || seedFinanceiroEdicarlosAplicado || seedPendenciaDepositoAplicado || seedSimplesNacionalAplicado || seedConfissaoWevertonAplicado || seedDividaRenatoAplicado || seedPendenciasFelipeRobsonAplicado || seedDistratoCalimerioAplicado || seedCorrecaoWevertonAplicado || seedPendenciaMarioAplicado || seedPendenciaJacksonAplicado || seedAtualizacaoRobsonAplicado || seedAtualizacaoFelipeAplicado || seedPendenciaGilmarAplicado || seedPendenciaHelioAplicado || seedPendenciaIsmaelAplicado || seedPendenciaCristianoAplicado || seedPlanejamentoMarketingAplicado || seedPlanejamentoFelipeAdvogadoAplicado || seedTarefaNotebookBrenoAplicado) save();
+const seedLevantamentoDepositoAplicado = MODO_J4 && seedLevantamentoDepositoV28();
+if (seedPainelAplicado || seedPropostasAplicado || seedRegistrosAplicado || seedPixAplicado || seedConfirmacoesAplicado || seedRealidadeAplicado || seedCarlosAplicado || seedMaterialPoliAplicado || seedEdicarlosAplicado || seedFinanceiroEdicarlosAplicado || seedPendenciaDepositoAplicado || seedSimplesNacionalAplicado || seedConfissaoWevertonAplicado || seedDividaRenatoAplicado || seedPendenciasFelipeRobsonAplicado || seedDistratoCalimerioAplicado || seedCorrecaoWevertonAplicado || seedPendenciaMarioAplicado || seedPendenciaJacksonAplicado || seedAtualizacaoRobsonAplicado || seedAtualizacaoFelipeAplicado || seedPendenciaGilmarAplicado || seedPendenciaHelioAplicado || seedPendenciaIsmaelAplicado || seedPendenciaCristianoAplicado || seedPlanejamentoMarketingAplicado || seedPlanejamentoFelipeAdvogadoAplicado || seedTarefaNotebookBrenoAplicado || seedLevantamentoDepositoAplicado) save();
 
 function publicUser(u) {
   if (!u) return null;

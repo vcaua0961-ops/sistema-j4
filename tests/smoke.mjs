@@ -503,18 +503,48 @@ check('seed V8: orçamento versionado do Edicarlos confere empreitada R$4.000 (5
 r = await dono('/api/obras');
 r = await dono('/api/compras');
 const comprasDeposito = r.data.itens.filter((c) => String(c.seedId || '').startsWith('compra-deposito-'));
-check('seed V7: material do Depósito comprado x falta comprar, sem valores inventados',
+check('seed V7+V28: material do Depósito comprado x falta, com levantamento quantitativo/custo sem frete',
   comprasDeposito.length === 6
-  && comprasDeposito.filter((c) => c.status === 'comprada' && c.dataPedido === '2026-12-09').length === 3
+  && comprasDeposito.filter((c) => c.status === 'comprada' && c.dataPedido === '2026-12-09' && !c.valorEstimado).length === 3
   && comprasDeposito.some((c) => c.item === 'Bianco' && c.status === 'comprada')
   && comprasDeposito.some((c) => c.item === 'Cimento 20 kg' && c.status === 'comprada')
   && comprasDeposito.some((c) => c.item === 'Cola para piso (tipo a confirmar)' && c.status === 'comprada')
-  && comprasDeposito.some((c) => c.item.includes('Massa corrida') && c.quantidade === 2 && c.status === 'solicitada')
-  && comprasDeposito.some((c) => c.item.includes('Piso do depósito') && c.quantidade === 5 && c.status === 'solicitada'
+  && comprasDeposito.some((c) => c.seedId === 'compra-deposito-massa-corrida' && c.quantidade === 2
+    && c.unidade === 'balde de 25 kg' && c.precoUnitarioEstimado === 49.90 && c.valorEstimado === 99.80
+    && c.fornecedorNome === 'Leroy Merlin' && c.status === 'solicitada' && !!c.cotacaoId)
+  && comprasDeposito.some((c) => c.seedId === 'compra-deposito-piso-5m2' && c.quantidade === 3
+    && c.unidade === 'caixa de 1,97 m²' && c.areaNecessariaM2 === 5 && c.areaTotalCaixasM2 === 5.91
+    && c.precoUnitarioEstimado === 13.65 && c.valorEstimado === 40.95
+    && c.fornecedorNome === 'Telhanorte' && c.status === 'solicitada' && !!c.cotacaoId
+    && c.observacoes.includes('confirmar estoque das 3 caixas')
     && c.observacoes.includes('não comprar rodapé separado'))
-  && comprasDeposito.some((c) => c.item === 'Cimento queimado' && c.quantidade === 1 && c.status === 'solicitada')
-  && comprasDeposito.every((c) => c.etapa === 'Depósito' && c.obraId === obraSeed.id && !c.valorEstimado),
+  && comprasDeposito.some((c) => c.seedId === 'compra-deposito-cimento-queimado' && c.quantidade === 1
+    && c.unidade === 'balde de 5 kg' && c.precoUnitarioEstimado === 89.90 && c.valorEstimado === 89.90
+    && c.valorPixEstimado === 71.92 && c.fornecedorNome === 'Telhanorte'
+    && c.status === 'solicitada' && !!c.cotacaoId)
+  && comprasDeposito.filter((c) => c.status === 'solicitada')
+    .reduce((a, c) => Math.round((a + c.valorEstimado) * 100) / 100, 0) === 230.65
+  && comprasDeposito.every((c) => c.etapa === 'Depósito' && c.obraId === obraSeed.id)
+  && comprasDeposito.filter((c) => c.status === 'solicitada').every((c) =>
+    c.levantamentoData === '2026-12-10' && c.levantamentoSemFrete === true
+    && c.pendenciaSeedId === 'pendencia-finalizar-deposito-spotlight' && c.gerarContaPagar === false),
   JSON.stringify(comprasDeposito));
+r = await dono('/api/cotacoes');
+const cotacoesDeposito = r.data.itens.filter((c) => String(c.seedId || '').startsWith('cotacao-deposito-'));
+check('seed V28: cotações do Depósito interligadas a obra/etapa/compras, total R$230,65 sem conta a pagar',
+  cotacoesDeposito.length === 3
+  && cotacoesDeposito.every((c) => c.obraId === obraSeed.id && c.etapa === 'Depósito' && !!c.compraId
+    && !!c.fornecedorId && c.status === 'aberta' && c.levantamentoData === '2026-12-10'
+    && c.levantamentoSemFrete === true && c.gerarContaPagar === false
+    && c.pendenciaSeedId === 'pendencia-finalizar-deposito-spotlight'
+    && c.observacoes.includes('Já comprado estimado em R$ 75,99')
+    && c.observacoes.includes('total geral estimado em R$ 306,64')
+    && c.observacoes.includes('não gera conta a pagar'))
+  && cotacoesDeposito.reduce((a, c) => Math.round((a + c.valor) * 100) / 100, 0) === 230.65
+  && cotacoesDeposito.some((c) => c.valor === 99.80 && c.fornecedorNome === 'Leroy Merlin')
+  && cotacoesDeposito.some((c) => c.valor === 40.95 && c.condicoes.includes('Confirmar estoque das 3 caixas'))
+  && cotacoesDeposito.some((c) => c.valor === 89.90 && c.valorPix === 71.92),
+  JSON.stringify(cotacoesDeposito));
 r = await dono('/api/rh');
 check('seed V7: Poli na equipe/RH como auxiliar administrativa, sem login/senha',
   r.data.itens.filter((p) => p.seedId === 'rh-poli-auxiliar-administrativa').length === 1
@@ -529,6 +559,12 @@ check('seed V10: pendência urgente Finalizar depósito atrasada, vinculada a ob
     && x.etapa === 'Depósito' && x.atrasada === true && x.urgente === true
     && x.previsaoEtapa === '2026-12-11' && x.valorAReceberAoConcluir === 9086.50
     && x.comprasPendentesSeedIds.length === 3
+    && x.cotacoesSeedIds.length === 3
+    && x.valorMaterialFaltaEstimado === 230.65 && x.valorJaCompradoEstimado === 75.99
+    && x.valorTotalMaterialEstimado === 306.64 && x.levantamentoSemFrete === true
+    && x.gerarContaPagar === false
+    && x.descricao.includes('falta comprar R$ 230,65')
+    && x.descricao.includes('Já comprado estimado em R$ 75,99')
     && x.descricao.includes('R$ 9.086,50 a receber')),
   JSON.stringify(r.data.itens.filter((x) => x.titulo === 'Finalizar depósito')));
 r = await dono('/api/lancamentos');
@@ -1642,6 +1678,7 @@ if (fs.existsSync(path.join(dataDir, 'db.json'))) {
   dadosAntigos.seedPlanejamentoMarketingV25 = false;
   dadosAntigos.seedPlanejamentoFelipeAdvogadoV26 = false;
   dadosAntigos.seedTarefaNotebookBrenoV27 = false;
+  dadosAntigos.seedLevantamentoDepositoV28 = false;
   dadosAntigos.tarefas = dadosAntigos.tarefas.filter((t) => t.seedId !== 'tarefa-arrumar-notebook-breno');
   dadosAntigos.lancamentos = dadosAntigos.lancamentos.filter((l) => l.seedId !== 'lancamento-renato-pintor-divida'
     && l.seedId !== 'lancamento-ajuste-saldo-distrato-calimerio-v15'
@@ -1656,6 +1693,8 @@ if (fs.existsSync(path.join(dataDir, 'db.json'))) {
   dadosAntigos.pendencias = dadosAntigos.pendencias.filter((x) => x.seedId !== 'pendencia-finalizar-deposito-spotlight');
   dadosAntigos.lancamentos = dadosAntigos.lancamentos.filter((l) => !String(l.seedId || '').startsWith('lancamento-edicarlos-') && l.seedId !== 'lancamento-ajuste-saldo-edicarlos-v9');
   dadosAntigos.compras = dadosAntigos.compras.filter((c) => !String(c.seedId || '').startsWith('compra-deposito-'));
+  dadosAntigos.cotacoes = dadosAntigos.cotacoes.filter((c) => !String(c.seedId || '').startsWith('cotacao-deposito-'));
+  dadosAntigos.fornecedores = dadosAntigos.fornecedores.filter((f) => !['fornecedor-leroy-merlin', 'fornecedor-telhanorte'].includes(f.seedId));
   dadosAntigos.rh = dadosAntigos.rh.filter((p) => p.seedId !== 'rh-poli-auxiliar-administrativa');
   // Banco de produção antes da correção: Carlos, orçamento versionado
   // vigente de R$ 3.570 (51 x R$ 70), sem financeiro do Edicarlos.
@@ -1894,6 +1933,30 @@ if (fs.existsSync(path.join(dataDir, 'db.json'))) {
       r.data.itens.filter((t) => t.seedId === 'tarefa-arrumar-notebook-breno'
         && t.titulo === 'Arrumar notebook' && t.responsavel === 'Breno'
         && t.status === 'pendente' && !t.prazo).length === 1);
+    r = await dono2('/api/compras');
+    const comprasDepositoMigracao = r.data.itens.filter((c) => String(c.seedId || '').startsWith('compra-deposito-'));
+    check('migração V28 quantifica/custa o que falta no Depósito uma vez, sem duplicar compras',
+      comprasDepositoMigracao.length === 6
+      && comprasDepositoMigracao.filter((c) => c.status === 'solicitada').length === 3
+      && comprasDepositoMigracao.filter((c) => c.status === 'solicitada')
+        .reduce((a, c) => Math.round((a + c.valorEstimado) * 100) / 100, 0) === 230.65
+      && comprasDepositoMigracao.some((c) => c.seedId === 'compra-deposito-piso-5m2'
+        && c.quantidade === 3 && c.valorEstimado === 40.95 && !!c.cotacaoId));
+    r = await dono2('/api/cotacoes');
+    check('migração V28 cria 3 cotações do Depósito uma vez no banco anterior',
+      r.data.itens.filter((c) => String(c.seedId || '').startsWith('cotacao-deposito-')).length === 3
+      && r.data.itens.filter((c) => String(c.seedId || '').startsWith('cotacao-deposito-'))
+        .reduce((a, c) => Math.round((a + c.valor) * 100) / 100, 0) === 230.65);
+    r = await dono2('/api/pendencias');
+    check('migração V28 liga levantamento à pendência Finalizar depósito, sem conta a pagar',
+      r.data.itens.filter((x) => x.seedId === 'pendencia-finalizar-deposito-spotlight'
+        && x.valorMaterialFaltaEstimado === 230.65 && x.valorJaCompradoEstimado === 75.99
+        && x.valorTotalMaterialEstimado === 306.64 && x.gerarContaPagar === false
+        && x.cotacoesSeedIds.length === 3).length === 1);
+    r = await dono2('/api/lancamentos');
+    check('migração V28 não gera conta a pagar do levantamento do Depósito',
+      !r.data.itens.some((l) => String(l.seedId || '').includes('levantamento-deposito')
+        || (l.obraId && String(l.descricao || '').includes('levantamento quantitativo'))));
     r = await dono2('/api/obras');
     check('migração V5+V6+V8: Perdizes e Edicarlos em andamento, demais semeadas histórico',
       semeadasReinicio.filter((o) => o.status === 'em andamento').length === 1
