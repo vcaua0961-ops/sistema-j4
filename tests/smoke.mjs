@@ -75,17 +75,24 @@ check('seed: etapa Depósito com datas, progresso e status exatos',
   && etapasSeed[0].percentual === 45 && etapasSeed[0].status === 'em andamento',
   JSON.stringify(obraSeed.etapas));
 r = await dono('/api/lancamentos');
-const lancSeed = r.data.itens.filter((l) => l.descricao === 'Weverton-Pintor');
-check('seed V12: despesa Weverton-Pintor uma vez, vinculada à confissão, divergência de R$ 600',
-  lancSeed.length === 1 && lancSeed[0].tipo === 'despesa' && lancSeed[0].categoria === 'Mão de obra'
-  && lancSeed[0].valor === 1800 && lancSeed[0].competencia === '2026-10-28'
-  && lancSeed[0].vencimento === '2026-10-29' && lancSeed[0].status === 'pendente'
-  && !lancSeed[0].obraId && !!lancSeed[0].fornecedorId
-  && lancSeed[0].valorConfessado === 1800 && lancSeed[0].divergenciaAcordo === 600
-  && lancSeed[0].parcelasDocumento.length === 3
-  && lancSeed[0].parcelasDocumento.reduce((a, p) => a + p.valor, 0) === 1200
-  && lancSeed[0].observacoes.includes('DIVERGÊNCIA A CONFERIR ANTES DE PAGAR')
-  && lancSeed[0].observacoes.includes('nenhuma parcela adicional foi inventada'),
+const lancSeed = r.data.itens.filter((l) => l.descricao === 'Weverton-Pintor')
+  .sort((a, b) => a.parcelaNumero - b.parcelaNumero);
+check('seed V16: Weverton corrigido para R$ 1.200 em 3x R$ 400, sem divergência ativa',
+  lancSeed.length === 3
+  && lancSeed.every((l) => l.tipo === 'despesa' && l.categoria === 'Mão de obra'
+    && l.valor === 400 && l.competencia === '2026-10-28' && l.status === 'pendente'
+    && !l.obraId && !!l.fornecedorId && l.valorConfessado === 1200
+    && l.valorConfessadoDocumentoOriginal === 1800 && l.divergenciaAcordo === 0
+    && l.divergenciaHistoricaResolvida === 600 && l.parcelaTotal === 3
+    && l.valorTotalParcelamento === 1200
+    && l.grupoParcelamentoId === 'grupo-confissao-weverton-v16'
+    && l.parcelasDocumento.length === 3
+    && l.parcelasDocumento.reduce((a, p) => a + p.valor, 0) === 1200
+    && !l.observacoes.includes('DIVERGÊNCIA A CONFERIR ANTES DE PAGAR')
+    && l.observacoes.includes('total correto R$ 1.200,00')
+    && l.observacoes.includes('não é mais pendência ativa'))
+  && lancSeed.reduce((a, l) => a + l.valor, 0) === 1200
+  && lancSeed.map((l) => l.vencimento).join(',') === '2026-12-11,2027-01-05,2027-02-05',
   JSON.stringify(lancSeed));
 const lancRenato = r.data.itens.filter((l) => l.seedId === 'lancamento-renato-pintor-divida');
 check('seed V13: dívida Renato Pintor R$ 575 (825-250), divergência de R$ 50 da mensagem',
@@ -101,19 +108,88 @@ check('seed V13: dívida Renato Pintor R$ 575 (825-250), divergência de R$ 50 d
   JSON.stringify(lancRenato));
 check('seed V14: Felipe/Robson sem conta a pagar com valor falso',
   !r.data.itens.some((l) => String(l.seedId || '').includes('felipe') || String(l.seedId || '').includes('robson')));
+check('seed V17: Mário eletricista sem lançamento/conta a pagar',
+  !r.data.itens.some((l) => String(l.seedId || '').includes('mario-eletricista')
+    || String(l.descricao || '').toLowerCase().includes('mário eletricista')));
+check('seed V18: Jackson sem lançamento/conta a pagar',
+  !r.data.itens.some((l) => String(l.seedId || '').includes('jackson')
+    || String(l.descricao || '').toLowerCase().includes('jackson')));
 r = await dono('/api/tarefas');
-check('seed V14: pendências urgentes de confirmar valor de Felipe e Robson, fora do a pagar',
+check('seed V19+V20: pendências financeiras de Felipe e Robson fora do total a pagar',
   r.data.itens.filter((t) => t.seedId === 'tarefa-confirmar-divida-felipe'
+    && t.titulo === 'Falta fazer confissão de pagamento parcelada — Felipe (filho do Robson)'
     && t.prioridade === 'alta' && t.status === 'pendente' && !!t.fornecedorId
-    && t.valorExatoConfirmado === false
-    && t.descricao.includes('1000 e pouco') && t.descricao.includes('R$ 180 de passagem')
-    && t.descricao.includes('nenhuma conta a pagar foi criada com valor falso')).length === 1
+    && t.categoria === 'financeiro' && t.pendenciaFinanceira === true
+    && t.valorInformado === 1180 && t.valorTotalConfirmado === 1180
+    && t.componentesValorInformado.length === 2
+    && t.componentesValorInformado[0].valor === 1000
+    && t.componentesValorInformado[1].valor === 180
+    && t.valorExatoConfirmado === true
+    && t.confissaoDividaRegistrada === false
+    && t.registrarComoDivida === false && t.somaTotalAPagar === false
+    && t.descricao.includes('R$ 1.000,00 mais R$ 180,00 de passagem')
+    && t.descricao.includes('Não somar como conta a pagar ainda')).length === 1
   && r.data.itens.filter((t) => t.seedId === 'tarefa-confirmar-divida-robson'
+    && t.titulo === 'Falta fazer confissão de pagamento parcelada — Robson Pedreiro'
     && t.prioridade === 'alta' && t.status === 'pendente' && !!t.fornecedorId
-    && t.valorExatoConfirmado === false
-    && t.descricao.includes('áudios ocultados')
-    && t.descricao.includes('nenhuma conta a pagar foi criada com valor falso')).length === 1,
+    && t.categoria === 'financeiro' && t.pendenciaFinanceira === true
+    && t.valorInformado === 3000 && t.valorTotalAutorizado === 3000
+    && t.diaria === 320 && t.diariaIncluiTransporte === true
+    && t.obraDescricao === 'Santander'
+    && t.obraEncerradaSemPagamentoIntegral === true
+    && t.valorExatoConfirmado === true
+    && t.confissaoDividaRegistrada === false
+    && t.registrarComoDivida === false && t.somaTotalAPagar === false
+    && t.descricao.includes('diária de R$ 320,00 incluindo transporte')
+    && t.descricao.includes('Não somar como conta a pagar ainda')).length === 1,
   JSON.stringify(r.data.itens.filter((t) => String(t.seedId || '').startsWith('tarefa-confirmar-divida-'))));
+check('seed V17: pendência financeira do Mário eletricista fora do total a pagar',
+  r.data.itens.filter((t) => t.seedId === 'tarefa-pendencia-financeira-mario-eletricista'
+    && t.titulo === 'Falta registrar confissão do Mário eletricista'
+    && t.prioridade === 'alta' && t.status === 'pendente' && !!t.fornecedorId
+    && t.categoria === 'financeiro' && t.pendenciaFinanceira === true
+    && t.valorInformado === 1550 && t.periodoNaoPago === 'junho/julho de 2026'
+    && t.semContatoAtual === true && t.confissaoDividaRegistrada === false
+    && t.registrarComoDivida === false && t.somaTotalAPagar === false
+    && t.descricao.includes('obra Santander ligada à MR')
+    && t.descricao.includes('não registrar como dívida/conta a pagar neste momento')
+    && t.descricao.includes('não soma no total a pagar')).length === 1,
+  JSON.stringify(r.data.itens.filter((t) => String(t.seedId || '').includes('mario-eletricista'))));
+check('seed V18: pendência financeira do Jackson fora do total a pagar',
+  r.data.itens.filter((t) => t.seedId === 'tarefa-pendencia-financeira-jackson'
+    && t.titulo === 'Falta fazer confissão de pagamento parcelada — Jackson'
+    && t.prioridade === 'alta' && t.status === 'pendente' && !!t.fornecedorId
+    && t.categoria === 'financeiro' && t.pendenciaFinanceira === true
+    && t.valorInformado === 1800
+    && t.componentesValorInformado.length === 2
+    && t.componentesValorInformado[0].valor === 1200
+    && t.componentesValorInformado[1].valor === 600
+    && t.componentesValorInformado.reduce((a, c) => a + c.valor, 0) === 1800
+    && t.servicoSmartFitPagoNaoEntra === true
+    && t.confissaoDividaRegistrada === false
+    && t.registrarComoDivida === false && t.somaTotalAPagar === false
+    && t.descricao.includes('serviço em farmácia não pago')
+    && t.descricao.includes('pintura de forro no Calimério')
+    && t.descricao.includes('Smart Fit foi pago e não entra')
+    && t.descricao.includes('confissão de pagamento parcelada com modelo padrão')
+    && t.descricao.includes('Não somar como conta a pagar ainda')).length === 1,
+  JSON.stringify(r.data.itens.filter((t) => String(t.seedId || '').includes('jackson'))));
+r = await dono('/api/fornecedores');
+check('seed V17: fornecedor Mário eletricista vinculado à pendência',
+  r.data.itens.filter((f) => f.seedId === 'fornecedor-mario-eletricista'
+    && f.nome === 'Mário eletricista' && f.categoria === 'Elétrica'
+    && !f.telefone && f.observacoes.includes('Sem contato atual')).length === 1);
+check('seed V18: fornecedor Jackson vinculado à pendência',
+  r.data.itens.filter((f) => f.seedId === 'fornecedor-jackson'
+    && f.nome === 'Jackson'
+    && f.observacoes.includes('Smart Fit foi pago e não entra')).length === 1);
+check('seed V19+V20: fornecedores Robson e Felipe vinculados às pendências',
+  r.data.itens.filter((f) => f.seedId === 'fornecedor-robson-pedreiro'
+    && f.nome === 'Robson Pedreiro'
+    && f.observacoes.includes('Total autorizado pelo dono: R$ 3.000,00')).length === 1
+  && r.data.itens.filter((f) => f.seedId === 'fornecedor-felipe-filho-robson'
+    && f.nome === 'Felipe (filho do Robson)'
+    && f.observacoes.includes('total confirmado pelo dono de R$ 1.180,00')).length === 1);
 r = await dono('/api/lancamentos');
 const parcelasCalimerio = r.data.itens
   .filter((l) => String(l.seedId || '').startsWith('lancamento-distrato-calimerio-parcela-'))
@@ -141,14 +217,17 @@ check('seed V15: contrato de distrato do Calimerio vinculado à obra/cliente',
   r.data.itens.filter((c) => c.seedId === 'contrato-distrato-calimerio'
     && c.valor === 28224.92 && c.valorOriginal === 26737.55
     && !!c.obraId && !!c.clienteId && c.status === 'distratado — em aberto').length === 1);
-check('seed V12: contrato de confissão do Weverton vinculado, sem duplicar valor',
+check('seed V16: contrato do Weverton corrigido para R$ 1.200, histórico de R$ 1.800 preservado',
   r.data.itens.filter((c) => c.seedId === 'contrato-confissao-weverton-farol-santander'
-    && c.valor === 1800 && c.parteNome === 'Weverton Luis Braga Rosa'
-    && c.observacoes.includes('Diferença de R$ 600,00')).length === 1);
+    && c.valor === 1200 && c.valorOriginal === 1800 && c.valorCorrigido === 1200
+    && c.parteNome === 'Weverton Luis Braga Rosa'
+    && c.observacoes.includes('total correto R$ 1.200,00')
+    && !c.observacoes.includes('A CONFERIR ANTES DE PAGAR')).length === 1);
 r = await dono('/api/documentos');
-check('seed V12: documento restrito da confissão do Weverton',
+check('seed V16: documento restrito do Weverton com correção e histórico',
   r.data.itens.filter((d) => d.seedId === 'documento-confissao-weverton-farol-santander'
-    && d.restrito === true).length === 1);
+    && d.restrito === true && d.observacoes.includes('total correto R$ 1.200,00')
+    && d.observacoes.includes('não é mais pendência ativa')).length === 1);
 check('seed V15: documento restrito do distrato do Calimerio',
   r.data.itens.filter((d) => d.seedId === 'documento-distrato-calimerio'
     && d.restrito === true && !!d.obraId).length === 1);
@@ -740,20 +819,20 @@ const ciclo = r.data.cicloCaixa;
 check('ciclo com estoque: 2,9 + 29,3 - 14 = 18,2 dias',
   ciclo && ciclo.incluiEstoque === true && ciclo.estoque.valor === 1000 && ciclo.estoque.prazoDias === 2.9
   && ciclo.cicloDias === 18.2, JSON.stringify(ciclo));
-check('capital preso inclui a receber, estoque e a pagar com Renato/Calimerio: 44742,50 + 1000 - 71111,95 = -25369,45',
-  ciclo.capitalPreso === -25369.45 && ciclo.componentes.aReceber === 44742.50
-  && ciclo.componentes.aPagar === 71111.95, JSON.stringify(ciclo.componentes));
+check('capital preso inclui a receber, estoque e a pagar com Renato/Calimerio: 44742,50 + 1000 - 70511,95 = -24769,45',
+  ciclo.capitalPreso === -24769.45 && ciclo.componentes.aReceber === 44742.50
+  && ciclo.componentes.aPagar === 70511.95, JSON.stringify(ciclo.componentes));
 check('buraco projetado considera saldo em conta de hoje e inclui vencidos/sem vencimento',
   ciclo.dinheiroEmContaHoje === 500
-  && ciclo.buracos[0].buraco === -4651.31 && ciclo.buracos[0].faltaCaixa === false
-  && ciclo.buracos[1].buraco === 4700.77 && ciclo.buracos[2].buraco === 7052.85,
+  && ciclo.buracos[0].buraco === -5651.31 && ciclo.buracos[0].faltaCaixa === false
+  && ciclo.buracos[1].buraco === 4100.77 && ciclo.buracos[2].buraco === 6452.85,
   JSON.stringify(ciclo.buracos));
 const cicloObraA = ciclo.porObra.find((o) => o.obraId === obraA.id);
 const cicloEmpresa = ciclo.porObra.find((o) => o.obraNome === 'Empresa');
 check('quebra por obra e Empresa no ciclo',
   ciclo.porObra[0].obraId === obraA.id && cicloObraA.capitalPreso === 16000
   && cicloObraA.prazoRecebimentoDias === 40 && cicloObraA.buracos[0].buraco === -15000
-  && cicloEmpresa.capitalPreso === -10239.11,
+  && cicloEmpresa.capitalPreso === -9639.11,
   JSON.stringify(ciclo.porObra));
 check('alertas do ciclo trazem conta vencida sem inventar buraco de 30 dias',
   !ciclo.alertas.some((a) => a.tipo === 'buraco_30') && ciclo.alertas.some((a) => a.tipo === 'pagar_vencido'),
@@ -947,7 +1026,7 @@ r = await dono('/api/financeiro/resumo');
 check('saldo bancário inclui saldo inicial e forecast inclui vencidos no 1º mês',
   r.data.saldoBancario.saldoInicial === 5000
   && r.data.fluxoCaixa.saldoBancario === r.data.saldoBancario.saldoBancario
-  && r.data.fluxoProjetado[0].vencidosSaidas >= 1800, JSON.stringify(r.data.fluxoProjetado[0]));
+  && r.data.fluxoProjetado[0].vencidosSaidas >= 1315.58, JSON.stringify(r.data.fluxoProjetado[0]));
 
 r = await dono('/api/orcamento', { method: 'POST', body: { obraId: obraG.id, categoria: 'Material', descricao: 'Item material 1', valorPrevisto: 30000 } });
 check('item orçamento glossário 1', r.status === 201);
@@ -1273,6 +1352,10 @@ check('modo produto: dívida Renato/Felipe/Robson/Calimerio J4 não vazam para o
 r = await empresaA('/api/tarefas');
 check('modo produto: pendências Felipe/Robson J4 não vazam para o ObraClara',
   !JSON.stringify(r.data).includes('confirmar-divida'));
+check('modo produto: pendência do Mário eletricista/J4 não vaza para o ObraClara',
+  !JSON.stringify(r.data).includes('mario-eletricista'));
+check('modo produto: pendência do Jackson/J4 não vaza para o ObraClara',
+  !JSON.stringify(r.data).includes('pendencia-financeira-jackson'));
 r = await empresaB('/api/usuarios');
 check('empresa B só lista usuários dela', r.data.itens.length === 2 && r.data.itens.every((u) => u.empresaId === empresaBId));
 r = await empresaB(`/api/obras/${obraEmpresaA.id}`, { method: 'PATCH', body: { nome: 'Invadida' } });
@@ -1393,6 +1476,11 @@ if (fs.existsSync(path.join(dataDir, 'db.json'))) {
   dadosAntigos.seedDividaRenatoPintorV13 = false;
   dadosAntigos.seedPendenciasFelipeRobsonV14 = false;
   dadosAntigos.seedDistratoCalimerioV15 = false;
+  dadosAntigos.seedCorrecaoWevertonV16 = false;
+  dadosAntigos.seedPendenciaMarioEletricistaV17 = false;
+  dadosAntigos.seedPendenciaJacksonV18 = false;
+  dadosAntigos.seedAtualizacaoPendenciaRobsonV19 = false;
+  dadosAntigos.seedAtualizacaoPendenciaFelipeV20 = false;
   dadosAntigos.lancamentos = dadosAntigos.lancamentos.filter((l) => l.seedId !== 'lancamento-renato-pintor-divida'
     && l.seedId !== 'lancamento-ajuste-saldo-distrato-calimerio-v15'
     && !String(l.seedId || '').startsWith('lancamento-distrato-calimerio-parcela-'));
@@ -1494,8 +1582,8 @@ if (fs.existsSync(path.join(dataDir, 'db.json'))) {
     check('reiniciar não duplica a cliente Irina',
       r.data.itens.filter((c) => c.nome === 'Irina').length === 1);
     r = await dono2('/api/lancamentos');
-    check('reiniciar não duplica a despesa Weverton-Pintor',
-      r.data.itens.filter((l) => l.descricao === 'Weverton-Pintor').length === 1);
+    check('reiniciar não duplica as parcelas Weverton-Pintor',
+      r.data.itens.filter((l) => l.descricao === 'Weverton-Pintor').length === 3);
     r = await dono2('/api/propostas');
     const propostasReinicio = r.data.itens.filter((p) => p.seedId && (p.seedId.startsWith('proposta-icloud-') || p.seedId === 'proposta-perdizes-manutencao-predial'));
     check('migrações V2+V3 atualizam banco anterior sem duplicar; Perdizes e Calimerio aprovadas',
@@ -1585,9 +1673,13 @@ if (fs.existsSync(path.join(dataDir, 'db.json'))) {
       r.data.itens.filter((l) => String(l.seedId || '').startsWith('lancamento-simples-nacional-')).length === 3
       && r.data.itens.filter((l) => String(l.seedId || '').startsWith('lancamento-simples-nacional-'))
         .reduce((a, l) => a + l.valor, 0).toFixed(2) === '864.11');
-    check('migração V12 vincula confissão do Weverton sem duplicar a despesa antiga',
-      r.data.itens.filter((l) => l.descricao === 'Weverton-Pintor' && l.valor === 1800
-        && l.divergenciaAcordo === 600).length === 1);
+    check('migração V16 corrige Weverton para 3x R$ 400 no banco anterior, sem duplicar',
+      r.data.itens.filter((l) => l.descricao === 'Weverton-Pintor').length === 3
+      && r.data.itens.filter((l) => l.descricao === 'Weverton-Pintor')
+        .reduce((a, l) => a + l.valor, 0) === 1200
+      && r.data.itens.filter((l) => l.descricao === 'Weverton-Pintor')
+        .every((l) => l.valor === 400 && l.valorConfessado === 1200
+          && l.divergenciaAcordo === 0 && l.divergenciaHistoricaResolvida === 600));
     check('migração V13 cria dívida Renato R$ 575 uma vez no banco anterior',
       r.data.itens.filter((l) => l.seedId === 'lancamento-renato-pintor-divida'
         && l.valor === 575 && l.divergenciaMensagem === 50).length === 1);
@@ -1600,6 +1692,20 @@ if (fs.existsSync(path.join(dataDir, 'db.json'))) {
     r = await dono2('/api/tarefas');
     check('migração V14 cria pendências Felipe/Robson uma vez no banco anterior',
       r.data.itens.filter((t) => String(t.seedId || '').startsWith('tarefa-confirmar-divida-')).length === 2);
+    check('migração V17 cria pendência do Mário uma vez no banco anterior, sem conta a pagar',
+      r.data.itens.filter((t) => t.seedId === 'tarefa-pendencia-financeira-mario-eletricista'
+        && t.titulo === 'Falta registrar confissão do Mário eletricista'
+        && t.valorInformado === 1550 && t.somaTotalAPagar === false).length === 1);
+    check('migração V18 cria pendência do Jackson uma vez no banco anterior, sem conta a pagar',
+      r.data.itens.filter((t) => t.seedId === 'tarefa-pendencia-financeira-jackson'
+        && t.valorInformado === 1800 && t.somaTotalAPagar === false).length === 1);
+    check('migração V19 atualiza pendência do Robson uma vez no banco anterior, sem conta a pagar',
+      r.data.itens.filter((t) => t.seedId === 'tarefa-confirmar-divida-robson'
+        && t.valorInformado === 3000 && t.diaria === 320
+        && t.somaTotalAPagar === false).length === 1);
+    check('migração V20 atualiza pendência do Felipe uma vez no banco anterior, sem conta a pagar',
+      r.data.itens.filter((t) => t.seedId === 'tarefa-confirmar-divida-felipe'
+        && t.valorInformado === 1180 && t.somaTotalAPagar === false).length === 1);
     r = await dono2('/api/obras');
     check('migração V5+V6+V8: Perdizes e Edicarlos em andamento, demais semeadas histórico',
       semeadasReinicio.filter((o) => o.status === 'em andamento').length === 1

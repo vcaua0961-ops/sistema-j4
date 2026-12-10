@@ -88,6 +88,11 @@ function emptyTenantData() {
     seedDividaRenatoPintorV13: false,
     seedPendenciasFelipeRobsonV14: false,
     seedDistratoCalimerioV15: false,
+    seedCorrecaoWevertonV16: false,
+    seedPendenciaMarioEletricistaV17: false,
+    seedPendenciaJacksonV18: false,
+    seedAtualizacaoPendenciaRobsonV19: false,
+    seedAtualizacaoPendenciaFelipeV20: false,
     realidadeFinanceira: null,
     permissoesCargos: null,
     idempotencia: {},
@@ -2168,6 +2173,332 @@ function seedDistratoCalimerioV15() {
   return true;
 }
 
+/*
+ * Correção da confissão do Weverton confirmada pelo dono em
+ * 2026-12-10: o total correto é R$ 1.200,00, nas 3 parcelas de
+ * R$ 400,00 já constantes da tabela (11/12/2026, 05/01/2027 e
+ * 05/02/2027). A divergência de R$ 600,00 em relação ao total de
+ * R$ 1.800,00 registrado no documento deixa de ser pendência ativa;
+ * o histórico da correção é preservado nas observações e no valor
+ * original do contrato. O lançamento único anterior é convertido na
+ * parcela 1, sem duplicar a dívida.
+ * Migração versionada (flag seedCorrecaoWevertonV16), idempotente, só J4.
+ */
+function seedCorrecaoWevertonV16() {
+  if (db.seedCorrecaoWevertonV16) return false;
+  const fornecedor = db.fornecedores.find((f) => f.seedId === 'fornecedor-weverton-luis-braga-rosa')
+    || db.fornecedores.find((f) => String(f.nome || '').toLowerCase().includes('weverton'));
+  const original = db.lancamentos.find((l) => l.seedId === 'lancamento-weverton-pintor')
+    || db.lancamentos.find((l) => l.descricao === 'Weverton-Pintor'
+      && [1800, 1200, 400].includes(Math.abs(Number(l.valor))));
+  if (!original) { db.seedCorrecaoWevertonV16 = true; return true; }
+  const historico = 'Correção confirmada pelo dono em 10/12/2026: total correto '
+    + 'R$ 1.200,00, em 3 parcelas de R$ 400,00 (11/12/2026, 05/01/2027 e '
+    + '05/02/2027). Histórico: o documento registrava total confessado de '
+    + 'R$ 1.800,00, mas a tabela somava R$ 1.200,00; a diferença de R$ 600,00 '
+    + 'foi resolvida pela confirmação do dono e não é mais pendência ativa.';
+  const observacoes = 'Confissão de dívida: pintura artística no rooftop do Farol '
+    + 'Santander, serviço entregue em 28/10/2026, vencimento original '
+    + '29/10/2026. ' + historico;
+  const vencimentos = ['2026-12-11', '2027-01-05', '2027-02-05'];
+  const grupoParcelamentoId = 'grupo-confissao-weverton-v16';
+  vencimentos.forEach((vencimento, i) => {
+    const seedId = i === 0
+      ? 'lancamento-weverton-pintor'
+      : `lancamento-weverton-pintor-parcela-${i + 1}`;
+    let lanc = i === 0 ? original : db.lancamentos.find((l) => l.seedId === seedId);
+    if (!lanc) {
+      lanc = { id: uid(), seedId, criadoEm: now(), criadoPor: 'sistema' };
+      db.lancamentos.push(lanc);
+    }
+    Object.assign(lanc, {
+      seedId,
+      obraId: original.obraId || '', tipo: 'despesa', descricao: 'Weverton-Pintor',
+      categoria: 'Mão de obra', valor: 400, competencia: '2026-10-28',
+      vencimento, pagoEm: i === 0 ? (original.pagoEm || '') : (lanc.pagoEm || ''),
+      status: i === 0 ? (original.status || 'pendente') : (lanc.status || 'pendente'),
+      fornecedorId: fornecedor ? fornecedor.id : (original.fornecedorId || ''),
+      clienteId: original.clienteId || '',
+      centroCusto: original.centroCusto || 'Empresa',
+      contaBancariaId: i === 0 ? (original.contaBancariaId || '') : (lanc.contaBancariaId || ''),
+      natureza: 'opex', comportamento: 'variavel', recorrente: 'nao',
+      conciliadoCom: i === 0 ? (original.conciliadoCom || null) : (lanc.conciliadoCom || null),
+      acordoConfissaoDivida: true, valorConfessado: 1200,
+      valorConfessadoDocumentoOriginal: 1800,
+      parcelasDocumento: vencimentos.map((v) => ({ valor: 400, vencimento: v })),
+      divergenciaAcordo: 0, divergenciaHistoricaResolvida: 600,
+      grupoParcelamentoId, parcelaNumero: i + 1, parcelaTotal: 3,
+      parcelaTipo: 'parcela', valorTotalParcelamento: 1200,
+      observacoes,
+    });
+  });
+  const contrato = db.contratos.find((c) => c.seedId === 'contrato-confissao-weverton-farol-santander');
+  if (contrato) {
+    Object.assign(contrato, {
+      valor: 1200, valorOriginal: 1800, valorCorrigido: 1200,
+      observacoes: 'Pintura artística no rooftop do Farol Santander, entregue em '
+        + '28/10/2026, vencimento original 29/10/2026. ' + historico,
+    });
+  }
+  const documento = db.documentos.find((d) => d.seedId === 'documento-confissao-weverton-farol-santander');
+  if (documento) {
+    Object.assign(documento, {
+      observacoes: historico
+        + ' Registro sem dados pessoais sensíveis. Acesso restrito (dono/financeiro).',
+    });
+  }
+  db.seedCorrecaoWevertonV16 = true;
+  audit(null, 'seed.correcao-weverton-v16',
+    'Dívida do Weverton corrigida para total de R$ 1.200,00 em 3 parcelas de '
+    + 'R$ 400,00 (11/12/2026, 05/01/2027 e 05/02/2027), sem duplicar o '
+    + 'lançamento anterior; divergência histórica de R$ 600,00 resolvida e '
+    + 'preservada no histórico, sem pendência ativa.');
+  return true;
+}
+
+/*
+ * Pendência financeira do Mário eletricista informada pelo dono em
+ * 2026-12-10: serviço de elétrica na obra Santander ligada à MR,
+ * valor informado de R$ 1.550,00 não pago desde junho/julho de 2026,
+ * sem contato atual e ainda sem confissão de dívida. Por decisão do
+ * dono, não é registrada como dívida/conta a pagar neste momento:
+ * fica apenas a pendência/observação financeira vinculada ao
+ * fornecedor e à tarefa, fora do total a pagar.
+ * Migração versionada (flag seedPendenciaMarioEletricistaV17),
+ * idempotente, só J4.
+ */
+function seedPendenciaMarioEletricistaV17() {
+  if (db.seedPendenciaMarioEletricistaV17) return false;
+  let fornecedor = db.fornecedores.find((f) => f.seedId === 'fornecedor-mario-eletricista')
+    || db.fornecedores.find((f) => String(f.nome || '').toLowerCase() === 'mário eletricista');
+  if (!fornecedor) {
+    fornecedor = { id: uid(), seedId: 'fornecedor-mario-eletricista',
+      nome: 'Mário eletricista', documento: '', telefone: '', email: '',
+      endereco: '', categoria: 'Elétrica',
+      observacoes: 'Eletricista; serviço de elétrica na obra Santander ligada '
+        + 'à MR. Sem contato atual. Falta registrar confissão do Mário '
+        + 'eletricista; valor informado de R$ 1.550,00 não pago desde '
+        + 'junho/julho de 2026, sem registro como dívida/conta a pagar '
+        + 'neste momento.',
+      criadoEm: now(), criadoPor: 'sistema' };
+    db.fornecedores.push(fornecedor);
+  }
+  let tarefa = db.tarefas.find((t) => t.seedId === 'tarefa-pendencia-financeira-mario-eletricista');
+  if (!tarefa) {
+    tarefa = { id: uid(), seedId: 'tarefa-pendencia-financeira-mario-eletricista',
+      criadoEm: now(), criadoPor: 'sistema' };
+    db.tarefas.push(tarefa);
+  }
+  Object.assign(tarefa, {
+    titulo: 'Falta registrar confissão do Mário eletricista',
+    descricao: 'Pendência/observação financeira: Mário eletricista, serviço de '
+      + 'elétrica na obra Santander ligada à MR, valor informado de '
+      + 'R$ 1.550,00 não pago desde junho/julho de 2026, sem contato atual '
+      + 'e sem confissão de dívida ainda. Por decisão do dono, não registrar '
+      + 'como dívida/conta a pagar neste momento; não soma no total a pagar. '
+      + 'Registrar a confissão quando houver contato/documento.',
+    responsavel: 'Marcolino', obraId: '', fornecedorId: fornecedor.id,
+    prazo: '', prioridade: 'alta', status: 'pendente',
+    categoria: 'financeiro', pendenciaFinanceira: true,
+    valorInformado: 1550, periodoNaoPago: 'junho/julho de 2026',
+    semContatoAtual: true, confissaoDividaRegistrada: false,
+    registrarComoDivida: false, somaTotalAPagar: false,
+  });
+  db.seedPendenciaMarioEletricistaV17 = true;
+  audit(null, 'seed.pendencia-mario-eletricista-v17',
+    'Pendência financeira registrada sem conta a pagar: falta registrar '
+    + 'confissão do Mário eletricista, serviço de elétrica na obra Santander '
+    + 'ligada à MR, valor informado de R$ 1.550,00 não pago desde '
+    + 'junho/julho de 2026, sem contato atual; fora do total a pagar.');
+  return true;
+}
+
+/*
+ * Pendência financeira do Jackson informada pelo dono em 2026-12-10:
+ * R$ 1.200,00 de serviço em farmácia não pago mais R$ 600,00 do
+ * pintor levado por ele para pintura de forro no Calimério, também
+ * não pago, total informado de R$ 1.800,00. O serviço da Smart Fit
+ * foi pago e não entra. Falta fazer confissão de pagamento parcelada
+ * com o modelo padrão; por isso, neste momento fica apenas a
+ * pendência/observação financeira vinculada ao fornecedor e à
+ * tarefa, sem somar como conta a pagar.
+ * Migração versionada (flag seedPendenciaJacksonV18), idempotente, só J4.
+ */
+function seedPendenciaJacksonV18() {
+  if (db.seedPendenciaJacksonV18) return false;
+  let fornecedor = db.fornecedores.find((f) => f.seedId === 'fornecedor-jackson')
+    || db.fornecedores.find((f) => String(f.nome || '').toLowerCase() === 'jackson');
+  if (!fornecedor) {
+    fornecedor = { id: uid(), seedId: 'fornecedor-jackson',
+      nome: 'Jackson', documento: '', telefone: '', email: '',
+      endereco: '', categoria: 'Prestador',
+      observacoes: 'Pendência financeira: R$ 1.200,00 de serviço em farmácia '
+        + 'não pago mais R$ 600,00 do pintor levado por ele para pintura de '
+        + 'forro no Calimério, não pago; total informado de R$ 1.800,00. '
+        + 'Serviço da Smart Fit foi pago e não entra. Falta fazer confissão '
+        + 'de pagamento parcelada com modelo padrão; sem registro como '
+        + 'conta a pagar neste momento.',
+      criadoEm: now(), criadoPor: 'sistema' };
+    db.fornecedores.push(fornecedor);
+  }
+  let tarefa = db.tarefas.find((t) => t.seedId === 'tarefa-pendencia-financeira-jackson');
+  if (!tarefa) {
+    tarefa = { id: uid(), seedId: 'tarefa-pendencia-financeira-jackson',
+      criadoEm: now(), criadoPor: 'sistema' };
+    db.tarefas.push(tarefa);
+  }
+  Object.assign(tarefa, {
+    titulo: 'Falta fazer confissão de pagamento parcelada — Jackson',
+    descricao: 'Pendência/observação financeira: Jackson, R$ 1.200,00 de '
+      + 'serviço em farmácia não pago mais R$ 600,00 do pintor levado por '
+      + 'ele para pintura de forro no Calimério, não pago; total informado '
+      + 'de R$ 1.800,00. Serviço da Smart Fit foi pago e não entra. Falta '
+      + 'fazer confissão de pagamento parcelada com modelo padrão. Não '
+      + 'somar como conta a pagar ainda.',
+    responsavel: 'Marcolino', obraId: '', fornecedorId: fornecedor.id,
+    prazo: '', prioridade: 'alta', status: 'pendente',
+    categoria: 'financeiro', pendenciaFinanceira: true,
+    valorInformado: 1800,
+    componentesValorInformado: [
+      { descricao: 'Serviço em farmácia não pago', valor: 1200 },
+      { descricao: 'Pintor levado pelo Jackson para pintura de forro no Calimério, não pago', valor: 600 },
+    ],
+    servicoSmartFitPagoNaoEntra: true,
+    confissaoDividaRegistrada: false,
+    registrarComoDivida: false, somaTotalAPagar: false,
+  });
+  db.seedPendenciaJacksonV18 = true;
+  audit(null, 'seed.pendencia-jackson-v18',
+    'Pendência financeira registrada sem conta a pagar: Jackson, '
+    + 'R$ 1.200,00 de serviço em farmácia não pago mais R$ 600,00 do pintor '
+    + 'levado por ele para pintura de forro no Calimério, total informado '
+    + 'de R$ 1.800,00; Smart Fit paga não entra. Falta confissão de '
+    + 'pagamento parcelada com modelo padrão; fora do total a pagar.');
+  return true;
+}
+
+/*
+ * Atualização da pendência do Robson Pedreiro informada pelo dono em
+ * 2026-12-10: obra Santander, diária de R$ 320,00 incluindo
+ * transporte, obra encerrada sem pagamento integral. O dono autorizou
+ * totalizar R$ 3.000,00. Mesmo esquema das demais pendências:
+ * observação/pendência no Financeiro para confissão de pagamento
+ * parcelada, sem somar como conta a pagar ainda até haver
+ * modelo/acordo. Atualiza a tarefa criada na V14, sem duplicar.
+ * Migração versionada (flag seedAtualizacaoPendenciaRobsonV19),
+ * idempotente, só J4.
+ */
+function seedAtualizacaoPendenciaRobsonV19() {
+  if (db.seedAtualizacaoPendenciaRobsonV19) return false;
+  let fornecedor = db.fornecedores.find((f) => f.seedId === 'fornecedor-robson-pedreiro')
+    || db.fornecedores.find((f) => String(f.nome || '').toLowerCase() === 'robson pedreiro');
+  if (!fornecedor) {
+    fornecedor = { id: uid(), seedId: 'fornecedor-robson-pedreiro',
+      nome: 'Robson Pedreiro', documento: '', telefone: '', email: '',
+      endereco: '', categoria: 'Pedreiro', observacoes: '',
+      criadoEm: now(), criadoPor: 'sistema' };
+    db.fornecedores.push(fornecedor);
+  }
+  fornecedor.observacoes = 'Pai do Felipe; obra Santander, diária de '
+    + 'R$ 320,00 incluindo transporte, obra encerrada sem pagamento '
+    + 'integral. Total autorizado pelo dono: R$ 3.000,00. Pendência '
+    + 'financeira para confissão de pagamento parcelada, sem registro '
+    + 'como conta a pagar até modelo/acordo.';
+  let tarefa = db.tarefas.find((t) => t.seedId === 'tarefa-confirmar-divida-robson')
+    || db.tarefas.find((t) => t.seedId === 'tarefa-pendencia-financeira-robson-pedreiro');
+  if (!tarefa) {
+    tarefa = { id: uid(), seedId: 'tarefa-confirmar-divida-robson',
+      criadoEm: now(), criadoPor: 'sistema' };
+    db.tarefas.push(tarefa);
+  }
+  Object.assign(tarefa, {
+    titulo: 'Falta fazer confissão de pagamento parcelada — Robson Pedreiro',
+    descricao: 'Pendência/observação financeira: Robson Pedreiro, obra '
+      + 'Santander, diária de R$ 320,00 incluindo transporte, obra '
+      + 'encerrada sem pagamento integral. Total autorizado pelo dono: '
+      + 'R$ 3.000,00. Falta fazer confissão de pagamento parcelada com '
+      + 'modelo padrão. Não somar como conta a pagar ainda até '
+      + 'modelo/acordo.',
+    responsavel: 'Marcolino', obraId: '', fornecedorId: fornecedor.id,
+    prazo: '', prioridade: 'alta', status: 'pendente',
+    categoria: 'financeiro', pendenciaFinanceira: true,
+    valorInformado: 3000, valorTotalAutorizado: 3000,
+    diaria: 320, diariaIncluiTransporte: true,
+    obraDescricao: 'Santander', obraEncerradaSemPagamentoIntegral: true,
+    valorExatoConfirmado: true,
+    confissaoDividaRegistrada: false,
+    registrarComoDivida: false, somaTotalAPagar: false,
+  });
+  db.seedAtualizacaoPendenciaRobsonV19 = true;
+  audit(null, 'seed.atualizacao-pendencia-robson-v19',
+    'Pendência do Robson Pedreiro atualizada sem conta a pagar: obra '
+    + 'Santander, diária de R$ 320,00 incluindo transporte, obra encerrada '
+    + 'sem pagamento integral, total autorizado de R$ 3.000,00; falta '
+    + 'confissão de pagamento parcelada, fora do total a pagar até '
+    + 'modelo/acordo.');
+  return true;
+}
+
+/*
+ * Atualização da pendência do Felipe, filho do Robson, informada pelo
+ * dono em 2026-12-10: total confirmado de R$ 1.180,00, composto por
+ * R$ 1.000,00 mais R$ 180,00 de passagem. Mesmo esquema das demais
+ * pendências: observação/pendência no Financeiro para confissão de
+ * pagamento parcelada, sem somar como conta a pagar ainda até
+ * modelo/acordo. Atualiza a tarefa criada na V14, sem duplicar.
+ * Migração versionada (flag seedAtualizacaoPendenciaFelipeV20),
+ * idempotente, só J4.
+ */
+function seedAtualizacaoPendenciaFelipeV20() {
+  if (db.seedAtualizacaoPendenciaFelipeV20) return false;
+  let fornecedor = db.fornecedores.find((f) => f.seedId === 'fornecedor-felipe-filho-robson')
+    || db.fornecedores.find((f) => String(f.nome || '').toLowerCase() === 'felipe (filho do robson)');
+  if (!fornecedor) {
+    fornecedor = { id: uid(), seedId: 'fornecedor-felipe-filho-robson',
+      nome: 'Felipe (filho do Robson)', documento: '', telefone: '', email: '',
+      endereco: '', categoria: 'Prestador', observacoes: '',
+      criadoEm: now(), criadoPor: 'sistema' };
+    db.fornecedores.push(fornecedor);
+  }
+  fornecedor.observacoes = 'Filho do Robson Pedreiro; total confirmado pelo '
+    + 'dono de R$ 1.180,00 (R$ 1.000,00 mais R$ 180,00 de passagem). '
+    + 'Pendência financeira para confissão de pagamento parcelada, sem '
+    + 'registro como conta a pagar até modelo/acordo.';
+  let tarefa = db.tarefas.find((t) => t.seedId === 'tarefa-confirmar-divida-felipe')
+    || db.tarefas.find((t) => t.seedId === 'tarefa-pendencia-financeira-felipe-filho-robson');
+  if (!tarefa) {
+    tarefa = { id: uid(), seedId: 'tarefa-confirmar-divida-felipe',
+      criadoEm: now(), criadoPor: 'sistema' };
+    db.tarefas.push(tarefa);
+  }
+  Object.assign(tarefa, {
+    titulo: 'Falta fazer confissão de pagamento parcelada — Felipe (filho do Robson)',
+    descricao: 'Pendência/observação financeira: Felipe, filho do Robson, '
+      + 'total confirmado pelo dono de R$ 1.180,00, composto por '
+      + 'R$ 1.000,00 mais R$ 180,00 de passagem. Falta fazer confissão de '
+      + 'pagamento parcelada com modelo padrão. Não somar como conta a '
+      + 'pagar ainda até modelo/acordo.',
+    responsavel: 'Marcolino', obraId: '', fornecedorId: fornecedor.id,
+    prazo: '', prioridade: 'alta', status: 'pendente',
+    categoria: 'financeiro', pendenciaFinanceira: true,
+    valorInformado: 1180, valorTotalConfirmado: 1180,
+    componentesValorInformado: [
+      { descricao: 'Valor principal confirmado', valor: 1000 },
+      { descricao: 'Passagem', valor: 180 },
+    ],
+    valorExatoConfirmado: true,
+    confissaoDividaRegistrada: false,
+    registrarComoDivida: false, somaTotalAPagar: false,
+  });
+  db.seedAtualizacaoPendenciaFelipeV20 = true;
+  audit(null, 'seed.atualizacao-pendencia-felipe-v20',
+    'Pendência do Felipe, filho do Robson, atualizada sem conta a pagar: '
+    + 'total confirmado de R$ 1.180,00 (R$ 1.000,00 mais R$ 180,00 de '
+    + 'passagem); falta confissão de pagamento parcelada, fora do total a '
+    + 'pagar até modelo/acordo.');
+  return true;
+}
+
 const seedPainelAplicado = MODO_J4 && seedInitialData();
 const seedPropostasAplicado = MODO_J4 && seedPropostasICloud();
 const seedRegistrosAplicado = MODO_J4 && seedRegistrosReaisV2();
@@ -2184,7 +2515,12 @@ const seedConfissaoWevertonAplicado = MODO_J4 && seedConfissaoWevertonV12();
 const seedDividaRenatoAplicado = MODO_J4 && seedDividaRenatoPintorV13();
 const seedPendenciasFelipeRobsonAplicado = MODO_J4 && seedPendenciasFelipeRobsonV14();
 const seedDistratoCalimerioAplicado = MODO_J4 && seedDistratoCalimerioV15();
-if (seedPainelAplicado || seedPropostasAplicado || seedRegistrosAplicado || seedPixAplicado || seedConfirmacoesAplicado || seedRealidadeAplicado || seedCarlosAplicado || seedMaterialPoliAplicado || seedEdicarlosAplicado || seedFinanceiroEdicarlosAplicado || seedPendenciaDepositoAplicado || seedSimplesNacionalAplicado || seedConfissaoWevertonAplicado || seedDividaRenatoAplicado || seedPendenciasFelipeRobsonAplicado || seedDistratoCalimerioAplicado) save();
+const seedCorrecaoWevertonAplicado = MODO_J4 && seedCorrecaoWevertonV16();
+const seedPendenciaMarioAplicado = MODO_J4 && seedPendenciaMarioEletricistaV17();
+const seedPendenciaJacksonAplicado = MODO_J4 && seedPendenciaJacksonV18();
+const seedAtualizacaoRobsonAplicado = MODO_J4 && seedAtualizacaoPendenciaRobsonV19();
+const seedAtualizacaoFelipeAplicado = MODO_J4 && seedAtualizacaoPendenciaFelipeV20();
+if (seedPainelAplicado || seedPropostasAplicado || seedRegistrosAplicado || seedPixAplicado || seedConfirmacoesAplicado || seedRealidadeAplicado || seedCarlosAplicado || seedMaterialPoliAplicado || seedEdicarlosAplicado || seedFinanceiroEdicarlosAplicado || seedPendenciaDepositoAplicado || seedSimplesNacionalAplicado || seedConfissaoWevertonAplicado || seedDividaRenatoAplicado || seedPendenciasFelipeRobsonAplicado || seedDistratoCalimerioAplicado || seedCorrecaoWevertonAplicado || seedPendenciaMarioAplicado || seedPendenciaJacksonAplicado || seedAtualizacaoRobsonAplicado || seedAtualizacaoFelipeAplicado) save();
 
 function publicUser(u) {
   if (!u) return null;
