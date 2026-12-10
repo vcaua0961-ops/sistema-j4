@@ -152,14 +152,14 @@ permissões por módulo e obras de cada um.
   (Calimerio — reforma geral de dois apartamentos na Rua Doutor Rodrigues
   Alceu, 291 e Rua Inhambu, 666, R$ 36.515,50 recebidos vinculados
   (Calimerio R$ 28.515,50 + Marielle, esposa do Calimerio, R$ 8.000,00); parceria
-  empresarial Co-Braind com a MR Construções, várias obras diferentes,
+  empresarial Co-Branding com a MR Construções, várias obras diferentes,
   R$ 37.723,77 recebidos) separada do faturamento
   formal, demais entradas sem identificação como “obra indireta / a
   identificar”, aportes do sócio separados de receita, **saldo em conta
   hoje de R$ 0,00** por ajuste de realidade (saídas históricas não
   detalhadas, sem apagar o histórico nem virar despesa no DRE), única obra
   em andamento Perdizes/Edifício Spotlight (depósito) e Calimerio,
-  Co-Braind/MR e COOPERPAC como histórico encerrado, e documentação da
+  Co-Branding/MR e COOPERPAC como histórico encerrado, e documentação da
   empresa/planilhas/acervo técnico inventariados em Documentos/Contratos
   (arquivos originais no iCloud; documentos societários/fiscais restritos
   a dono/financeiro).

@@ -278,6 +278,18 @@ body.menu-aberto{overflow:hidden}
 .valor,.metrica strong,.dado strong,.dados-linha dd{font-variant-numeric:tabular-nums}
 .valor-rotulo{margin:-.15rem 0 .7rem;color:var(--muted);font-size:.88rem;font-weight:600}
 .descricao{color:#3a3a3c;line-height:1.5;overflow-wrap:anywhere;white-space:pre-line}
+.texto-escaneavel{margin-top:.9rem;min-width:0}
+.texto-escaneavel .subsecao{margin-top:0}
+.resumo-texto{margin:.25rem 0 0;font-weight:600}
+.lista-pontos{margin:.65rem 0 0;padding:0;list-style:none}
+.lista-pontos li{position:relative;padding:.55rem 0 .55rem 1.05rem;border-top:1px solid var(--separador);color:var(--texto-2,#3a3a3c);line-height:1.45;overflow-wrap:anywhere}
+.lista-pontos li::before{content:"";position:absolute;left:0;top:1.05rem;width:6px;height:6px;border-radius:50%;background:var(--marinho)}
+.chips-destaques{margin-top:.65rem}
+.selo.destaque-valor{font-variant-numeric:tabular-nums;font-weight:740}
+.selo.destaque-data{font-variant-numeric:tabular-nums}
+.texto-escaneavel .detalhes-bloco{margin-top:.7rem}
+.texto-escaneavel .detalhes-conteudo .descricao{margin:.55rem 0 0}
+.texto-escaneavel .detalhes-conteudo .descricao:first-child{margin-top:0}
 .dados-lista{margin:.8rem 0 0}
 .dados-linha{display:flex;align-items:baseline;justify-content:space-between;gap:1rem;padding:.62rem 0;border-top:1px solid var(--separador)}
 .dados-linha dt{flex:1 1 auto;min-width:0;color:var(--muted);font-size:.9rem;line-height:1.35}

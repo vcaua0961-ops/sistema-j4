@@ -453,9 +453,9 @@ check('obra Calimerio com dois endereços e reforma geral',
   && obraCalimerio.orcamento === 102112.50 && obraCalimerio.status === 'distratada — encerrada (histórico)'
   && obraCalimerio.observacoes.includes('Distrato/confissão registrado'),
   JSON.stringify(obraCalimerio));
-check('MR como parceria Co-Braind guarda-chuva de várias obras',
+check('MR como parceria Co-Branding guarda-chuva de várias obras',
   r.data.itens.some((o) => o.seedId === 'obra-mr-construcoes-subcontratacao'
-    && o.nome === 'Parceria Co-Braind - MR Construções (várias obras)'
+    && o.nome === 'Parceria Co-Branding - MR Construções (várias obras)'
     && o.clienteNome === 'MR Construções Ltda'
     && o.status.includes('parceria histórica') && o.status.includes('encerrada')
     && o.observacoes.includes('não uma obra única')));
@@ -607,11 +607,12 @@ check('Pix Calimerio vinculados à obra como receita sem nota confirmada',
   && lancCalimerio[0].categoria === 'Receita de obra sem nota — confirmada pelo dono'
   && !lancCalimerio[0].descricao.includes('a identificar'),
   JSON.stringify(lancCalimerio));
-check('Pix MR vinculados à parceria Co-Braind como receita confirmada',
+check('Pix MR vinculados à parceria Co-Branding como receita confirmada',
   lancMr.length === 1 && lancMr[0].valor === 37723.77
   && !!lancMr[0].obraId
   && lancMr[0].categoria === 'Receita de obra sem nota — confirmada pelo dono'
-  && lancMr[0].descricao.includes('Co-Braind')
+  && lancMr[0].descricao.includes('Co-Branding')
+  && lancMr[0].centroCusto === 'Parceria Co-Branding - MR Construções (várias obras)'
   && lancMr[0].observacoes.includes('várias obras diferentes'),
   JSON.stringify(lancMr));
 check('Marielle, esposa do Calimerio, vinculada à obra dos dois apartamentos',
@@ -764,6 +765,17 @@ check('apresentação mobile de dados: linhas, grade, chips e detalhes recolhido
   && appJsMapa.includes('const detalhesHtml') && appJsMapa.includes('const chipsHtml')
   && stylesCss.includes('.dados-lista') && stylesCss.includes('.dados-grade')
   && stylesCss.includes('.detalhes-bloco') && stylesCss.includes('.cartoes-mobile'));
+check('texto longo escaneável: resumo, destaques, lista curta e completo atrás de toque', 
+  appJsMapa.includes('texto-escaneavel') && appJsMapa.includes('resumo-texto')
+  && appJsMapa.includes('lista-pontos') && appJsMapa.includes('Ver observação completa')
+  && appJsMapa.includes('datasIsoParaBr') && appJsMapa.includes('camposLongos')
+  && stylesCss.includes('.texto-escaneavel') && stylesCss.includes('.lista-pontos li'));
+check('datas visíveis em dd/mm/aaaa, sem ISO cru nos detalhes principais',
+  appJsMapa.includes("['Prazo', `${esc(fmtData(p.prazo || '—'))}")
+  && appJsMapa.includes("['Data', esc(fmtData(c.data))]")
+  && appJsMapa.includes("['Vigência', `${esc(fmtData(c.dataInicio || '—'))}")
+  && !appJsMapa.includes("esc(p.prazo || '—')") && !appJsMapa.includes('esc(c.garantiaAte)')
+  && !appJsMapa.includes('esc(d.validade)'));
 check('indicadores/financeiro sem despejo em parágrafo corrido',
   !appJsMapa.includes('A receber ${brl(o.aReceber)} · Estoque')
   && !appJsMapa.includes('<strong>Saldo em conta: ${brl(f.dinheiroEmContaHoje')
@@ -1679,6 +1691,12 @@ if (fs.existsSync(path.join(dataDir, 'db.json'))) {
   dadosAntigos.seedPlanejamentoFelipeAdvogadoV26 = false;
   dadosAntigos.seedTarefaNotebookBrenoV27 = false;
   dadosAntigos.seedLevantamentoDepositoV28 = false;
+  dadosAntigos.seedCorrecaoCoBrandingV29 = false;
+  // Banco anterior à correção de grafia: observação do cliente MR com a
+  // grafia antiga, que a V3 não reescreve (só acrescenta) e a V29 corrige.
+  const grafiaAntiga = 'Co-' + 'Braind';
+  const clienteMrAntigo = dadosAntigos.clientes.find((c) => c.seedId === 'cliente-mr-construcoes');
+  if (clienteMrAntigo) clienteMrAntigo.observacoes = `Parceria empresarial ${grafiaAntiga} com a MR Construções.`;
   dadosAntigos.tarefas = dadosAntigos.tarefas.filter((t) => t.seedId !== 'tarefa-arrumar-notebook-breno');
   dadosAntigos.lancamentos = dadosAntigos.lancamentos.filter((l) => l.seedId !== 'lancamento-renato-pintor-divida'
     && l.seedId !== 'lancamento-ajuste-saldo-distrato-calimerio-v15'
@@ -1782,6 +1800,10 @@ if (fs.existsSync(path.join(dataDir, 'db.json'))) {
     r = await dono2('/api/clientes');
     check('reiniciar não duplica a cliente Irina',
       r.data.itens.filter((c) => c.nome === 'Irina').length === 1);
+    check('migração V29 corrige grafia Co-Branding no banco anterior sem duplicar cliente',
+      r.data.itens.filter((c) => c.seedId === 'cliente-mr-construcoes').length === 1
+      && r.data.itens.find((c) => c.seedId === 'cliente-mr-construcoes').observacoes.includes('Co-Branding')
+      && !r.data.itens.find((c) => c.seedId === 'cliente-mr-construcoes').observacoes.includes('Co-' + 'Braind'));
     r = await dono2('/api/lancamentos');
     check('reiniciar não duplica as parcelas Weverton-Pintor',
       r.data.itens.filter((l) => l.descricao === 'Weverton-Pintor').length === 3);

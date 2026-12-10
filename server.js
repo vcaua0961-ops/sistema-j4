@@ -101,6 +101,7 @@ function emptyTenantData() {
     seedPlanejamentoFelipeAdvogadoV26: false,
     seedTarefaNotebookBrenoV27: false,
     seedLevantamentoDepositoV28: false,
+    seedCorrecaoCoBrandingV29: false,
     realidadeFinanceira: null,
     permissoesCargos: null,
     idempotencia: {},
@@ -687,7 +688,7 @@ function seedRegistrosReaisV2() {
  * Correção confirmada pelo dono em 2026-12-08 sobre os Pix dos extratos:
  * Calimerio = reforma geral de dois apartamentos (Rua Doutor Rodrigues
  * Alceu, 291 e Rua Inhambu, 666), não Rua Helena; MR Construções =
- * parceria empresarial "Co-Braind" (grafia do dono), várias obras
+ * parceria empresarial "Co-Branding" (grafia corrigida pelo dono em 2026-12-10; ver V29), várias obras
  * diferentes. Migração versionada (flag seedConfirmacaoPixV3), idempotente e
  * sem duplicar lançamentos agregados já criados pela V2.
  */
@@ -788,41 +789,41 @@ function seedConfirmacaoPixV3() {
       + 'Receita de obra sem nota fiscal conciliada: não entra no faturamento formal.',
   });
 
-  /* MR Construções: parceria empresarial Co-Braind, várias obras. */
+  /* MR Construções: parceria empresarial Co-Branding, várias obras. */
   const clienteMr = garantirCliente('MR Construções Ltda', 'cliente-mr-construcoes',
-    'Parceiro confirmado pelo dono: parceria empresarial Co-Braind, várias obras diferentes.');
-  appendObs(clienteMr, 'Parceria empresarial Co-Braind com a MR Construções, várias obras diferentes a detalhar depois.');
+    'Parceiro confirmado pelo dono: parceria empresarial Co-Branding, várias obras diferentes.');
+  appendObs(clienteMr, 'Parceria empresarial Co-Branding com a MR Construções, várias obras diferentes a detalhar depois.');
   const obraMr = garantirObra('obra-mr-construcoes-subcontratacao', {
-    nome: 'Parceria Co-Braind - MR Construções (várias obras)',
+    nome: 'Parceria Co-Branding - MR Construções (várias obras)',
     clienteId: clienteMr.id, clienteNome: 'MR Construções Ltda',
     endereco: '', enderecos: [],
     status: 'parceria confirmada — várias obras a detalhar', orcamento: 0,
-    observacoes: 'Parceria empresarial Co-Braind com a MR Construções, confirmada pelo dono em 2026-12-08. '
+    observacoes: 'Parceria empresarial Co-Branding com a MR Construções, confirmada pelo dono em 2026-12-08. '
       + 'São várias obras diferentes, a detalhar depois; este é o registro guarda-chuva da parceria, não uma obra única. '
       + 'Recebido por Pix identificados no extrato PJ: R$ 37.723,77.',
   });
-  obraMr.nome = 'Parceria Co-Braind - MR Construções (várias obras)';
+  obraMr.nome = 'Parceria Co-Branding - MR Construções (várias obras)';
   obraMr.status = 'parceria confirmada — várias obras a detalhar';
   obraMr.clienteId = obraMr.clienteId || clienteMr.id;
   obraMr.clienteNome = 'MR Construções Ltda';
-  obraMr.observacoes = 'Parceria empresarial Co-Braind com a MR Construções, confirmada pelo dono em 2026-12-08. '
+  obraMr.observacoes = 'Parceria empresarial Co-Branding com a MR Construções, confirmada pelo dono em 2026-12-08. '
     + 'São várias obras diferentes, a detalhar depois; este é o registro guarda-chuva da parceria, não uma obra única. '
     + 'Recebido por Pix identificados no extrato PJ: R$ 37.723,77.';
   atualizarLancamento('lancamento-entrada-indireta-mr-construcoes', {
     obraId: obraMr.id, clienteId: clienteMr.id, tipo: 'receita',
-    descricao: 'Receita sem nota (confirmada) — Parceria Co-Braind / MR Construções Ltda',
+    descricao: 'Receita sem nota (confirmada) — Parceria Co-Branding / MR Construções Ltda',
     categoria: 'Receita de obra sem nota — confirmada pelo dono',
-    centroCusto: 'Parceria Co-Braind - MR Construções (várias obras)',
+    centroCusto: 'Parceria Co-Branding - MR Construções (várias obras)',
     valor: 37723.77, status: 'pago',
     observacoes: 'Pix recebidos identificados no extrato PJ, confirmados pelo dono em 2026-12-08 como receita '
-      + 'da parceria empresarial Co-Braind com a MR Construções Ltda, referente a várias obras diferentes a detalhar depois. '
+      + 'da parceria empresarial Co-Branding com a MR Construções Ltda, referente a várias obras diferentes a detalhar depois. '
       + 'Sem nota fiscal conciliada: não entra no faturamento formal.',
   });
 
   db.seedConfirmacaoPixV3 = true;
   audit(null, 'seed.confirmacao-pix-v3',
     'Calimerio corrigido para reforma geral de dois apartamentos (Rodrigues Alceu, 291 e Inhambu, 666) '
-    + 'com R$ 28.515,50 recebidos; MR Construções com R$ 37.723,77 como parceria empresarial Co-Braind, várias obras.');
+    + 'com R$ 28.515,50 recebidos; MR Construções com R$ 37.723,77 como parceria empresarial Co-Branding, várias obras.');
   return true;
 }
 
@@ -1012,7 +1013,7 @@ function seedConfirmacoesDonoV4() {
  * foi concluída (R$ 2.770,00 + R$ 2.745,00 = R$ 5.515,00); nas outras
  * atividades falta a outra metade no mesmo valor da NF emitida
  * (R$ 5.949,00 + R$ 3.137,50 = R$ 9.086,50 a receber ao concluir).
- * Calimerio, parceria Co-Braind/MR e COOPERPAC são histórico.
+ * Calimerio, parceria Co-Branding/MR e COOPERPAC são histórico.
  * Migração versionada (flag seedRealidadeFinanceiraV5), idempotente.
  * O ajuste de saldo é um lançamento próprio (tipo ajuste_saldo): representa
  * as saídas históricas não detalhadas nos lançamentos agregados e zera o
@@ -1235,7 +1236,7 @@ function seedRealidadeFinanceiraV5() {
   db.seedRealidadeFinanceiraV5 = true;
   audit(null, 'seed.realidade-financeira-v5',
     'Saldo em conta zerado por ajuste de realidade; única obra em andamento é Perdizes/Edifício Spotlight '
-    + '(depósito; impermeabilização concluída; R$ 9.086,50 a receber ao concluir o restante); Calimerio, Co-Braind/MR e '
+    + '(depósito; impermeabilização concluída; R$ 9.086,50 a receber ao concluir o restante); Calimerio, Co-Branding/MR e '
     + 'COOPERPAC marcados como histórico encerrado.');
   return true;
 }
@@ -3052,6 +3053,45 @@ function seedLevantamentoDepositoV28() {
   return true;
 }
 
+/*
+ * Correção de grafia confirmada pelo dono em 2026-12-10: a parceria com a
+ * MR Construções é "Co-Branding". Migração versionada
+ * (flag seedCorrecaoCoBrandingV29), idempotente: substitui a grafia antiga
+ * nos registros já gravados (a V3 já rodou em produção), preservando
+ * valores, vínculos e ids. A auditoria histórica não é reescrita.
+ */
+function seedCorrecaoCoBrandingV29() {
+  if (db.seedCorrecaoCoBrandingV29) return false;
+  const antiga = 'Co-Braind';
+  const nova = 'Co-Branding';
+  let alteracoes = 0;
+  const corrigir = (valor) => {
+    if (typeof valor === 'string') {
+      if (!valor.includes(antiga)) return valor;
+      alteracoes += valor.split(antiga).length - 1;
+      return valor.split(antiga).join(nova);
+    }
+    if (Array.isArray(valor)) {
+      for (let i = 0; i < valor.length; i += 1) valor[i] = corrigir(valor[i]);
+      return valor;
+    }
+    if (valor && typeof valor === 'object') {
+      for (const chave of Object.keys(valor)) valor[chave] = corrigir(valor[chave]);
+      return valor;
+    }
+    return valor;
+  };
+  for (const colecao of TENANT_COLLECTIONS) {
+    if (colecao === 'auditoria') continue;
+    if (Array.isArray(db[colecao])) corrigir(db[colecao]);
+  }
+  if (db.realidadeFinanceira) corrigir(db.realidadeFinanceira);
+  db.seedCorrecaoCoBrandingV29 = true;
+  audit(null, 'seed.correcao-co-branding-v29',
+    `Grafia da parceria com a MR Construções corrigida para Co-Branding em ${alteracoes} ocorrência(s) dos registros, sem alterar valores nem vínculos.`);
+  return true;
+}
+
 const seedPainelAplicado = MODO_J4 && seedInitialData();
 const seedPropostasAplicado = MODO_J4 && seedPropostasICloud();
 const seedRegistrosAplicado = MODO_J4 && seedRegistrosReaisV2();
@@ -3081,7 +3121,8 @@ const seedPlanejamentoMarketingAplicado = MODO_J4 && seedPlanejamentoMarketingV2
 const seedPlanejamentoFelipeAdvogadoAplicado = MODO_J4 && seedPlanejamentoFelipeAdvogadoV26();
 const seedTarefaNotebookBrenoAplicado = MODO_J4 && seedTarefaNotebookBrenoV27();
 const seedLevantamentoDepositoAplicado = MODO_J4 && seedLevantamentoDepositoV28();
-if (seedPainelAplicado || seedPropostasAplicado || seedRegistrosAplicado || seedPixAplicado || seedConfirmacoesAplicado || seedRealidadeAplicado || seedCarlosAplicado || seedMaterialPoliAplicado || seedEdicarlosAplicado || seedFinanceiroEdicarlosAplicado || seedPendenciaDepositoAplicado || seedSimplesNacionalAplicado || seedConfissaoWevertonAplicado || seedDividaRenatoAplicado || seedPendenciasFelipeRobsonAplicado || seedDistratoCalimerioAplicado || seedCorrecaoWevertonAplicado || seedPendenciaMarioAplicado || seedPendenciaJacksonAplicado || seedAtualizacaoRobsonAplicado || seedAtualizacaoFelipeAplicado || seedPendenciaGilmarAplicado || seedPendenciaHelioAplicado || seedPendenciaIsmaelAplicado || seedPendenciaCristianoAplicado || seedPlanejamentoMarketingAplicado || seedPlanejamentoFelipeAdvogadoAplicado || seedTarefaNotebookBrenoAplicado || seedLevantamentoDepositoAplicado) save();
+const seedCoBrandingAplicado = MODO_J4 && seedCorrecaoCoBrandingV29();
+if (seedPainelAplicado || seedPropostasAplicado || seedRegistrosAplicado || seedPixAplicado || seedConfirmacoesAplicado || seedRealidadeAplicado || seedCarlosAplicado || seedMaterialPoliAplicado || seedEdicarlosAplicado || seedFinanceiroEdicarlosAplicado || seedPendenciaDepositoAplicado || seedSimplesNacionalAplicado || seedConfissaoWevertonAplicado || seedDividaRenatoAplicado || seedPendenciasFelipeRobsonAplicado || seedDistratoCalimerioAplicado || seedCorrecaoWevertonAplicado || seedPendenciaMarioAplicado || seedPendenciaJacksonAplicado || seedAtualizacaoRobsonAplicado || seedAtualizacaoFelipeAplicado || seedPendenciaGilmarAplicado || seedPendenciaHelioAplicado || seedPendenciaIsmaelAplicado || seedPendenciaCristianoAplicado || seedPlanejamentoMarketingAplicado || seedPlanejamentoFelipeAdvogadoAplicado || seedTarefaNotebookBrenoAplicado || seedLevantamentoDepositoAplicado || seedCoBrandingAplicado) save();
 
 function publicUser(u) {
   if (!u) return null;
@@ -3818,7 +3859,7 @@ function faturamentoData() {
     dinheiroEmContaHoje: saldoBancarioData().dinheiroEmContaHoje,
     recebidoHistorico: saldoBancarioData().recebidoHistorico,
     aReceber: saldoBancarioData().aReceber,
-    nota: 'Faturamento formal histórico = notas fiscais emitidas. Receita de obra sem nota confirmada pelo dono (Calimerio/Marielle e parceria Co-Braind/MR Construções) é separada e não entra no faturamento formal; o restante sem identificação segue como obra indireta/a identificar. Nada disso é dinheiro em conta hoje: o saldo atual está separado acima.',
+    nota: 'Faturamento formal histórico = notas fiscais emitidas. Receita de obra sem nota confirmada pelo dono (Calimerio/Marielle e parceria Co-Branding/MR Construções) é separada e não entra no faturamento formal; o restante sem identificação segue como obra indireta/a identificar. Nada disso é dinheiro em conta hoje: o saldo atual está separado acima.',
   };
 }
 function podeVerDocumentoRestrito(user) {

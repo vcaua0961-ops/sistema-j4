@@ -181,10 +181,10 @@ SafetyCulture)
 - ✅ Realidade financeira/operacional: **dinheiro em conta hoje
   R$ 0,00**, recebido histórico e a receber separados; única obra em
   andamento é Perdizes/Edifício Spotlight (depósito) e Calimerio,
-  parceria Co-Braind/MR e COOPERPAC constam como histórico encerrado.
+  parceria Co-Branding/MR e COOPERPAC constam como histórico encerrado.
 - ✅ Receita de obra sem nota confirmada pelo dono, separada do
   faturamento formal: Calimerio/Marielle R$ 36.515,50 vinculados à obra dos dois
-  apartamentos e parceria empresarial Co-Braind com a MR Construções
+  apartamentos e parceria empresarial Co-Branding com a MR Construções
   R$ 37.723,77, várias obras diferentes a detalhar depois (registro
   guarda-chuva da parceria, não obra única). Demais entradas
   PJ sem identificação seguem como “obra indireta / a identificar”
