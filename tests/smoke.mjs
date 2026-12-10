@@ -202,6 +202,26 @@ check('seed V6: orçamento versionado do Carlos confere 51 x 70 = 3570, sem extr
   && r.data.vigente.itens[0].quantidade === 51 && r.data.vigente.itens[0].precoUnitario === 70
   && r.data.vigente.totais.preco === 3570, JSON.stringify(r.data));
 r = await dono('/api/obras');
+r = await dono('/api/compras');
+const comprasDeposito = r.data.itens.filter((c) => String(c.seedId || '').startsWith('compra-deposito-'));
+check('seed V7: material do Depósito comprado x falta comprar, sem valores inventados',
+  comprasDeposito.length === 6
+  && comprasDeposito.filter((c) => c.status === 'comprada' && c.dataPedido === '2026-12-09').length === 3
+  && comprasDeposito.some((c) => c.item === 'Bianco' && c.status === 'comprada')
+  && comprasDeposito.some((c) => c.item === 'Cimento 20 kg' && c.status === 'comprada')
+  && comprasDeposito.some((c) => c.item === 'Cola para piso (tipo a confirmar)' && c.status === 'comprada')
+  && comprasDeposito.some((c) => c.item.includes('Massa corrida') && c.quantidade === 2 && c.status === 'solicitada')
+  && comprasDeposito.some((c) => c.item.includes('Piso do depósito') && c.quantidade === 5 && c.status === 'solicitada'
+    && c.observacoes.includes('não comprar rodapé separado'))
+  && comprasDeposito.some((c) => c.item === 'Cimento queimado' && c.quantidade === 1 && c.status === 'solicitada')
+  && comprasDeposito.every((c) => c.etapa === 'Depósito' && c.obraId === obraSeed.id && !c.valorEstimado),
+  JSON.stringify(comprasDeposito));
+r = await dono('/api/rh');
+check('seed V7: Poli na equipe/RH como auxiliar administrativa, sem login/senha',
+  r.data.itens.filter((p) => p.seedId === 'rh-poli-auxiliar-administrativa').length === 1
+  && r.data.itens.some((p) => p.nome === 'Poli' && p.cargo === 'Auxiliar administrativa'
+    && p.status === 'ativa' && p.observacoes.includes('sem login, sem senha')),
+  JSON.stringify(r.data.itens.filter((p) => p.nome === 'Poli')));
 r = await dono('/api/clientes');
 check('clientes Calimerio, Marielle e MR cadastrados uma vez',
   r.data.itens.filter((c) => c.nome === 'Calimerio Botos de Carvalho').length === 1
@@ -1116,6 +1136,10 @@ r = await empresaB('/api/propostas');
 check('empresa nova começa sem propostas da J4', r.data.itens.length === 0);
 r = await empresaA('/api/obras');
 check('modo produto: obra do Carlos/J4 não vaza para o ObraClara', !JSON.stringify(r.data).includes('Rua das Carpas') && !JSON.stringify(r.data).includes('Carlos'));
+r = await empresaA('/api/compras');
+check('modo produto: material do Depósito/J4 não vaza para o ObraClara', !JSON.stringify(r.data).includes('compra-deposito'));
+r = await empresaA('/api/rh');
+check('modo produto: registro da Poli/J4 não vaza para o ObraClara', !JSON.stringify(r.data).includes('rh-poli'));
 r = await empresaB('/api/usuarios');
 check('empresa B só lista usuários dela', r.data.itens.length === 2 && r.data.itens.every((u) => u.empresaId === empresaBId));
 r = await empresaB(`/api/obras/${obraEmpresaA.id}`, { method: 'PATCH', body: { nome: 'Invadida' } });
@@ -1227,6 +1251,9 @@ if (fs.existsSync(path.join(dataDir, 'db.json'))) {
   dadosAntigos.seedConfirmacoesDonoV4 = false;
   dadosAntigos.seedRealidadeFinanceiraV5 = false;
   dadosAntigos.seedObraCarlosV6 = false;
+  dadosAntigos.seedMaterialDepositoPoliV7 = false;
+  dadosAntigos.compras = dadosAntigos.compras.filter((c) => !String(c.seedId || '').startsWith('compra-deposito-'));
+  dadosAntigos.rh = dadosAntigos.rh.filter((p) => p.seedId !== 'rh-poli-auxiliar-administrativa');
   dadosAntigos.obras = dadosAntigos.obras.filter((o) => o.seedId !== 'obra-carlos-rua-das-carpas');
   dadosAntigos.clientes = dadosAntigos.clientes.filter((c) => c.seedId !== 'cliente-carlos-rua-das-carpas');
   dadosAntigos.orcamento = dadosAntigos.orcamento.filter((i) => i.seedId !== 'orcamento-carlos-piso-90x90');
@@ -1350,6 +1377,13 @@ if (fs.existsSync(path.join(dataDir, 'db.json'))) {
     r = await dono2('/api/obras');
     const semeadasReinicio = r.data.itens.filter((o) => ['obra-perdizes-manutencao-predial',
       'obra-calimerio-reforma-dois-apartamentos', 'obra-mr-construcoes-subcontratacao', 'obra-cooperpac'].includes(o.seedId));
+    r = await dono2('/api/compras');
+    check('migração V7 cria material do Depósito uma vez no banco anterior',
+      r.data.itens.filter((c) => String(c.seedId || '').startsWith('compra-deposito-')).length === 6);
+    r = await dono2('/api/rh');
+    check('migração V7 cria registro da Poli uma vez no banco anterior',
+      r.data.itens.filter((p) => p.seedId === 'rh-poli-auxiliar-administrativa').length === 1);
+    r = await dono2('/api/obras');
     check('migração V6 cria obra do Carlos uma vez no banco anterior',
       r.data.itens.filter((o) => o.seedId === 'obra-carlos-rua-das-carpas'
         && o.status === 'em andamento' && o.orcamento === 3570).length === 1);

@@ -79,6 +79,7 @@ function emptyTenantData() {
     seedConfirmacoesDonoV4: false,
     seedRealidadeFinanceiraV5: false,
     seedObraCarlosV6: false,
+    seedMaterialDepositoPoliV7: false,
     realidadeFinanceira: null,
     permissoesCargos: null,
     idempotencia: {},
@@ -1338,6 +1339,76 @@ function seedObraCarlosV6() {
   return true;
 }
 
+/*
+ * Lista de material do Depósito (Perdizes/Edifício Spotlight) informada pelo
+ * dono em 2026-12-10 e registro da Poli na equipe/RH.
+ * Comprado em 2026-12-09: 1 Bianco, 1 cimento de 20 kg e 1 cola para piso
+ * (tipo a confirmar — transcrição incerta). Falta comprar: 2 baldes de massa
+ * corrida do maior tamanho, piso do depósito para cerca de 5 m² e 1 balde de
+ * cimento queimado. Rodapé será cortado das próprias peças do piso.
+ * Sem valores informados: nenhum preço é inventado.
+ * Poli entra como registro de equipe/RH (auxiliar administrativa), sem login,
+ * sem senha e sem acesso novo: os registros feitos por ela são a pedido do dono.
+ * Migração versionada (flag seedMaterialDepositoPoliV7), idempotente, só J4.
+ */
+function seedMaterialDepositoPoliV7() {
+  if (db.seedMaterialDepositoPoliV7) return false;
+  const obra = db.obras.find((o) => o.seedId === 'obra-perdizes-manutencao-predial')
+    || db.obras.find((o) => o.nome === 'Perdizes - Manutenção Predial');
+  const obraId = obra ? obra.id : '';
+  const itens = [
+    ['compra-deposito-bianco', 'Bianco', 1, 'un', 'comprada', '2026-12-09',
+      'Comprado em 2026-12-09, conforme o dono. Material da etapa Depósito.'],
+    ['compra-deposito-cimento-20kg', 'Cimento 20 kg', 1, 'saco', 'comprada', '2026-12-09',
+      'Comprado em 2026-12-09, conforme o dono. Material da etapa Depósito.'],
+    ['compra-deposito-cola-piso', 'Cola para piso (tipo a confirmar)', 1, 'un', 'comprada', '2026-12-09',
+      'Comprada em 2026-12-09, conforme o dono. Tipo da cola a confirmar (transcrição incerta). Material da etapa Depósito.'],
+    ['compra-deposito-massa-corrida', 'Massa corrida — balde do maior tamanho', 2, 'balde', 'solicitada', '',
+      'Falta comprar, conforme o dono em 2026-12-10. Material da etapa Depósito.'],
+    ['compra-deposito-piso-5m2', 'Piso do depósito (cerca de 5 m²)', 5, 'm²', 'solicitada', '',
+      'Falta comprar, conforme o dono em 2026-12-10. Rodapé será cortado das próprias peças do piso: não comprar rodapé separado.'],
+    ['compra-deposito-cimento-queimado', 'Cimento queimado', 1, 'balde', 'solicitada', '',
+      'Falta comprar, conforme o dono em 2026-12-10. Material da etapa Depósito.'],
+  ];
+  for (const [seedId, item, quantidade, unidade, status, dataPedido, observacoes] of itens) {
+    let compra = db.compras.find((c) => c.seedId === seedId);
+    if (!compra) {
+      compra = { id: uid(), seedId, obraId, etapa: 'Depósito', item, quantidade, unidade,
+        urgencia: '', observacoes, status, fornecedorId: '', fornecedorNome: '',
+        valorEstimado: 0, dataPedido, dataPrometida: '', dataEntrega: '',
+        solicitadoPor: 'Poli (auxiliar administrativa), a pedido do dono',
+        criadoEm: now(), criadoPor: 'sistema' };
+      db.compras.push(compra);
+    }
+  }
+  let poli = db.rh.find((p) => p.seedId === 'rh-poli-auxiliar-administrativa')
+    || db.rh.find((p) => String(p.nome || '').trim().toLowerCase() === 'poli');
+  if (!poli) {
+    poli = { id: uid(), seedId: 'rh-poli-auxiliar-administrativa', nome: 'Poli',
+      cargo: 'Auxiliar administrativa', obraId: '', telefone: '', documento: '',
+      salario: 0, admissao: '2026-12-10', desligamento: '', motivoDesligamento: '',
+      status: 'ativa', avaliacao: '', asoVencimento: '', nrVencimento: '',
+      observacoes: '', criadoEm: now(), criadoPor: 'sistema' };
+    db.rh.push(poli);
+  }
+  poli.seedId = poli.seedId || 'rh-poli-auxiliar-administrativa';
+  poli.cargo = poli.cargo || 'Auxiliar administrativa';
+  poli.status = poli.status || 'ativa';
+  const obsPoli = 'Auxiliar administrativa da J4 registrada a pedido do dono em 2026-12-10. '
+    + 'Os registros feitos pela Poli no sistema são a pedido do dono, para ele e os funcionários '
+    + 'consultarem depois. Registro de equipe sem login, sem senha e sem acesso próprio.';
+  if (!String(poli.observacoes || '').includes(obsPoli)) {
+    poli.observacoes = poli.observacoes ? `${poli.observacoes} ${obsPoli}` : obsPoli;
+  }
+  db.seedMaterialDepositoPoliV7 = true;
+  audit(null, 'seed.material-deposito-poli-v7',
+    'Material do Depósito (Perdizes/Spotlight): comprados em 2026-12-09 Bianco, cimento 20 kg e cola '
+    + 'para piso (tipo a confirmar); falta comprar 2 baldes de massa corrida do maior tamanho, piso '
+    + 'para cerca de 5 m² (rodapé cortado das próprias peças) e 1 balde de cimento queimado. '
+    + 'Poli registrada na equipe/RH como auxiliar administrativa, sem login/senha.');
+  return true;
+}
+
 const seedPainelAplicado = MODO_J4 && seedInitialData();
 const seedPropostasAplicado = MODO_J4 && seedPropostasICloud();
 const seedRegistrosAplicado = MODO_J4 && seedRegistrosReaisV2();
@@ -1345,7 +1416,8 @@ const seedPixAplicado = MODO_J4 && seedConfirmacaoPixV3();
 const seedConfirmacoesAplicado = MODO_J4 && seedConfirmacoesDonoV4();
 const seedRealidadeAplicado = MODO_J4 && seedRealidadeFinanceiraV5();
 const seedCarlosAplicado = MODO_J4 && seedObraCarlosV6();
-if (seedPainelAplicado || seedPropostasAplicado || seedRegistrosAplicado || seedPixAplicado || seedConfirmacoesAplicado || seedRealidadeAplicado || seedCarlosAplicado) save();
+const seedMaterialPoliAplicado = MODO_J4 && seedMaterialDepositoPoliV7();
+if (seedPainelAplicado || seedPropostasAplicado || seedRegistrosAplicado || seedPixAplicado || seedConfirmacoesAplicado || seedRealidadeAplicado || seedCarlosAplicado || seedMaterialPoliAplicado) save();
 
 function publicUser(u) {
   if (!u) return null;
