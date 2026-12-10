@@ -435,7 +435,8 @@ check('seed V31: proposta Roberio telhado pendente com opções 40/60, sem obra/
   r.data.itens.filter((x) => x.seedId === 'proposta-roberio-telhado-robson'
     && x.status === 'pendente' && x.clienteNome === 'Robson' && !!x.clienteId
     && x.prestadorNome === 'Roberio Santos' && !!x.fornecedorId
-    && x.endereco === 'Rua Ouro Fino, número 538'
+    && x.endereco === 'Rua Ouro Fino, número 538 — Parque Penha, São Paulo/SP, CEP 03738-150'
+    && x.bairro === 'Parque Penha' && x.cidade === 'São Paulo' && x.uf === 'SP' && x.cep === '03738-150'
     && x.valorOpcao1 === 5600 && x.valorOpcao2 === 7500
     && x.opcoes[0].entrada40 === 2240 && x.opcoes[0].saldo60 === 3360
     && x.opcoes[1].entrada40 === 3000 && x.opcoes[1].saldo60 === 4500
@@ -1737,6 +1738,7 @@ if (fs.existsSync(path.join(dataDir, 'db.json'))) {
   dadosAntigos.seedCorrecaoCoBrandingV29 = false;
   dadosAntigos.seedPropostaConfissoesV30 = false;
   dadosAntigos.seedPropostaRoberioTelhadoV31 = false;
+  dadosAntigos.seedEnderecoRoberioTelhadoV32 = false;
   dadosAntigos.propostas = dadosAntigos.propostas.filter((x) => x.seedId !== 'proposta-roberio-telhado-robson');
   dadosAntigos.documentos = dadosAntigos.documentos.filter((x) => x.seedId !== 'documento-proposta-roberio-telhado-robson');
   dadosAntigos.clientes = dadosAntigos.clientes.filter((x) => x.seedId !== 'cliente-robson-telhado-a-confirmar');
@@ -1870,9 +1872,10 @@ if (fs.existsSync(path.join(dataDir, 'db.json'))) {
       && propostasReinicio.find((p) => p.seedId === 'proposta-icloud-rua-helena').valor === 102112.50
       && propostasReinicio.every((p) => p.valor > 0),
       JSON.stringify(propostasReinicio.map((p) => [p.titulo, p.status, p.valor])));
-    check('migração V31 cria proposta Roberio telhado uma vez no banco anterior, pendente',
+    check('migrações V31+V32 criam proposta Roberio telhado uma vez no banco anterior, pendente e com endereço completo',
       r.data.itens.filter((x) => x.seedId === 'proposta-roberio-telhado-robson'
         && x.status === 'pendente' && x.opcoes.length === 2
+        && x.endereco.includes('Parque Penha, São Paulo/SP, CEP 03738-150') && x.cep === '03738-150'
         && x.gerarContaReceber === false && x.gerarContaPagar === false).length === 1);
     r = await dono2('/api/obras');
     check('migração V3 cria obras Calimerio/MR uma vez no banco anterior',

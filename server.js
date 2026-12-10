@@ -104,6 +104,7 @@ function emptyTenantData() {
     seedCorrecaoCoBrandingV29: false,
     seedPropostaConfissoesV30: false,
     seedPropostaRoberioTelhadoV31: false,
+    seedEnderecoRoberioTelhadoV32: false,
     realidadeFinanceira: null,
     permissoesCargos: null,
     idempotencia: {},
@@ -3185,8 +3186,8 @@ function seedPropostaConfissoesV30() {
 /*
  * Proposta de telhado do Roberio Santos / Roberio reformas em geral
  * para Robson (identidade a confirmar; não presumir que seja o Robson
- * pedreiro já conhecido), informada em 2026-12-10. Rua Ouro Fino, 538
- * (bairro/cidade/CEP não informados). Opção 1: telhado dos fundos da
+ * pedreiro já conhecido), informada em 2026-12-10. Rua Ouro Fino, número 538 — Parque Penha,
+ * São Paulo/SP, CEP 03738-150 (endereço buscado/completado). Opção 1: telhado dos fundos da
  * laje com telha romana, mão de obra R$ 5.600,00 (40% = R$ 2.240,00;
  * 60% = R$ 3.360,00). Opção 2: todo o telhado e troca de todas as
  * telhas, R$ 7.500,00 (40% = R$ 3.000,00; 60% = R$ 4.500,00). Prazo
@@ -3200,10 +3201,12 @@ function seedPropostaRoberioTelhadoV31() {
   if (!cliente) {
     cliente = { id: uid(), seedId: 'cliente-robson-telhado-a-confirmar',
       nome: 'Robson', documento: '', telefone: '', email: '',
-      endereco: 'Rua Ouro Fino, número 538',
+      endereco: 'Rua Ouro Fino, número 538 — Parque Penha, São Paulo/SP, CEP 03738-150',
+    bairro: 'Parque Penha', cidade: 'São Paulo', uf: 'SP', cep: '03738-150',
       observacoes: 'Cliente indicado na proposta de telhado do Roberio em '
         + '10/12/2026. Identidade a confirmar; não presumir que seja o '
-        + 'Robson pedreiro já conhecido. Bairro, cidade e CEP não informados.',
+        + 'Robson pedreiro já conhecido. Endereço: Parque Penha, '
+        + 'São Paulo/SP, CEP 03738-150.',
       identidadeAConfirmar: true, criadoEm: now(), criadoPor: 'sistema' };
     db.clientes.push(cliente);
   }
@@ -3225,7 +3228,7 @@ function seedPropostaRoberioTelhadoV31() {
   ];
   const descricao = 'Proposta pendente/não aprovada de Roberio Santos / '
     + 'Roberio reformas em geral para Robson (identidade a confirmar), '
-    + 'Rua Ouro Fino, número 538 (bairro/cidade/CEP não informados). '
+    + 'Rua Ouro Fino, número 538 — Parque Penha, São Paulo/SP, CEP 03738-150. '
     + 'Opção 1: telhado dos fundos da laje com telha romana, mão de obra '
     + 'R$ 5.600,00 (40% no início R$ 2.240,00; 60% no final R$ 3.360,00). '
     + 'Opção 2: todo o telhado e troca de todas as telhas, R$ 7.500,00 '
@@ -3244,7 +3247,8 @@ function seedPropostaRoberioTelhadoV31() {
     prestadorEmpresa: 'Roberio reformas em geral',
     titulo: 'Robson - Telhado com telha romana (Roberio)',
     descricao, observacoes: descricao,
-    endereco: 'Rua Ouro Fino, número 538',
+    endereco: 'Rua Ouro Fino, número 538 — Parque Penha, São Paulo/SP, CEP 03738-150',
+    bairro: 'Parque Penha', cidade: 'São Paulo', uf: 'SP', cep: '03738-150',
     valor: 5600, valorOpcao1: 5600, valorOpcao2: 7500, opcoes,
     formaPagamento: '40% no início e 60% no final',
     prazoEntregaDiasUteis: 15, dataProposta: '2026-12-10',
@@ -3270,13 +3274,57 @@ function seedPropostaRoberioTelhadoV31() {
   db.seedPropostaRoberioTelhadoV31 = true;
   audit(null, 'seed.proposta-roberio-telhado-v31',
     'Proposta de telhado do Roberio Santos para Robson (identidade a '
-    + 'confirmar), Rua Ouro Fino, 538, registrada como pendente/não '
+    + 'confirmar), Rua Ouro Fino, número 538 — Parque Penha, '
+    + 'São Paulo/SP, CEP 03738-150, registrada como pendente/não '
     + 'aprovada: opção 1 R$ 5.600,00 (R$ 2.240,00 + R$ 3.360,00) e '
     + 'opção 2 R$ 7.500,00 (R$ 3.000,00 + R$ 4.500,00), 40/60, prazo '
     + 'de 15 dias úteis, sem obra aprovada nem conta a receber/pagar.');
   return true;
 }
 
+
+/*
+ * Endereço buscado/completado da proposta Roberio telhado em
+ * 2026-12-10: Rua Ouro Fino, número 538 — Parque Penha, São Paulo/SP,
+ * CEP 03738-150. Atualiza cliente, proposta e documento já gravados
+ * pela V31, sem alterar valores, status ou vínculos. Migração V32
+ * idempotente, só J4.
+ */
+function seedEnderecoRoberioTelhadoV32() {
+  if (db.seedEnderecoRoberioTelhadoV32) return false;
+  const endereco = 'Rua Ouro Fino, número 538 — Parque Penha, São Paulo/SP, CEP 03738-150';
+  const cliente = db.clientes.find((c) => c.seedId === 'cliente-robson-telhado-a-confirmar');
+  if (cliente) {
+    cliente.endereco = endereco;
+    cliente.bairro = 'Parque Penha'; cliente.cidade = 'São Paulo';
+    cliente.uf = 'SP'; cliente.cep = '03738-150';
+    cliente.observacoes = String(cliente.observacoes || '')
+      .replace('Bairro, cidade e CEP não informados.',
+        'Endereço: Parque Penha, São Paulo/SP, CEP 03738-150.');
+  }
+  const proposta = db.propostas.find((x) => x.seedId === 'proposta-roberio-telhado-robson');
+  if (proposta) {
+    proposta.endereco = endereco;
+    proposta.bairro = 'Parque Penha'; proposta.cidade = 'São Paulo';
+    proposta.uf = 'SP'; proposta.cep = '03738-150';
+    for (const campo of ['descricao', 'observacoes']) {
+      proposta[campo] = String(proposta[campo] || '')
+        .replace('Rua Ouro Fino, número 538 (bairro/cidade/CEP não informados)', endereco);
+    }
+  }
+  const documento = db.documentos.find((d) => d.seedId === 'documento-proposta-roberio-telhado-robson');
+  if (documento) {
+    documento.endereco = endereco;
+    documento.bairro = 'Parque Penha'; documento.cidade = 'São Paulo';
+    documento.uf = 'SP'; documento.cep = '03738-150';
+    documento.observacoes = String(documento.observacoes || '')
+      .replace('Rua Ouro Fino, número 538 (bairro/cidade/CEP não informados)', endereco);
+  }
+  db.seedEnderecoRoberioTelhadoV32 = true;
+  audit(null, 'seed.endereco-roberio-telhado-v32',
+    'Endereço da proposta Roberio telhado completado: ' + endereco + '.');
+  return true;
+}
 
 const seedPainelAplicado = MODO_J4 && seedInitialData();
 const seedPropostasAplicado = MODO_J4 && seedPropostasICloud();
@@ -3310,7 +3358,8 @@ const seedLevantamentoDepositoAplicado = MODO_J4 && seedLevantamentoDepositoV28(
 const seedCoBrandingAplicado = MODO_J4 && seedCorrecaoCoBrandingV29();
 const seedPropostaConfissoesAplicado = MODO_J4 && seedPropostaConfissoesV30();
 const seedPropostaRoberioTelhadoAplicado = MODO_J4 && seedPropostaRoberioTelhadoV31();
-if (seedPainelAplicado || seedPropostasAplicado || seedRegistrosAplicado || seedPixAplicado || seedConfirmacoesAplicado || seedRealidadeAplicado || seedCarlosAplicado || seedMaterialPoliAplicado || seedEdicarlosAplicado || seedFinanceiroEdicarlosAplicado || seedPendenciaDepositoAplicado || seedSimplesNacionalAplicado || seedConfissaoWevertonAplicado || seedDividaRenatoAplicado || seedPendenciasFelipeRobsonAplicado || seedDistratoCalimerioAplicado || seedCorrecaoWevertonAplicado || seedPendenciaMarioAplicado || seedPendenciaJacksonAplicado || seedAtualizacaoRobsonAplicado || seedAtualizacaoFelipeAplicado || seedPendenciaGilmarAplicado || seedPendenciaHelioAplicado || seedPendenciaIsmaelAplicado || seedPendenciaCristianoAplicado || seedPlanejamentoMarketingAplicado || seedPlanejamentoFelipeAdvogadoAplicado || seedTarefaNotebookBrenoAplicado || seedLevantamentoDepositoAplicado || seedCoBrandingAplicado || seedPropostaConfissoesAplicado || seedPropostaRoberioTelhadoAplicado) save();
+const seedEnderecoRoberioTelhadoAplicado = MODO_J4 && seedEnderecoRoberioTelhadoV32();
+if (seedPainelAplicado || seedPropostasAplicado || seedRegistrosAplicado || seedPixAplicado || seedConfirmacoesAplicado || seedRealidadeAplicado || seedCarlosAplicado || seedMaterialPoliAplicado || seedEdicarlosAplicado || seedFinanceiroEdicarlosAplicado || seedPendenciaDepositoAplicado || seedSimplesNacionalAplicado || seedConfissaoWevertonAplicado || seedDividaRenatoAplicado || seedPendenciasFelipeRobsonAplicado || seedDistratoCalimerioAplicado || seedCorrecaoWevertonAplicado || seedPendenciaMarioAplicado || seedPendenciaJacksonAplicado || seedAtualizacaoRobsonAplicado || seedAtualizacaoFelipeAplicado || seedPendenciaGilmarAplicado || seedPendenciaHelioAplicado || seedPendenciaIsmaelAplicado || seedPendenciaCristianoAplicado || seedPlanejamentoMarketingAplicado || seedPlanejamentoFelipeAdvogadoAplicado || seedTarefaNotebookBrenoAplicado || seedLevantamentoDepositoAplicado || seedCoBrandingAplicado || seedPropostaConfissoesAplicado || seedPropostaRoberioTelhadoAplicado || seedEnderecoRoberioTelhadoAplicado) save();
 
 function publicUser(u) {
   if (!u) return null;
