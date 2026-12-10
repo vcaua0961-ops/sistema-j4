@@ -431,6 +431,16 @@ check('seed iCloud: Perdizes e Calimerio aprovadas, com valores preservados',
 check('seed iCloud: as outras 20 propostas não aprovadas/recusadas',
   naoAprovadasSeed.length === 20,
   JSON.stringify(propostasSeed.map((p) => [p.titulo, p.status])));
+check('seed V31: proposta Roberio telhado pendente com opções 40/60, sem obra/conta',
+  r.data.itens.filter((x) => x.seedId === 'proposta-roberio-telhado-robson'
+    && x.status === 'pendente' && x.clienteNome === 'Robson' && !!x.clienteId
+    && x.prestadorNome === 'Roberio Santos' && !!x.fornecedorId
+    && x.endereco === 'Rua Ouro Fino, número 538'
+    && x.valorOpcao1 === 5600 && x.valorOpcao2 === 7500
+    && x.opcoes[0].entrada40 === 2240 && x.opcoes[0].saldo60 === 3360
+    && x.opcoes[1].entrada40 === 3000 && x.opcoes[1].saldo60 === 4500
+    && x.prazoEntregaDiasUteis === 15 && x.obraAprovada === false
+    && x.gerarContaReceber === false && x.gerarContaPagar === false).length === 1);
 const vivazSeed = propostasSeed.find((p) => p.titulo === 'VIVAZ João de Lucca Prime Executivo');
 const celebrationSeed = propostasSeed.find((p) => p.titulo === 'Celebration Condomínios');
 check('seed iCloud: valores conhecidos preservados',
@@ -1726,6 +1736,11 @@ if (fs.existsSync(path.join(dataDir, 'db.json'))) {
   dadosAntigos.seedLevantamentoDepositoV28 = false;
   dadosAntigos.seedCorrecaoCoBrandingV29 = false;
   dadosAntigos.seedPropostaConfissoesV30 = false;
+  dadosAntigos.seedPropostaRoberioTelhadoV31 = false;
+  dadosAntigos.propostas = dadosAntigos.propostas.filter((x) => x.seedId !== 'proposta-roberio-telhado-robson');
+  dadosAntigos.documentos = dadosAntigos.documentos.filter((x) => x.seedId !== 'documento-proposta-roberio-telhado-robson');
+  dadosAntigos.clientes = dadosAntigos.clientes.filter((x) => x.seedId !== 'cliente-robson-telhado-a-confirmar');
+  dadosAntigos.fornecedores = dadosAntigos.fornecedores.filter((x) => x.seedId !== 'fornecedor-roberio-santos');
   for (const t of dadosAntigos.tarefas) { delete t.propostaParcelamentoConfissao; delete t.propostaConfissaoStatus; }
   // Banco anterior à correção de grafia: observação do cliente MR com a
   // grafia antiga, que a V3 não reescreve (só acrescenta) e a V29 corrige.
@@ -1855,6 +1870,10 @@ if (fs.existsSync(path.join(dataDir, 'db.json'))) {
       && propostasReinicio.find((p) => p.seedId === 'proposta-icloud-rua-helena').valor === 102112.50
       && propostasReinicio.every((p) => p.valor > 0),
       JSON.stringify(propostasReinicio.map((p) => [p.titulo, p.status, p.valor])));
+    check('migração V31 cria proposta Roberio telhado uma vez no banco anterior, pendente',
+      r.data.itens.filter((x) => x.seedId === 'proposta-roberio-telhado-robson'
+        && x.status === 'pendente' && x.opcoes.length === 2
+        && x.gerarContaReceber === false && x.gerarContaPagar === false).length === 1);
     r = await dono2('/api/obras');
     check('migração V3 cria obras Calimerio/MR uma vez no banco anterior',
       r.data.itens.filter((o) => o.seedId === 'obra-calimerio-reforma-dois-apartamentos').length === 1

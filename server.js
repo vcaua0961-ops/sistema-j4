@@ -103,6 +103,7 @@ function emptyTenantData() {
     seedLevantamentoDepositoV28: false,
     seedCorrecaoCoBrandingV29: false,
     seedPropostaConfissoesV30: false,
+    seedPropostaRoberioTelhadoV31: false,
     realidadeFinanceira: null,
     permissoesCargos: null,
     idempotencia: {},
@@ -3181,6 +3182,102 @@ function seedPropostaConfissoesV30() {
   return true;
 }
 
+/*
+ * Proposta de telhado do Roberio Santos / Roberio reformas em geral
+ * para Robson (identidade a confirmar; não presumir que seja o Robson
+ * pedreiro já conhecido), informada em 2026-12-10. Rua Ouro Fino, 538
+ * (bairro/cidade/CEP não informados). Opção 1: telhado dos fundos da
+ * laje com telha romana, mão de obra R$ 5.600,00 (40% = R$ 2.240,00;
+ * 60% = R$ 3.360,00). Opção 2: todo o telhado e troca de todas as
+ * telhas, R$ 7.500,00 (40% = R$ 3.000,00; 60% = R$ 4.500,00). Prazo
+ * de 15 dias úteis. Materiais inclusos, garantia e validade não
+ * especificados. Proposta pendente/não aprovada: não vira obra nem
+ * conta a receber/pagar. Migração V31 idempotente, só J4.
+ */
+function seedPropostaRoberioTelhadoV31() {
+  if (db.seedPropostaRoberioTelhadoV31) return false;
+  let cliente = db.clientes.find((c) => c.seedId === 'cliente-robson-telhado-a-confirmar');
+  if (!cliente) {
+    cliente = { id: uid(), seedId: 'cliente-robson-telhado-a-confirmar',
+      nome: 'Robson', documento: '', telefone: '', email: '',
+      endereco: 'Rua Ouro Fino, número 538',
+      observacoes: 'Cliente indicado na proposta de telhado do Roberio em '
+        + '10/12/2026. Identidade a confirmar; não presumir que seja o '
+        + 'Robson pedreiro já conhecido. Bairro, cidade e CEP não informados.',
+      identidadeAConfirmar: true, criadoEm: now(), criadoPor: 'sistema' };
+    db.clientes.push(cliente);
+  }
+  let fornecedor = db.fornecedores.find((f) => f.seedId === 'fornecedor-roberio-santos');
+  if (!fornecedor) {
+    fornecedor = { id: uid(), seedId: 'fornecedor-roberio-santos',
+      nome: 'Roberio Santos', documento: '', telefone: '', email: '',
+      endereco: '', categoria: 'Reformas em geral',
+      observacoes: 'Prestador/responsável: Roberio Santos / Roberio reformas '
+        + 'em geral. Proposta de telhado para Robson em 10/12/2026.',
+      criadoEm: now(), criadoPor: 'sistema' };
+    db.fornecedores.push(fornecedor);
+  }
+  const opcoes = [
+    { numero: 1, descricao: 'Telhado dos fundos da laje, com telha romana. Mão de obra.',
+      valor: 5600, entrada40: 2240, saldo60: 3360 },
+    { numero: 2, descricao: 'Todo o telhado, com troca de todas as telhas.',
+      valor: 7500, entrada40: 3000, saldo60: 4500 },
+  ];
+  const descricao = 'Proposta pendente/não aprovada de Roberio Santos / '
+    + 'Roberio reformas em geral para Robson (identidade a confirmar), '
+    + 'Rua Ouro Fino, número 538 (bairro/cidade/CEP não informados). '
+    + 'Opção 1: telhado dos fundos da laje com telha romana, mão de obra '
+    + 'R$ 5.600,00 (40% no início R$ 2.240,00; 60% no final R$ 3.360,00). '
+    + 'Opção 2: todo o telhado e troca de todas as telhas, R$ 7.500,00 '
+    + '(40% no início R$ 3.000,00; 60% no final R$ 4.500,00). Prazo de '
+    + 'entrega: 15 dias úteis. Materiais inclusos, garantia e validade '
+    + 'não especificados. Não vira obra aprovada nem conta a receber/pagar.';
+  let proposta = db.propostas.find((x) => x.seedId === 'proposta-roberio-telhado-robson');
+  if (!proposta) {
+    proposta = { id: uid(), seedId: 'proposta-roberio-telhado-robson',
+      criadoEm: now(), criadoPor: 'sistema' };
+    db.propostas.push(proposta);
+  }
+  Object.assign(proposta, {
+    clienteId: cliente.id, clienteNome: 'Robson',
+    fornecedorId: fornecedor.id, prestadorNome: 'Roberio Santos',
+    prestadorEmpresa: 'Roberio reformas em geral',
+    titulo: 'Robson - Telhado com telha romana (Roberio)',
+    descricao, observacoes: descricao,
+    endereco: 'Rua Ouro Fino, número 538',
+    valor: 5600, valorOpcao1: 5600, valorOpcao2: 7500, opcoes,
+    formaPagamento: '40% no início e 60% no final',
+    prazoEntregaDiasUteis: 15, dataProposta: '2026-12-10',
+    status: 'pendente', validade: '',
+    materiaisInclusos: 'não especificado', garantia: 'não especificada',
+    obraAprovada: false, gerarContaReceber: false, gerarContaPagar: false,
+  });
+  let documento = db.documentos.find((d) => d.seedId === 'documento-proposta-roberio-telhado-robson');
+  if (!documento) {
+    documento = { id: uid(), seedId: 'documento-proposta-roberio-telhado-robson',
+      criadoEm: now(), criadoPor: 'sistema', arquivo: null, arquivoNome: '' };
+    db.documentos.push(documento);
+  }
+  Object.assign(documento, {
+    obraId: '', propostaId: proposta.id, clienteId: cliente.id,
+    fornecedorId: fornecedor.id,
+    titulo: 'Proposta de serviço — Telhado — Roberio Santos para Robson',
+    tipo: 'proposta', numero: '', responsavel: 'Roberio Santos',
+    validade: '', statusDocumento: 'pendente', revisao: '',
+    arquivoNome: 'proposta-roberio-telhado-robson.pdf',
+    observacoes: descricao,
+  });
+  db.seedPropostaRoberioTelhadoV31 = true;
+  audit(null, 'seed.proposta-roberio-telhado-v31',
+    'Proposta de telhado do Roberio Santos para Robson (identidade a '
+    + 'confirmar), Rua Ouro Fino, 538, registrada como pendente/não '
+    + 'aprovada: opção 1 R$ 5.600,00 (R$ 2.240,00 + R$ 3.360,00) e '
+    + 'opção 2 R$ 7.500,00 (R$ 3.000,00 + R$ 4.500,00), 40/60, prazo '
+    + 'de 15 dias úteis, sem obra aprovada nem conta a receber/pagar.');
+  return true;
+}
+
+
 const seedPainelAplicado = MODO_J4 && seedInitialData();
 const seedPropostasAplicado = MODO_J4 && seedPropostasICloud();
 const seedRegistrosAplicado = MODO_J4 && seedRegistrosReaisV2();
@@ -3212,7 +3309,8 @@ const seedTarefaNotebookBrenoAplicado = MODO_J4 && seedTarefaNotebookBrenoV27();
 const seedLevantamentoDepositoAplicado = MODO_J4 && seedLevantamentoDepositoV28();
 const seedCoBrandingAplicado = MODO_J4 && seedCorrecaoCoBrandingV29();
 const seedPropostaConfissoesAplicado = MODO_J4 && seedPropostaConfissoesV30();
-if (seedPainelAplicado || seedPropostasAplicado || seedRegistrosAplicado || seedPixAplicado || seedConfirmacoesAplicado || seedRealidadeAplicado || seedCarlosAplicado || seedMaterialPoliAplicado || seedEdicarlosAplicado || seedFinanceiroEdicarlosAplicado || seedPendenciaDepositoAplicado || seedSimplesNacionalAplicado || seedConfissaoWevertonAplicado || seedDividaRenatoAplicado || seedPendenciasFelipeRobsonAplicado || seedDistratoCalimerioAplicado || seedCorrecaoWevertonAplicado || seedPendenciaMarioAplicado || seedPendenciaJacksonAplicado || seedAtualizacaoRobsonAplicado || seedAtualizacaoFelipeAplicado || seedPendenciaGilmarAplicado || seedPendenciaHelioAplicado || seedPendenciaIsmaelAplicado || seedPendenciaCristianoAplicado || seedPlanejamentoMarketingAplicado || seedPlanejamentoFelipeAdvogadoAplicado || seedTarefaNotebookBrenoAplicado || seedLevantamentoDepositoAplicado || seedCoBrandingAplicado || seedPropostaConfissoesAplicado) save();
+const seedPropostaRoberioTelhadoAplicado = MODO_J4 && seedPropostaRoberioTelhadoV31();
+if (seedPainelAplicado || seedPropostasAplicado || seedRegistrosAplicado || seedPixAplicado || seedConfirmacoesAplicado || seedRealidadeAplicado || seedCarlosAplicado || seedMaterialPoliAplicado || seedEdicarlosAplicado || seedFinanceiroEdicarlosAplicado || seedPendenciaDepositoAplicado || seedSimplesNacionalAplicado || seedConfissaoWevertonAplicado || seedDividaRenatoAplicado || seedPendenciasFelipeRobsonAplicado || seedDistratoCalimerioAplicado || seedCorrecaoWevertonAplicado || seedPendenciaMarioAplicado || seedPendenciaJacksonAplicado || seedAtualizacaoRobsonAplicado || seedAtualizacaoFelipeAplicado || seedPendenciaGilmarAplicado || seedPendenciaHelioAplicado || seedPendenciaIsmaelAplicado || seedPendenciaCristianoAplicado || seedPlanejamentoMarketingAplicado || seedPlanejamentoFelipeAdvogadoAplicado || seedTarefaNotebookBrenoAplicado || seedLevantamentoDepositoAplicado || seedCoBrandingAplicado || seedPropostaConfissoesAplicado || seedPropostaRoberioTelhadoAplicado) save();
 
 function publicUser(u) {
   if (!u) return null;
