@@ -80,6 +80,9 @@ function emptyTenantData() {
     seedRealidadeFinanceiraV5: false,
     seedObraCarlosV6: false,
     seedMaterialDepositoPoliV7: false,
+    seedCorrecaoEdicarlosV8: false,
+    seedFinanceiroEdicarlosV9: false,
+    seedPendenciaDepositoV10: false,
     realidadeFinanceira: null,
     permissoesCargos: null,
     idempotencia: {},
@@ -1409,6 +1412,302 @@ function seedMaterialDepositoPoliV7() {
   return true;
 }
 
+/*
+ * Correção informada pelo dono em 2026-12-10 para a obra da Rua das Carpas,
+ * 180: o cliente é Edicarlos (não Carlos) e o piso 90x90 de 51 m² foi
+ * fechado por empreitada única de R$ 4.000,00 (equivalente a R$ 78,43/m²),
+ * substituindo R$ 70/m² = R$ 3.570,00. Reboco e contrapiso continuam sem
+ * preço fechado: valor pendente de acerto, sem valor inventado.
+ * Migração versionada (flag seedCorrecaoEdicarlosV8), idempotente, só J4.
+ * Se já houver orçamento versionado, cria nova revisão vigente e preserva a
+ * versão anterior no histórico; em banco novo, corrige o item antes da
+ * migração que cria a versão original.
+ */
+function seedCorrecaoEdicarlosV8() {
+  if (db.seedCorrecaoEdicarlosV8) return false;
+  const obra = db.obras.find((o) => o.seedId === 'obra-carlos-rua-das-carpas')
+    || db.obras.find((o) => String(o.endereco || '').toLowerCase().includes('rua das carpas')
+      && /(^|\b)(carlos|edicarlos)(\b|$)/i.test(String(o.clienteNome || o.nome || '')));
+  if (!obra) { db.seedCorrecaoEdicarlosV8 = true; return true; }
+  const cliente = db.clientes.find((c) => c.id === obra.clienteId)
+    || db.clientes.find((c) => c.seedId === 'cliente-carlos-rua-das-carpas');
+  if (cliente) cliente.nome = 'Edicarlos';
+  obra.nome = 'Edicarlos - Assentamento de piso 90x90';
+  obra.clienteNome = 'Edicarlos';
+  if (cliente) obra.clienteId = cliente.id;
+  const correcao = 'Correção do dono em 2026-12-10: cliente Edicarlos; piso 90x90 de 51 m² fechado '
+    + 'por empreitada única de R$ 4.000,00 (equivalente a R$ 78,43/m²), substituindo '
+    + 'R$ 70,00/m² = R$ 3.570,00. Reboco e contrapiso com valor pendente de acerto.';
+  obra.observacoes = String(obra.observacoes || '')
+    .replace('51 m² a R$ 70,00/m² = R$ 3.570,00',
+      '51 m² fechado por empreitada única de R$ 4.000,00 (equivalente a R$ 78,43/m²)')
+    .replace('Demandas extras surgidas durante o piso, sem valor informado (não precificadas):',
+      'Demandas extras surgidas durante o piso, com valor pendente de acerto (não precificadas):');
+  if (!obra.observacoes.includes(correcao)) {
+    obra.observacoes = obra.observacoes ? `${obra.observacoes} ${correcao}` : correcao;
+  }
+  for (const etapa of obra.etapas || []) {
+    if (['etapa-carlos-reboco-paredes', 'etapa-carlos-contrapiso-banheiro'].includes(etapa.seedId)) {
+      etapa.nome = String(etapa.nome || '').replace('extra sem valor informado',
+        'extra, valor pendente de acerto');
+      if (!etapa.nome.includes('valor pendente de acerto')) etapa.nome += ' — valor pendente de acerto';
+    }
+  }
+  const obraPerdizes = db.obras.find((o) => o.seedId === 'obra-perdizes-manutencao-predial');
+  if (obraPerdizes && typeof obraPerdizes.observacoes === 'string') {
+    obraPerdizes.observacoes = obraPerdizes.observacoes.replace(
+      'também a obra do Carlos, Rua das Carpas, 180',
+      'também a obra do Edicarlos, Rua das Carpas, 180');
+  }
+  if (db.realidadeFinanceira && Array.isArray(db.realidadeFinanceira.obrasEmAndamento)) {
+    db.realidadeFinanceira.obrasEmAndamento = db.realidadeFinanceira.obrasEmAndamento.map((nome) =>
+      String(nome).replace('Carlos - Assentamento de piso 90x90',
+        'Edicarlos - Assentamento de piso 90x90'));
+  }
+
+  const descricaoItem = 'Assentamento de revestimento/piso 90x90 — 51 m², empreitada única '
+    + '(equivalente a R$ 78,43/m²)';
+  // Helpers locais: esta migração roda na inicialização, antes das
+  // definições de str/num/round2 usadas por normalizarItemOrcamento.
+  const arred2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
+  const valorItem = (i) => arred2((Number(i.quantidade) || 0) * (Number(i.precoUnitario) || 0)
+    * (1 + (Number(i.bdiPercentual) || 0) / 100));
+  const sincronizarLocal = (orcamentoLocal, versaoLocal) => {
+    if (obra.orcamentoLegado === undefined) obra.orcamentoLegado = Number(obra.orcamento) || 0;
+    obra.orcamento = versaoLocal.totais.preco;
+    orcamentoLocal.versaoVigenteId = versaoLocal.id;
+    db.orcamento = db.orcamento.filter((i) => i.obraId !== obra.id);
+    for (const item of versaoLocal.itens) {
+      db.orcamento.push({ id: item.itemId, obraId: obra.id, categoria: item.categoria,
+        descricao: item.descricao, codigo: item.codigo || '', unidade: item.unidade,
+        quantidade: item.quantidade, precoUnitario: item.precoUnitario,
+        bdiPercentual: item.bdiPercentual || 0, composicaoId: item.composicaoId || '',
+        ordem: item.ordem || 0, valorPrevisto: valorItem(item),
+        criadoEm: versaoLocal.criadoEm, criadoPor: versaoLocal.autorNome });
+    }
+  };
+  const orcamento = db.orcamentos.find((o) => o.obraId === obra.id);
+  const versoes = orcamento
+    ? db.orcamentoVersoes.filter((v) => v.orcamentoId === orcamento.id).sort((a, b) => a.numero - b.numero)
+    : [];
+  const versaoCorrecaoId = 'versao-edicarlos-empreitada-4000-v8';
+  const versaoExistente = versoes.find((v) => v.seedId === versaoCorrecaoId);
+  if (orcamento && versoes.length && !versaoExistente) {
+    const vigente = versoes.find((v) => v.id === orcamento.versaoVigenteId)
+      || versoes.filter((v) => v.status === 'vigente').at(-1) || versoes.at(-1);
+    const itensBase = (vigente && vigente.itens && vigente.itens.length)
+      ? vigente.itens
+      : db.orcamento.filter((i) => i.obraId === obra.id);
+    let trocouPiso = false;
+    const itens = itensBase.map((item, idx) => {
+      const ehPiso = item.itemId === 'orcamento-carlos-piso-90x90'
+        || item.id === 'orcamento-carlos-piso-90x90'
+        || /piso 90x90/i.test(String(item.descricao || ''));
+      if (!ehPiso) return { ...item, itemId: item.itemId || item.id || uid(), ordem: idx, subtotal: valorItem(item) };
+      trocouPiso = true;
+      const corrigido = { ...item, itemId: item.itemId || item.id || 'orcamento-carlos-piso-90x90',
+        categoria: item.categoria || 'Revestimento', descricao: descricaoItem, codigo: item.codigo || '',
+        unidade: 'empreitada', quantidade: 1, precoUnitario: 4000, bdiPercentual: 0,
+        composicaoId: '', ordem: idx };
+      corrigido.subtotal = valorItem(corrigido);
+      return corrigido;
+    });
+    if (!trocouPiso) {
+      const novo = { itemId: 'orcamento-carlos-piso-90x90', categoria: 'Revestimento',
+        descricao: descricaoItem, codigo: '', unidade: 'empreitada', quantidade: 1,
+        precoUnitario: 4000, bdiPercentual: 0, composicaoId: '', ordem: itens.length };
+      novo.subtotal = valorItem(novo);
+      itens.push(novo);
+    }
+    const custo = arred2(itens.reduce((a, i) => a + (Number(i.quantidade) || 0) * (Number(i.precoUnitario) || 0), 0));
+    const preco = arred2(itens.reduce((a, i) => a + valorItem(i), 0));
+    const versao = {
+      id: uid(), seedId: versaoCorrecaoId, orcamentoId: orcamento.id, obraId: obra.id,
+      numero: Math.max(0, ...versoes.map((v) => v.numero)) + 1,
+      tipo: 'revisao', status: 'vigente',
+      motivo: 'Correção do dono em 2026-12-10: cliente Edicarlos e piso 90x90 de 51 m² '
+        + 'por empreitada única de R$ 4.000,00 (equivalente a R$ 78,43/m²). '
+        + 'Reboco e contrapiso com valor pendente de acerto.',
+      autorId: null, autorNome: 'sistema', criadoEm: now(), aprovadoEm: now(),
+      aprovadoPor: 'sistema', baseVersaoId: vigente ? vigente.id : null,
+      itens, totais: { custo, bdi: arred2(preco - custo), preco },
+    };
+    for (const v of versoes) if (v.status === 'vigente') v.status = 'substituida';
+    db.orcamentoVersoes.push(versao);
+    sincronizarLocal(orcamento, versao);
+  } else if (orcamento && versaoExistente) {
+    const ultima = versoes.at(-1);
+    if (ultima && ultima.id === versaoExistente.id) {
+      for (const v of versoes) v.status = v.id === versaoExistente.id ? 'vigente' : 'substituida';
+      sincronizarLocal(orcamento, versaoExistente);
+    }
+    obra.orcamento = versaoExistente.totais ? versaoExistente.totais.preco : 4000;
+  } else {
+    // Banco novo: a migração de orçamentos versionados roda depois dos seeds
+    // e cria a versão original já corrigida a partir do item plano.
+    let item = db.orcamento.find((i) => i.seedId === 'orcamento-carlos-piso-90x90'
+      || i.id === 'orcamento-carlos-piso-90x90');
+    if (!item) {
+      item = { id: 'orcamento-carlos-piso-90x90', seedId: 'orcamento-carlos-piso-90x90',
+        obraId: obra.id, criadoEm: now(), criadoPor: 'sistema' };
+      db.orcamento.push(item);
+    }
+    Object.assign(item, { obraId: obra.id, categoria: 'Revestimento', descricao: descricaoItem,
+      codigo: '', unidade: 'empreitada', quantidade: 1, precoUnitario: 4000,
+      bdiPercentual: 0, composicaoId: '', ordem: 0, valorPrevisto: 4000 });
+    obra.orcamento = 4000;
+  }
+  db.seedCorrecaoEdicarlosV8 = true;
+  audit(null, 'seed.correcao-edicarlos-v8',
+    'Obra da Rua das Carpas, 180 corrigida: cliente Edicarlos; piso 90x90 de 51 m² por '
+    + 'empreitada única de R$ 4.000,00 (equivalente a R$ 78,43/m²), substituindo R$ 3.570,00; '
+    + 'reboco e contrapiso com valor pendente de acerto.');
+  return true;
+}
+
+/*
+ * Financeiro da obra do Edicarlos informado pelo dono em 2026-12-10:
+ * piso 90x90 por empreitada única de R$ 4.000,00; recebido R$ 1.500,00 em
+ * semana anterior (data exata não informada — nenhum campo de data é
+ * preenchido para esse recebimento) e R$ 1.400,00 em 2026-12-04.
+ * Total recebido R$ 2.900,00; saldo a receber do piso R$ 1.100,00.
+ * Reboco/contrapiso seguem com valor pendente de acerto, fora desse saldo.
+ * Os recebidos são histórico: o dono confirmou saldo em conta R$ 0,00 em
+ * 2026-12-08, então um ajuste_saldo compensatório de -R$ 2.900,00 mantém o
+ * dinheiro em conta sem inflar, no mesmo padrão do ajuste de realidade V5
+ * (não é despesa, não entra no DRE, não apaga o recebido histórico).
+ * Migração versionada (flag seedFinanceiroEdicarlosV9), idempotente, só J4.
+ */
+function seedFinanceiroEdicarlosV9() {
+  if (db.seedFinanceiroEdicarlosV9) return false;
+  const obra = db.obras.find((o) => o.seedId === 'obra-carlos-rua-das-carpas')
+    || db.obras.find((o) => String(o.endereco || '').toLowerCase().includes('rua das carpas')
+      && /(^|\b)(carlos|edicarlos)(\b|$)/i.test(String(o.clienteNome || o.nome || '')));
+  if (!obra) { db.seedFinanceiroEdicarlosV9 = true; return true; }
+  const clienteId = obra.clienteId || '';
+  const base = { obraId: obra.id, clienteId, centroCusto: obra.nome,
+    contaBancariaId: '', fornecedorId: '', natureza: '', comportamento: 'variavel',
+    recorrente: 'nao', conciliadoCom: null, criadoPor: 'sistema' };
+  const lancamentos = [
+    ['lancamento-edicarlos-recebido-1500', {
+      tipo: 'receita', status: 'pago', valor: 1500,
+      descricao: 'Recebido — Edicarlos: piso 90x90 (empreitada R$ 4.000,00), parcela de R$ 1.500,00',
+      categoria: 'Receita de obra sem nota — confirmada pelo dono',
+      competencia: '', vencimento: '', pagoEm: '',
+      observacoes: 'Recebido em semana anterior, conforme o dono em 2026-12-10; data exata não '
+        + 'informada, por isso nenhum campo de data foi preenchido. Recebido histórico do piso: '
+        + 'não é dinheiro em conta hoje (saldo confirmado R$ 0,00 em 2026-12-08).',
+    }],
+    ['lancamento-edicarlos-recebido-1400-2026-12-04', {
+      tipo: 'receita', status: 'pago', valor: 1400,
+      descricao: 'Recebido — Edicarlos: piso 90x90 (empreitada R$ 4.000,00), parcela de R$ 1.400,00',
+      categoria: 'Receita de obra sem nota — confirmada pelo dono',
+      competencia: '', vencimento: '', pagoEm: '2026-12-04',
+      observacoes: 'Recebido na sexta-feira 2026-12-04, conforme o dono em 2026-12-10. '
+        + 'Recebido histórico do piso: não é dinheiro em conta hoje '
+        + '(saldo confirmado R$ 0,00 em 2026-12-08).',
+    }],
+    ['lancamento-edicarlos-a-receber-1100', {
+      tipo: 'receita', status: 'pendente', valor: 1100,
+      descricao: 'A receber — Edicarlos: saldo do piso 90x90 (empreitada R$ 4.000,00)',
+      categoria: 'A receber — Edicarlos (saldo do piso)',
+      competencia: '', vencimento: '', pagoEm: '',
+      observacoes: 'Saldo do piso: empreitada de R$ 4.000,00 menos R$ 2.900,00 já recebidos '
+        + '(R$ 1.500,00 + R$ 1.400,00) = R$ 1.100,00 a receber. Reboco e contrapiso têm valor '
+        + 'pendente de acerto e ficam fora deste saldo. É a receber, não é dinheiro em conta.',
+    }],
+    ['lancamento-ajuste-saldo-edicarlos-v9', {
+      tipo: 'ajuste_saldo', status: 'pago', valor: -2900,
+      descricao: 'Ajuste de realidade — recebido histórico do Edicarlos fora do saldo em conta',
+      categoria: 'Ajuste de saldo',
+      competencia: '2026-12-08', vencimento: '2026-12-08', pagoEm: '2026-12-08',
+      observacoes: 'Compensa os R$ 2.900,00 recebidos historicamente do piso do Edicarlos para '
+        + 'manter o saldo em conta confirmado pelo dono em 2026-12-08 (R$ 0,00), no mesmo padrão '
+        + 'do ajuste de realidade V5. Não é despesa nova, não entra no DRE e não apaga o '
+        + 'recebido histórico; apenas evita inflar o dinheiro em conta hoje.',
+    }],
+  ];
+  for (const [seedId, dados] of lancamentos) {
+    let lanc = db.lancamentos.find((l) => l.seedId === seedId);
+    if (!lanc) {
+      lanc = { id: uid(), seedId, criadoEm: now(), ...base };
+      db.lancamentos.push(lanc);
+    }
+    Object.assign(lanc, base, dados);
+  }
+  obra.recebidoEdicarlos = 2900;
+  obra.aReceberEdicarlos = 1100;
+  const resumo = 'Financeiro do piso (empreitada R$ 4.000,00): recebido R$ 2.900,00 '
+    + '(R$ 1.500,00 em semana anterior, data exata não informada, e R$ 1.400,00 em 2026-12-04); '
+    + 'saldo a receber R$ 1.100,00. Reboco e contrapiso com valor pendente de acerto, fora desse saldo.';
+  if (!String(obra.observacoes || '').includes(resumo)) {
+    obra.observacoes = obra.observacoes ? `${obra.observacoes} ${resumo}` : resumo;
+  }
+  if (db.realidadeFinanceira && typeof db.realidadeFinanceira === 'object') {
+    db.realidadeFinanceira.edicarlos = {
+      empreitadaPiso: 4000, recebidoHistorico: 2900, aReceber: 1100,
+      observacao: 'Recebido histórico do Edicarlos não é dinheiro em conta hoje; '
+        + 'reboco/contrapiso com valor pendente de acerto, fora do saldo a receber do piso.',
+    };
+  }
+  db.seedFinanceiroEdicarlosV9 = true;
+  audit(null, 'seed.financeiro-edicarlos-v9',
+    'Financeiro do Edicarlos: recebido histórico R$ 2.900,00 do piso '
+    + '(R$ 1.500,00 sem data exata e R$ 1.400,00 em 2026-12-04), saldo a receber '
+    + 'R$ 1.100,00 da empreitada de R$ 4.000,00; ajuste de saldo de -R$ 2.900,00 mantém '
+    + 'o dinheiro em conta confirmado sem inflar; reboco/contrapiso fora do saldo.');
+  return true;
+}
+
+/*
+ * Pendência urgente de Qualidade/punch list informada pelo dono em
+ * 2026-12-10: finalizar o depósito da obra Perdizes/Edifício Spotlight.
+ * Deveria ter terminado na sexta-feira 2026-12-04 e ainda não finalizou
+ * (atrasada); a etapa Depósito também aparece com previsão 2026-12-11 no
+ * cronograma, mantida sem apagar histórico. Vinculada à obra/etapa e ao
+ * material pendente já registrado em Compras (seed V7).
+ * Migração versionada (flag seedPendenciaDepositoV10), idempotente, só J4.
+ */
+function seedPendenciaDepositoV10() {
+  if (db.seedPendenciaDepositoV10) return false;
+  const obra = db.obras.find((o) => o.seedId === 'obra-perdizes-manutencao-predial')
+    || db.obras.find((o) => o.nome === 'Perdizes - Manutenção Predial');
+  if (!obra) { db.seedPendenciaDepositoV10 = true; return true; }
+  const etapa = (obra.etapas || []).find((e) => e.seedId === 'etapa-deposito' || e.nome === 'Depósito');
+  const comprasPendentes = db.compras.filter((c) => c.obraId === obra.id
+    && c.etapa === 'Depósito' && c.status === 'solicitada');
+  const descricao = 'URGENTE — atrasada: deveria ter terminado na sexta-feira 2026-12-04 e ainda '
+    + 'não finalizou, conforme o dono em 2026-12-10. Etapa Depósito também aparece com previsão '
+    + '2026-12-11 no cronograma (histórico mantido). Material pendente já registrado em Compras: '
+    + '2 baldes de massa corrida do maior tamanho, piso do depósito para cerca de 5 m² '
+    + '(rodapé cortado das próprias peças) e 1 balde de cimento queimado. '
+    + 'Ao concluir as atividades restantes/depósito, há R$ 9.086,50 a receber do Spotlight '
+    + '(outra metade das NF de umidade/repintura e garagem/drenagem); é a receber condicionado '
+    + 'à conclusão, não é dinheiro em conta.';
+  let pendencia = db.pendencias.find((x) => x.seedId === 'pendencia-finalizar-deposito-spotlight');
+  if (!pendencia) {
+    pendencia = { id: uid(), seedId: 'pendencia-finalizar-deposito-spotlight',
+      criadoEm: now(), criadoPor: 'sistema' };
+    db.pendencias.push(pendencia);
+  }
+  Object.assign(pendencia, {
+    obraId: obra.id, checklistId: '', titulo: 'Finalizar depósito', descricao,
+    responsavel: obra.responsavel || 'Breno', prazo: '2026-12-04',
+    prioridade: 'alta', status: 'aberta',
+    etapa: 'Depósito', etapaId: etapa ? etapa.id : '',
+    dataPrevistaOriginal: '2026-12-04', previsaoEtapa: '2026-12-11',
+    atrasada: true, urgente: true,
+    comprasPendentesSeedIds: comprasPendentes.map((c) => c.seedId).filter(Boolean),
+    valorAReceberAoConcluir: 9086.50,
+  });
+  db.seedPendenciaDepositoV10 = true;
+  audit(null, 'seed.pendencia-deposito-v10',
+    'Qualidade/punch list: pendência aberta urgente "Finalizar depósito" na obra '
+    + 'Perdizes/Edifício Spotlight, atrasada desde 2026-12-04 (etapa com previsão 2026-12-11 '
+    + 'mantida), vinculada ao material pendente de Compras e aos R$ 9.086,50 a receber ao concluir.');
+  return true;
+}
+
 const seedPainelAplicado = MODO_J4 && seedInitialData();
 const seedPropostasAplicado = MODO_J4 && seedPropostasICloud();
 const seedRegistrosAplicado = MODO_J4 && seedRegistrosReaisV2();
@@ -1417,7 +1716,10 @@ const seedConfirmacoesAplicado = MODO_J4 && seedConfirmacoesDonoV4();
 const seedRealidadeAplicado = MODO_J4 && seedRealidadeFinanceiraV5();
 const seedCarlosAplicado = MODO_J4 && seedObraCarlosV6();
 const seedMaterialPoliAplicado = MODO_J4 && seedMaterialDepositoPoliV7();
-if (seedPainelAplicado || seedPropostasAplicado || seedRegistrosAplicado || seedPixAplicado || seedConfirmacoesAplicado || seedRealidadeAplicado || seedCarlosAplicado || seedMaterialPoliAplicado) save();
+const seedEdicarlosAplicado = MODO_J4 && seedCorrecaoEdicarlosV8();
+const seedFinanceiroEdicarlosAplicado = MODO_J4 && seedFinanceiroEdicarlosV9();
+const seedPendenciaDepositoAplicado = MODO_J4 && seedPendenciaDepositoV10();
+if (seedPainelAplicado || seedPropostasAplicado || seedRegistrosAplicado || seedPixAplicado || seedConfirmacoesAplicado || seedRealidadeAplicado || seedCarlosAplicado || seedMaterialPoliAplicado || seedEdicarlosAplicado || seedFinanceiroEdicarlosAplicado || seedPendenciaDepositoAplicado) save();
 
 function publicUser(u) {
   if (!u) return null;
