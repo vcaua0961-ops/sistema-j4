@@ -93,6 +93,11 @@ function emptyTenantData() {
     seedPendenciaJacksonV18: false,
     seedAtualizacaoPendenciaRobsonV19: false,
     seedAtualizacaoPendenciaFelipeV20: false,
+    seedPendenciaGilmarV21: false,
+    seedPendenciaHelioV22: false,
+    seedPendenciaIsmaelV23: false,
+    seedPendenciaCristianoV24: false,
+    seedPlanejamentoMarketingV25: false,
     realidadeFinanceira: null,
     permissoesCargos: null,
     idempotencia: {},
@@ -2499,6 +2504,296 @@ function seedAtualizacaoPendenciaFelipeV20() {
   return true;
 }
 
+/*
+ * Pendência financeira do Gilmar, sócio da J4 e eletricista,
+ * informada pelo dono em 2026-12-10: total a considerar de
+ * R$ 4.800,00, composto por R$ 800,00 emprestados para o aluguel do
+ * Marcolino em 30/11/2026, com promessa de pagar na terça seguinte
+ * não cumprida e urgência de pagar hoje/amanhã (10-11/12/2026), mais
+ * R$ 4.000,00 de serviço de elétrica/mão de obra para a J4 e despesas
+ * com ajudantes, alimentação e empréstimos a funcionários durante a
+ * ausência do dono. Mesmo esquema de confissão/acerto: observação/
+ * pendência no Financeiro, sem somar como conta a pagar ainda até
+ * confirmação/modelo.
+ * Migração versionada (flag seedPendenciaGilmarV21), idempotente, só J4.
+ */
+function seedPendenciaGilmarV21() {
+  if (db.seedPendenciaGilmarV21) return false;
+  let fornecedor = db.fornecedores.find((f) => f.seedId === 'fornecedor-gilmar-socio-eletricista')
+    || db.fornecedores.find((f) => String(f.nome || '').toLowerCase() === 'gilmar');
+  if (!fornecedor) {
+    fornecedor = { id: uid(), seedId: 'fornecedor-gilmar-socio-eletricista',
+      nome: 'Gilmar', documento: '', telefone: '', email: '',
+      endereco: '', categoria: 'Elétrica', observacoes: '',
+      criadoEm: now(), criadoPor: 'sistema' };
+    db.fornecedores.push(fornecedor);
+  }
+  fornecedor.observacoes = 'Sócio da J4 e eletricista. Pendência financeira: '
+    + 'total a considerar de R$ 4.800,00, sendo R$ 800,00 emprestados para '
+    + 'o aluguel do Marcolino em 30/11/2026 e R$ 4.000,00 de serviço de '
+    + 'elétrica/mão de obra para a J4 e despesas com ajudantes, alimentação '
+    + 'e empréstimos a funcionários durante a ausência do dono. Falta '
+    + 'confissão/acerto; sem registro como conta a pagar até '
+    + 'confirmação/modelo.';
+  let tarefa = db.tarefas.find((t) => t.seedId === 'tarefa-pendencia-financeira-gilmar');
+  if (!tarefa) {
+    tarefa = { id: uid(), seedId: 'tarefa-pendencia-financeira-gilmar',
+      criadoEm: now(), criadoPor: 'sistema' };
+    db.tarefas.push(tarefa);
+  }
+  Object.assign(tarefa, {
+    titulo: 'Falta fazer confissão/acerto — Gilmar',
+    descricao: 'URGENTE — pendência/observação financeira: Gilmar, sócio da '
+      + 'J4 e eletricista, total a considerar de R$ 4.800,00, composto por '
+      + 'R$ 800,00 emprestados para o aluguel do Marcolino em 30/11/2026, '
+      + 'com promessa de pagar na terça seguinte não cumprida e urgência de '
+      + 'pagar hoje/amanhã (10-11/12/2026), mais R$ 4.000,00 de serviço de '
+      + 'elétrica/mão de obra para a J4 e despesas com ajudantes, '
+      + 'alimentação e empréstimos a funcionários durante a ausência do '
+      + 'dono. Falta fazer confissão/acerto. Não somar como conta a pagar '
+      + 'ainda até confirmação/modelo.',
+    responsavel: 'Marcolino', obraId: '', fornecedorId: fornecedor.id,
+    prazo: '2026-12-11', prioridade: 'alta', status: 'pendente',
+    categoria: 'financeiro', pendenciaFinanceira: true, urgente: true,
+    valorInformado: 4800, valorTotalAConsiderar: 4800,
+    componentesValorInformado: [
+      { descricao: 'Empréstimo para aluguel do Marcolino em 30/11/2026', valor: 800 },
+      { descricao: 'Serviço de elétrica/mão de obra para a J4 e despesas com ajudantes, alimentação e empréstimos a funcionários durante a ausência do dono', valor: 4000 },
+    ],
+    socioJ4: true, eletricista: true,
+    urgenciaPagamento: 'hoje/amanhã (10-11/12/2026)',
+    confissaoDividaRegistrada: false,
+    registrarComoDivida: false, somaTotalAPagar: false,
+  });
+  db.seedPendenciaGilmarV21 = true;
+  audit(null, 'seed.pendencia-gilmar-v21',
+    'Pendência financeira urgente registrada sem conta a pagar: Gilmar, '
+    + 'sócio da J4 e eletricista, total a considerar de R$ 4.800,00 '
+    + '(R$ 800,00 de empréstimo para aluguel em 30/11/2026, com urgência '
+    + 'de pagar em 10-11/12/2026, mais R$ 4.000,00 de elétrica/mão de obra '
+    + 'e despesas durante a ausência do dono); falta confissão/acerto, '
+    + 'fora do total a pagar até confirmação/modelo.');
+  return true;
+}
+
+/*
+ * Pendência financeira do Hélio informada pelo dono em 2026-12-10:
+ * R$ 1.750,00 de hidráulica finalizada no apartamento do Calimério,
+ * nada pago, mais R$ 300,00 restantes da obra Santander, estes mais
+ * urgentes que os R$ 1.750,00; total de R$ 2.050,00 para confissão de
+ * pagamento parcelada. Observação/pendência no Financeiro, sem somar
+ * como conta a pagar ainda até modelo/acordo.
+ * Migração versionada (flag seedPendenciaHelioV22), idempotente, só J4.
+ */
+function seedPendenciaHelioV22() {
+  if (db.seedPendenciaHelioV22) return false;
+  let fornecedor = db.fornecedores.find((f) => f.seedId === 'fornecedor-helio')
+    || db.fornecedores.find((f) => String(f.nome || '').toLowerCase() === 'hélio');
+  if (!fornecedor) {
+    fornecedor = { id: uid(), seedId: 'fornecedor-helio',
+      nome: 'Hélio', documento: '', telefone: '', email: '',
+      endereco: '', categoria: 'Hidráulica', observacoes: '',
+      criadoEm: now(), criadoPor: 'sistema' };
+    db.fornecedores.push(fornecedor);
+  }
+  fornecedor.observacoes = 'Pendência financeira: R$ 1.750,00 de hidráulica '
+    + 'finalizada no apartamento do Calimério, nada pago, mais R$ 300,00 '
+    + 'restantes da obra Santander, mais urgentes que os R$ 1.750,00; '
+    + 'total de R$ 2.050,00 para confissão de pagamento parcelada, sem '
+    + 'registro como conta a pagar até modelo/acordo.';
+  let tarefa = db.tarefas.find((t) => t.seedId === 'tarefa-pendencia-financeira-helio');
+  if (!tarefa) {
+    tarefa = { id: uid(), seedId: 'tarefa-pendencia-financeira-helio',
+      criadoEm: now(), criadoPor: 'sistema' };
+    db.tarefas.push(tarefa);
+  }
+  Object.assign(tarefa, {
+    titulo: 'Falta fazer confissão de pagamento parcelada — Hélio',
+    descricao: 'Pendência/observação financeira: Hélio, R$ 1.750,00 de '
+      + 'hidráulica finalizada no apartamento do Calimério, nada pago; '
+      + 'mais R$ 300,00 restantes da obra Santander, mais urgentes que os '
+      + 'R$ 1.750,00; total de R$ 2.050,00 para confissão de pagamento '
+      + 'parcelada. Não somar como conta a pagar ainda até modelo/acordo.',
+    responsavel: 'Marcolino', obraId: '', fornecedorId: fornecedor.id,
+    prazo: '', prioridade: 'alta', status: 'pendente',
+    categoria: 'financeiro', pendenciaFinanceira: true, urgente: true,
+    valorInformado: 2050, valorTotalInformado: 2050,
+    componentesValorInformado: [
+      { descricao: 'Hidráulica finalizada no apartamento do Calimério, nada pago', valor: 1750, maisUrgente: false },
+      { descricao: 'Restante da obra Santander, mais urgente que os R$ 1.750,00', valor: 300, maisUrgente: true },
+    ],
+    componenteMaisUrgenteValor: 300,
+    confissaoDividaRegistrada: false,
+    registrarComoDivida: false, somaTotalAPagar: false,
+  });
+  db.seedPendenciaHelioV22 = true;
+  audit(null, 'seed.pendencia-helio-v22',
+    'Pendência financeira registrada sem conta a pagar: Hélio, '
+    + 'R$ 1.750,00 de hidráulica finalizada no apartamento do Calimério, '
+    + 'nada pago, mais R$ 300,00 restantes da obra Santander, mais '
+    + 'urgentes; total de R$ 2.050,00 para confissão de pagamento '
+    + 'parcelada, fora do total a pagar até modelo/acordo.');
+  return true;
+}
+
+/*
+ * Pendência financeira do Ismael informada pelo dono em 2026-12-10:
+ * diárias de R$ 300,00 no começo da empresa, em fevereiro/2026, três
+ * diárias não pagas. O dono quer deixar registrado o total de
+ * R$ 1.000,00 para confissão de pagamento, embora 3 x R$ 300,00
+ * somem R$ 900,00; a diferença de R$ 100,00 fica explicitada, sem
+ * componente inventado. Observação/pendência no Financeiro, sem
+ * somar como conta a pagar ainda até modelo/acordo.
+ * Migração versionada (flag seedPendenciaIsmaelV23), idempotente, só J4.
+ */
+function seedPendenciaIsmaelV23() {
+  if (db.seedPendenciaIsmaelV23) return false;
+  let fornecedor = db.fornecedores.find((f) => f.seedId === 'fornecedor-ismael')
+    || db.fornecedores.find((f) => String(f.nome || '').toLowerCase() === 'ismael');
+  if (!fornecedor) {
+    fornecedor = { id: uid(), seedId: 'fornecedor-ismael',
+      nome: 'Ismael', documento: '', telefone: '', email: '',
+      endereco: '', categoria: 'Prestador', observacoes: '',
+      criadoEm: now(), criadoPor: 'sistema' };
+    db.fornecedores.push(fornecedor);
+  }
+  fornecedor.observacoes = 'Pendência financeira: diárias de R$ 300,00 no '
+    + 'começo da empresa, em fevereiro/2026, três diárias não pagas. '
+    + 'Total registrado a pedido do dono: R$ 1.000,00 para confissão de '
+    + 'pagamento, embora as três diárias somem R$ 900,00; diferença de '
+    + 'R$ 100,00 explicitada, sem componente inventado. Sem registro como '
+    + 'conta a pagar até modelo/acordo.';
+  let tarefa = db.tarefas.find((t) => t.seedId === 'tarefa-pendencia-financeira-ismael');
+  if (!tarefa) {
+    tarefa = { id: uid(), seedId: 'tarefa-pendencia-financeira-ismael',
+      criadoEm: now(), criadoPor: 'sistema' };
+    db.tarefas.push(tarefa);
+  }
+  Object.assign(tarefa, {
+    titulo: 'Falta fazer confissão de pagamento — Ismael',
+    descricao: 'Pendência/observação financeira: Ismael, diárias de '
+      + 'R$ 300,00 no começo da empresa, em fevereiro/2026, três diárias '
+      + 'não pagas. Total registrado a pedido do dono: R$ 1.000,00 para '
+      + 'confissão de pagamento, embora 3 x R$ 300,00 somem R$ 900,00; '
+      + 'diferença de R$ 100,00 explicitada, sem componente inventado. '
+      + 'Não somar como conta a pagar ainda até modelo/acordo.',
+    responsavel: 'Marcolino', obraId: '', fornecedorId: fornecedor.id,
+    prazo: '', prioridade: 'alta', status: 'pendente',
+    categoria: 'financeiro', pendenciaFinanceira: true,
+    valorInformado: 1000, valorTotalRegistrado: 1000,
+    diaria: 300, quantidadeDiariasNaoPagas: 3, somaDiarias: 900,
+    diferencaTotalRegistrado: 100, periodo: 'fevereiro/2026',
+    confissaoDividaRegistrada: false,
+    registrarComoDivida: false, somaTotalAPagar: false,
+  });
+  db.seedPendenciaIsmaelV23 = true;
+  audit(null, 'seed.pendencia-ismael-v23',
+    'Pendência financeira registrada sem conta a pagar: Ismael, três '
+    + 'diárias não pagas de R$ 300,00 de fevereiro/2026, total registrado '
+    + 'a pedido do dono de R$ 1.000,00 para confissão de pagamento, com '
+    + 'diferença de R$ 100,00 explicitada; fora do total a pagar até '
+    + 'modelo/acordo.');
+  return true;
+}
+
+/*
+ * Pendência financeira do Cristiano, contador da J4, informada pelo
+ * dono em 2026-12-10: honorários ainda sem valor; é preciso pedir o
+ * total a ele. Intenção de rachar com ex-sócios, principalmente
+ * Gilmar, pois o dono pagou sozinho desde a saída dele, com período
+ * exato a confirmar. Sem valor e sem conta a pagar ainda.
+ * Migração versionada (flag seedPendenciaCristianoV24), idempotente, só J4.
+ */
+function seedPendenciaCristianoV24() {
+  if (db.seedPendenciaCristianoV24) return false;
+  let fornecedor = db.fornecedores.find((f) => f.seedId === 'fornecedor-cristiano-contador')
+    || db.fornecedores.find((f) => String(f.nome || '').toLowerCase() === 'cristiano');
+  if (!fornecedor) {
+    fornecedor = { id: uid(), seedId: 'fornecedor-cristiano-contador',
+      nome: 'Cristiano', documento: '', telefone: '', email: '',
+      endereco: '', categoria: 'Contador', observacoes: '',
+      criadoEm: now(), criadoPor: 'sistema' };
+    db.fornecedores.push(fornecedor);
+  }
+  fornecedor.categoria = fornecedor.categoria || 'Contador';
+  fornecedor.observacoes = 'Contador da J4. Pendência financeira: '
+    + 'honorários ainda sem valor; Marcolino precisa pedir o total a ele. '
+    + 'Intenção de rachar com ex-sócios, principalmente Gilmar, pois '
+    + 'Marcolino pagou sozinho desde a saída dele; período exato a '
+    + 'confirmar. Sem valor/conta a pagar ainda.';
+  let tarefa = db.tarefas.find((t) => t.seedId === 'tarefa-pendencia-financeira-cristiano');
+  if (!tarefa) {
+    tarefa = { id: uid(), seedId: 'tarefa-pendencia-financeira-cristiano',
+      criadoEm: now(), criadoPor: 'sistema' };
+    db.tarefas.push(tarefa);
+  }
+  Object.assign(tarefa, {
+    titulo: 'Pedir total dos honorários ao Cristiano (contador)',
+    descricao: 'Pendência/observação financeira: Cristiano, contador da '
+      + 'J4, honorários ainda sem valor; Marcolino precisa pedir o total '
+      + 'a ele. Intenção de rachar com ex-sócios, principalmente Gilmar, '
+      + 'pois Marcolino pagou sozinho desde a saída dele; período exato a '
+      + 'confirmar. Sem valor/conta a pagar ainda.',
+    responsavel: 'Marcolino', obraId: '', fornecedorId: fornecedor.id,
+    prazo: '', prioridade: 'alta', status: 'pendente',
+    categoria: 'financeiro', pendenciaFinanceira: true,
+    valorInformado: null, valorAConfirmar: true,
+    rateioPretendido: 'ex-sócios, principalmente Gilmar',
+    periodoAConfirmar: true,
+    registrarComoDivida: false, somaTotalAPagar: false,
+  });
+  db.seedPendenciaCristianoV24 = true;
+  audit(null, 'seed.pendencia-cristiano-v24',
+    'Pendência financeira registrada sem valor/conta a pagar: Cristiano, '
+    + 'contador da J4, honorários a confirmar com ele e intenção de '
+    + 'rateio com ex-sócios, principalmente Gilmar; período exato a '
+    + 'confirmar.');
+  return true;
+}
+
+/*
+ * Planejamento de marketing informado pelo dono em 2026-12-10: não é
+ * dívida atual. Mensalidade de R$ 2.290,00 e saldo de tráfego pago de
+ * R$ 2.000,00 seriam necessários para retomar o marketing da empresa,
+ * total planejado de R$ 4.290,00, sem registrar como conta a
+ * pagar/dívida até decisão.
+ * Migração versionada (flag seedPlanejamentoMarketingV25), idempotente, só J4.
+ */
+function seedPlanejamentoMarketingV25() {
+  if (db.seedPlanejamentoMarketingV25) return false;
+  let tarefa = db.tarefas.find((t) => t.seedId === 'tarefa-planejamento-marketing');
+  if (!tarefa) {
+    tarefa = { id: uid(), seedId: 'tarefa-planejamento-marketing',
+      criadoEm: now(), criadoPor: 'sistema' };
+    db.tarefas.push(tarefa);
+  }
+  Object.assign(tarefa, {
+    titulo: 'Marketing: investimento planejado para retomar (não é dívida atual)',
+    descricao: 'Observação/pendência financeira: marketing não é dívida '
+      + 'atual. Mensalidade de R$ 2.290,00 e saldo de tráfego pago de '
+      + 'R$ 2.000,00 seriam necessários para retomar o marketing da '
+      + 'empresa; total planejado de R$ 4.290,00. Não registrar como '
+      + 'conta a pagar/dívida até decisão.',
+    responsavel: 'Marcolino', obraId: '', fornecedorId: '',
+    prazo: '', prioridade: 'media', status: 'pendente',
+    categoria: 'financeiro', pendenciaFinanceira: true,
+    planejamento: true, dividaAtual: false,
+    valorInformado: 4290, valorTotalPlanejado: 4290,
+    componentes: [
+      { descricao: 'Mensalidade para retomar o marketing', valor: 2290 },
+      { descricao: 'Saldo de tráfego pago', valor: 2000 },
+    ],
+    registrarComoDivida: false, somaTotalAPagar: false,
+  });
+  db.seedPlanejamentoMarketingV25 = true;
+  audit(null, 'seed.planejamento-marketing-v25',
+    'Planejamento de marketing registrado sem dívida/conta a pagar: '
+    + 'mensalidade de R$ 2.290,00 mais saldo de tráfego pago de '
+    + 'R$ 2.000,00, total planejado de R$ 4.290,00 para retomar o '
+    + 'marketing, até decisão.');
+  return true;
+}
+
 const seedPainelAplicado = MODO_J4 && seedInitialData();
 const seedPropostasAplicado = MODO_J4 && seedPropostasICloud();
 const seedRegistrosAplicado = MODO_J4 && seedRegistrosReaisV2();
@@ -2520,7 +2815,12 @@ const seedPendenciaMarioAplicado = MODO_J4 && seedPendenciaMarioEletricistaV17()
 const seedPendenciaJacksonAplicado = MODO_J4 && seedPendenciaJacksonV18();
 const seedAtualizacaoRobsonAplicado = MODO_J4 && seedAtualizacaoPendenciaRobsonV19();
 const seedAtualizacaoFelipeAplicado = MODO_J4 && seedAtualizacaoPendenciaFelipeV20();
-if (seedPainelAplicado || seedPropostasAplicado || seedRegistrosAplicado || seedPixAplicado || seedConfirmacoesAplicado || seedRealidadeAplicado || seedCarlosAplicado || seedMaterialPoliAplicado || seedEdicarlosAplicado || seedFinanceiroEdicarlosAplicado || seedPendenciaDepositoAplicado || seedSimplesNacionalAplicado || seedConfissaoWevertonAplicado || seedDividaRenatoAplicado || seedPendenciasFelipeRobsonAplicado || seedDistratoCalimerioAplicado || seedCorrecaoWevertonAplicado || seedPendenciaMarioAplicado || seedPendenciaJacksonAplicado || seedAtualizacaoRobsonAplicado || seedAtualizacaoFelipeAplicado) save();
+const seedPendenciaGilmarAplicado = MODO_J4 && seedPendenciaGilmarV21();
+const seedPendenciaHelioAplicado = MODO_J4 && seedPendenciaHelioV22();
+const seedPendenciaIsmaelAplicado = MODO_J4 && seedPendenciaIsmaelV23();
+const seedPendenciaCristianoAplicado = MODO_J4 && seedPendenciaCristianoV24();
+const seedPlanejamentoMarketingAplicado = MODO_J4 && seedPlanejamentoMarketingV25();
+if (seedPainelAplicado || seedPropostasAplicado || seedRegistrosAplicado || seedPixAplicado || seedConfirmacoesAplicado || seedRealidadeAplicado || seedCarlosAplicado || seedMaterialPoliAplicado || seedEdicarlosAplicado || seedFinanceiroEdicarlosAplicado || seedPendenciaDepositoAplicado || seedSimplesNacionalAplicado || seedConfissaoWevertonAplicado || seedDividaRenatoAplicado || seedPendenciasFelipeRobsonAplicado || seedDistratoCalimerioAplicado || seedCorrecaoWevertonAplicado || seedPendenciaMarioAplicado || seedPendenciaJacksonAplicado || seedAtualizacaoRobsonAplicado || seedAtualizacaoFelipeAplicado || seedPendenciaGilmarAplicado || seedPendenciaHelioAplicado || seedPendenciaIsmaelAplicado || seedPendenciaCristianoAplicado || seedPlanejamentoMarketingAplicado) save();
 
 function publicUser(u) {
   if (!u) return null;

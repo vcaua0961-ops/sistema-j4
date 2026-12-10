@@ -114,6 +114,21 @@ check('seed V17: Mário eletricista sem lançamento/conta a pagar',
 check('seed V18: Jackson sem lançamento/conta a pagar',
   !r.data.itens.some((l) => String(l.seedId || '').includes('jackson')
     || String(l.descricao || '').toLowerCase().includes('jackson')));
+check('seed V21: Gilmar sem lançamento/conta a pagar',
+  !r.data.itens.some((l) => String(l.seedId || '').includes('gilmar')
+    || String(l.descricao || '').toLowerCase().includes('gilmar')));
+check('seed V22: Hélio sem lançamento/conta a pagar',
+  !r.data.itens.some((l) => String(l.seedId || '').includes('helio')
+    || String(l.descricao || '').toLowerCase().includes('hélio')));
+check('seed V23: Ismael sem lançamento/conta a pagar',
+  !r.data.itens.some((l) => String(l.seedId || '').includes('ismael')
+    || String(l.descricao || '').toLowerCase().includes('ismael')));
+check('seed V24: Cristiano sem lançamento/conta a pagar',
+  !r.data.itens.some((l) => String(l.seedId || '').includes('cristiano')
+    || String(l.descricao || '').toLowerCase().includes('cristiano')));
+check('seed V25: Marketing sem lançamento/conta a pagar',
+  !r.data.itens.some((l) => String(l.seedId || '').includes('marketing')
+    || String(l.descricao || '').toLowerCase().includes('marketing')));
 r = await dono('/api/tarefas');
 check('seed V19+V20: pendências financeiras de Felipe e Robson fora do total a pagar',
   r.data.itens.filter((t) => t.seedId === 'tarefa-confirmar-divida-felipe'
@@ -174,6 +189,86 @@ check('seed V18: pendência financeira do Jackson fora do total a pagar',
     && t.descricao.includes('confissão de pagamento parcelada com modelo padrão')
     && t.descricao.includes('Não somar como conta a pagar ainda')).length === 1,
   JSON.stringify(r.data.itens.filter((t) => String(t.seedId || '').includes('jackson'))));
+check('seed V21: pendência financeira urgente do Gilmar fora do total a pagar',
+  r.data.itens.filter((t) => t.seedId === 'tarefa-pendencia-financeira-gilmar'
+    && t.titulo === 'Falta fazer confissão/acerto — Gilmar'
+    && t.prioridade === 'alta' && t.status === 'pendente' && !!t.fornecedorId
+    && t.prazo === '2026-12-11' && t.urgente === true
+    && t.categoria === 'financeiro' && t.pendenciaFinanceira === true
+    && t.valorInformado === 4800 && t.valorTotalAConsiderar === 4800
+    && t.componentesValorInformado.length === 2
+    && t.componentesValorInformado[0].valor === 800
+    && t.componentesValorInformado[1].valor === 4000
+    && t.componentesValorInformado.reduce((a, c) => a + c.valor, 0) === 4800
+    && t.socioJ4 === true && t.eletricista === true
+    && t.urgenciaPagamento === 'hoje/amanhã (10-11/12/2026)'
+    && t.confissaoDividaRegistrada === false
+    && t.registrarComoDivida === false && t.somaTotalAPagar === false
+    && t.descricao.includes('sócio da J4 e eletricista')
+    && t.descricao.includes('aluguel do Marcolino em 30/11/2026')
+    && t.descricao.includes('promessa de pagar na terça seguinte não cumprida')
+    && t.descricao.includes('empréstimos a funcionários durante a ausência do dono')
+    && t.descricao.includes('Não somar como conta a pagar ainda')).length === 1,
+  JSON.stringify(r.data.itens.filter((t) => String(t.seedId || '').includes('gilmar'))));
+check('seed V22: pendência financeira do Hélio fora do total a pagar',
+  r.data.itens.filter((t) => t.seedId === 'tarefa-pendencia-financeira-helio'
+    && t.titulo === 'Falta fazer confissão de pagamento parcelada — Hélio'
+    && t.prioridade === 'alta' && t.status === 'pendente' && !!t.fornecedorId
+    && t.categoria === 'financeiro' && t.pendenciaFinanceira === true
+    && t.valorInformado === 2050 && t.valorTotalInformado === 2050
+    && t.componentesValorInformado.length === 2
+    && t.componentesValorInformado[0].valor === 1750
+    && t.componentesValorInformado[1].valor === 300
+    && t.componentesValorInformado[1].maisUrgente === true
+    && t.componentesValorInformado.reduce((a, c) => a + c.valor, 0) === 2050
+    && t.componenteMaisUrgenteValor === 300
+    && t.confissaoDividaRegistrada === false
+    && t.registrarComoDivida === false && t.somaTotalAPagar === false
+    && t.descricao.includes('hidráulica finalizada no apartamento do Calimério, nada pago')
+    && t.descricao.includes('mais urgentes que os R$ 1.750,00')
+    && t.descricao.includes('Não somar como conta a pagar ainda')).length === 1,
+  JSON.stringify(r.data.itens.filter((t) => String(t.seedId || '').includes('helio'))));
+check('seed V23: pendência financeira do Ismael fora do total a pagar',
+  r.data.itens.filter((t) => t.seedId === 'tarefa-pendencia-financeira-ismael'
+    && t.titulo === 'Falta fazer confissão de pagamento — Ismael'
+    && t.prioridade === 'alta' && t.status === 'pendente' && !!t.fornecedorId
+    && t.categoria === 'financeiro' && t.pendenciaFinanceira === true
+    && t.valorInformado === 1000 && t.valorTotalRegistrado === 1000
+    && t.diaria === 300 && t.quantidadeDiariasNaoPagas === 3
+    && t.somaDiarias === 900 && t.diferencaTotalRegistrado === 100
+    && t.periodo === 'fevereiro/2026'
+    && t.confissaoDividaRegistrada === false
+    && t.registrarComoDivida === false && t.somaTotalAPagar === false
+    && t.descricao.includes('três diárias não pagas')
+    && t.descricao.includes('diferença de R$ 100,00 explicitada')
+    && t.descricao.includes('Não somar como conta a pagar ainda')).length === 1,
+  JSON.stringify(r.data.itens.filter((t) => String(t.seedId || '').includes('ismael'))));
+check('seed V24: pendência do Cristiano sem valor e fora do total a pagar',
+  r.data.itens.filter((t) => t.seedId === 'tarefa-pendencia-financeira-cristiano'
+    && t.titulo === 'Pedir total dos honorários ao Cristiano (contador)'
+    && t.prioridade === 'alta' && t.status === 'pendente' && !!t.fornecedorId
+    && t.categoria === 'financeiro' && t.pendenciaFinanceira === true
+    && t.valorInformado === null && t.valorAConfirmar === true
+    && t.rateioPretendido === 'ex-sócios, principalmente Gilmar'
+    && t.periodoAConfirmar === true
+    && t.registrarComoDivida === false && t.somaTotalAPagar === false
+    && t.descricao.includes('honorários ainda sem valor')
+    && t.descricao.includes('pagou sozinho desde a saída dele')
+    && t.descricao.includes('Sem valor/conta a pagar ainda')).length === 1,
+  JSON.stringify(r.data.itens.filter((t) => String(t.seedId || '').includes('cristiano'))));
+check('seed V25: Marketing planejado, não é dívida, fora do total a pagar',
+  r.data.itens.filter((t) => t.seedId === 'tarefa-planejamento-marketing'
+    && t.status === 'pendente' && !t.fornecedorId
+    && t.categoria === 'financeiro' && t.pendenciaFinanceira === true
+    && t.planejamento === true && t.dividaAtual === false
+    && t.valorInformado === 4290 && t.valorTotalPlanejado === 4290
+    && t.componentes.length === 2
+    && t.componentes[0].valor === 2290 && t.componentes[1].valor === 2000
+    && t.componentes.reduce((a, c) => a + c.valor, 0) === 4290
+    && t.registrarComoDivida === false && t.somaTotalAPagar === false
+    && t.descricao.includes('não é dívida atual')
+    && t.descricao.includes('Não registrar como conta a pagar/dívida até decisão')).length === 1,
+  JSON.stringify(r.data.itens.filter((t) => String(t.seedId || '').includes('marketing'))));
 r = await dono('/api/fornecedores');
 check('seed V17: fornecedor Mário eletricista vinculado à pendência',
   r.data.itens.filter((f) => f.seedId === 'fornecedor-mario-eletricista'
@@ -183,6 +278,22 @@ check('seed V18: fornecedor Jackson vinculado à pendência',
   r.data.itens.filter((f) => f.seedId === 'fornecedor-jackson'
     && f.nome === 'Jackson'
     && f.observacoes.includes('Smart Fit foi pago e não entra')).length === 1);
+check('seed V21: fornecedor Gilmar vinculado à pendência',
+  r.data.itens.filter((f) => f.seedId === 'fornecedor-gilmar-socio-eletricista'
+    && f.nome === 'Gilmar' && f.categoria === 'Elétrica'
+    && f.observacoes.includes('Sócio da J4 e eletricista')).length === 1);
+check('seed V22: fornecedor Hélio vinculado à pendência',
+  r.data.itens.filter((f) => f.seedId === 'fornecedor-helio'
+    && f.nome === 'Hélio' && f.categoria === 'Hidráulica'
+    && f.observacoes.includes('total de R$ 2.050,00')).length === 1);
+check('seed V23: fornecedor Ismael vinculado à pendência',
+  r.data.itens.filter((f) => f.seedId === 'fornecedor-ismael'
+    && f.nome === 'Ismael'
+    && f.observacoes.includes('Total registrado a pedido do dono: R$ 1.000,00')).length === 1);
+check('seed V24: fornecedor Cristiano contador vinculado à pendência',
+  r.data.itens.filter((f) => f.seedId === 'fornecedor-cristiano-contador'
+    && f.nome === 'Cristiano' && f.categoria === 'Contador'
+    && f.observacoes.includes('honorários ainda sem valor')).length === 1);
 check('seed V19+V20: fornecedores Robson e Felipe vinculados às pendências',
   r.data.itens.filter((f) => f.seedId === 'fornecedor-robson-pedreiro'
     && f.nome === 'Robson Pedreiro'
@@ -1356,6 +1467,14 @@ check('modo produto: pendência do Mário eletricista/J4 não vaza para o ObraCl
   !JSON.stringify(r.data).includes('mario-eletricista'));
 check('modo produto: pendência do Jackson/J4 não vaza para o ObraClara',
   !JSON.stringify(r.data).includes('pendencia-financeira-jackson'));
+check('modo produto: pendência do Gilmar/J4 não vaza para o ObraClara',
+  !JSON.stringify(r.data).includes('pendencia-financeira-gilmar'));
+check('modo produto: pendência do Hélio/J4 não vaza para o ObraClara',
+  !JSON.stringify(r.data).includes('pendencia-financeira-helio'));
+check('modo produto: pendências Ismael/Cristiano/Marketing J4 não vazam para o ObraClara',
+  !JSON.stringify(r.data).includes('pendencia-financeira-ismael')
+  && !JSON.stringify(r.data).includes('pendencia-financeira-cristiano')
+  && !JSON.stringify(r.data).includes('planejamento-marketing'));
 r = await empresaB('/api/usuarios');
 check('empresa B só lista usuários dela', r.data.itens.length === 2 && r.data.itens.every((u) => u.empresaId === empresaBId));
 r = await empresaB(`/api/obras/${obraEmpresaA.id}`, { method: 'PATCH', body: { nome: 'Invadida' } });
@@ -1481,6 +1600,11 @@ if (fs.existsSync(path.join(dataDir, 'db.json'))) {
   dadosAntigos.seedPendenciaJacksonV18 = false;
   dadosAntigos.seedAtualizacaoPendenciaRobsonV19 = false;
   dadosAntigos.seedAtualizacaoPendenciaFelipeV20 = false;
+  dadosAntigos.seedPendenciaGilmarV21 = false;
+  dadosAntigos.seedPendenciaHelioV22 = false;
+  dadosAntigos.seedPendenciaIsmaelV23 = false;
+  dadosAntigos.seedPendenciaCristianoV24 = false;
+  dadosAntigos.seedPlanejamentoMarketingV25 = false;
   dadosAntigos.lancamentos = dadosAntigos.lancamentos.filter((l) => l.seedId !== 'lancamento-renato-pintor-divida'
     && l.seedId !== 'lancamento-ajuste-saldo-distrato-calimerio-v15'
     && !String(l.seedId || '').startsWith('lancamento-distrato-calimerio-parcela-'));
@@ -1706,6 +1830,23 @@ if (fs.existsSync(path.join(dataDir, 'db.json'))) {
     check('migração V20 atualiza pendência do Felipe uma vez no banco anterior, sem conta a pagar',
       r.data.itens.filter((t) => t.seedId === 'tarefa-confirmar-divida-felipe'
         && t.valorInformado === 1180 && t.somaTotalAPagar === false).length === 1);
+    check('migração V21 cria pendência do Gilmar uma vez no banco anterior, sem conta a pagar',
+      r.data.itens.filter((t) => t.seedId === 'tarefa-pendencia-financeira-gilmar'
+        && t.valorInformado === 4800 && t.somaTotalAPagar === false).length === 1);
+    check('migração V22 cria pendência do Hélio uma vez no banco anterior, sem conta a pagar',
+      r.data.itens.filter((t) => t.seedId === 'tarefa-pendencia-financeira-helio'
+        && t.valorInformado === 2050 && t.somaTotalAPagar === false).length === 1);
+    check('migração V23 cria pendência do Ismael uma vez no banco anterior, sem conta a pagar',
+      r.data.itens.filter((t) => t.seedId === 'tarefa-pendencia-financeira-ismael'
+        && t.valorInformado === 1000 && t.somaDiarias === 900
+        && t.somaTotalAPagar === false).length === 1);
+    check('migração V24 cria pendência do Cristiano uma vez no banco anterior, sem valor/conta a pagar',
+      r.data.itens.filter((t) => t.seedId === 'tarefa-pendencia-financeira-cristiano'
+        && t.valorInformado === null && t.somaTotalAPagar === false).length === 1);
+    check('migração V25 cria planejamento de Marketing uma vez no banco anterior, sem dívida/conta a pagar',
+      r.data.itens.filter((t) => t.seedId === 'tarefa-planejamento-marketing'
+        && t.valorTotalPlanejado === 4290 && t.dividaAtual === false
+        && t.somaTotalAPagar === false).length === 1);
     r = await dono2('/api/obras');
     check('migração V5+V6+V8: Perdizes e Edicarlos em andamento, demais semeadas histórico',
       semeadasReinicio.filter((o) => o.status === 'em andamento').length === 1
