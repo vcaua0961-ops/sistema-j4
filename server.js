@@ -105,6 +105,7 @@ function emptyTenantData() {
     seedPropostaConfissoesV30: false,
     seedPropostaRoberioTelhadoV31: false,
     seedEnderecoRoberioTelhadoV32: false,
+    seedReclassificacaoRoberioExternoV33: false,
     realidadeFinanceira: null,
     permissoesCargos: null,
     idempotencia: {},
@@ -3326,6 +3327,105 @@ function seedEnderecoRoberioTelhadoV32() {
   return true;
 }
 
+
+/*
+ * Reclassificação esclarecida pelo dono em 2026-12-10: a obra/proposta
+ * de telhado é do Roberio, não da J4 nem do Marcolino. Ele só fez a
+ * documentação para o Roberio, sem cobrança. Portanto sai de Propostas,
+ * Clientes e Fornecedores (setores comerciais/indicadores da J4), sem
+ * gerar financeiro. Preserva o documento como documentação externa e
+ * cria tarefa de acompanhamento para 17/12/2026: perguntar se fechou e
+ * cobrar o café prometido em tom de brincadeira. Migração V33
+ * idempotente, só J4. O PDF não é apagado.
+ */
+function seedReclassificacaoRoberioExternoV33() {
+  if (db.seedReclassificacaoRoberioExternoV33) return false;
+  const proposta = db.propostas.find((x) => x.seedId === 'proposta-roberio-telhado-robson');
+  const cliente = db.clientes.find((c) => c.seedId === 'cliente-robson-telhado-a-confirmar');
+  const fornecedor = db.fornecedores.find((f) => f.seedId === 'fornecedor-roberio-santos');
+  const endereco = (proposta && proposta.endereco)
+    || 'Rua Ouro Fino, número 538 — Parque Penha, São Paulo/SP, CEP 03738-150';
+  const opcoes = (proposta && Array.isArray(proposta.opcoes) && proposta.opcoes.length)
+    ? proposta.opcoes
+    : [
+      { numero: 1, descricao: 'Telhado dos fundos da laje, com telha romana. Mão de obra.', valor: 5600, entrada40: 2240, saldo60: 3360 },
+      { numero: 2, descricao: 'Todo o telhado, com troca de todas as telhas.', valor: 7500, entrada40: 3000, saldo60: 4500 },
+    ];
+  const observacoes = 'Documentação externa/favor para terceiro: a obra é do '
+    + 'Roberio Santos / Roberio reformas em geral, para Robson, em ' + endereco + '. '
+    + 'Não é proposta, oportunidade, obra ou receita da J4; Marcolino só fez a '
+    + 'documentação e não vai cobrar nada. Opção 1: R$ 5.600,00 '
+    + '(40% R$ 2.240,00; 60% R$ 3.360,00). Opção 2: R$ 7.500,00 '
+    + '(40% R$ 3.000,00; 60% R$ 4.500,00). Prazo informado: 15 dias úteis. '
+    + 'Fora dos indicadores e totais da J4, sem conta a receber/pagar. '
+    + 'Acompanhamento em 17/12/2026: perguntar ao Roberio se fechou e cobrar o café.';
+  let documento = db.documentos.find((d) => d.seedId === 'documento-proposta-roberio-telhado-robson');
+  if (!documento) {
+    documento = { id: uid(), seedId: 'documento-proposta-roberio-telhado-robson',
+      criadoEm: now(), criadoPor: 'sistema', arquivo: null };
+    db.documentos.push(documento);
+  }
+  Object.assign(documento, {
+    obraId: '', propostaId: '', clienteId: '', fornecedorId: '',
+    titulo: 'Documentação externa — Proposta de telhado do Roberio para Robson',
+    tipo: 'documentacao_externa', numero: '', responsavel: 'Roberio Santos',
+    validade: '', statusDocumento: 'externo', revisao: '',
+    arquivoNome: documento.arquivoNome || 'proposta-roberio-telhado-robson.pdf',
+    endereco, bairro: 'Parque Penha', cidade: 'São Paulo', uf: 'SP', cep: '03738-150',
+    externo: true, documentacaoParaTerceiro: true,
+    foraIndicadoresJ4: true, gerarFinanceiro: false,
+    gerarContaReceber: false, gerarContaPagar: false,
+    prestadorNome: 'Roberio Santos', prestadorEmpresa: 'Roberio reformas em geral',
+    destinatarioNome: 'Robson', opcoes, observacoes,
+  });
+  // Remove dos setores comerciais da J4. Cliente/fornecedor criados só
+  // para este registro só saem se nada mais os referenciar.
+  db.propostas = db.propostas.filter((x) => x.seedId !== 'proposta-roberio-telhado-robson');
+  const referenciado = (campo, id) => !!id && TENANT_COLLECTIONS.some((colecao) =>
+    colecao !== 'clientes' && colecao !== 'fornecedores'
+    && Array.isArray(db[colecao])
+    && db[colecao].some((item) => item && item[campo] === id
+      && item.seedId !== 'documento-proposta-roberio-telhado-robson'));
+  if (cliente && !referenciado('clienteId', cliente.id)) {
+    db.clientes = db.clientes.filter((c) => c.seedId !== 'cliente-robson-telhado-a-confirmar');
+  } else if (cliente) {
+    cliente.externo = true; cliente.foraIndicadoresJ4 = true;
+    cliente.observacoes = observacoes;
+  }
+  if (fornecedor && !referenciado('fornecedorId', fornecedor.id)) {
+    db.fornecedores = db.fornecedores.filter((f) => f.seedId !== 'fornecedor-roberio-santos');
+  } else if (fornecedor) {
+    fornecedor.externo = true; fornecedor.foraIndicadoresJ4 = true;
+    fornecedor.observacoes = observacoes;
+  }
+  let tarefa = db.tarefas.find((t) => t.seedId === 'tarefa-acompanhar-roberio-cafe');
+  if (!tarefa) {
+    tarefa = { id: uid(), seedId: 'tarefa-acompanhar-roberio-cafe',
+      criadoEm: now(), criadoPor: 'sistema' };
+    db.tarefas.push(tarefa);
+  }
+  Object.assign(tarefa, {
+    titulo: 'Perguntar ao Roberio se fechou o telhado e cobrar o café',
+    descricao: 'Acompanhamento externo: a proposta de telhado é do Roberio '
+      + 'para Robson (' + endereco + '); Marcolino só fez a documentação, '
+      + 'sem cobrança e sem vínculo com a J4. Perguntar se fechou e cobrar '
+      + 'o café combinado em tom de brincadeira.',
+    responsavel: 'Marcolino', responsavelId: '', rhId: '', obraId: '',
+    documentoId: documento.id,
+    prazo: '2026-12-17', prioridade: 'normal', status: 'pendente',
+    categoria: 'acompanhamento_externo', externo: true,
+    foraIndicadoresJ4: true, gerarFinanceiro: false,
+  });
+  db.seedReclassificacaoRoberioExternoV33 = true;
+  audit(null, 'seed.reclassificacao-roberio-externo-v33',
+    'Proposta de telhado do Roberio reclassificada como documentação '
+    + 'externa/favor para terceiro, fora de Propostas/Clientes/'
+    + 'Fornecedores, indicadores, totais e financeiro da J4. Documento '
+    + 'preservado e tarefa de acompanhamento criada para 17/12/2026: '
+    + 'perguntar se fechou e cobrar o café.');
+  return true;
+}
+
 const seedPainelAplicado = MODO_J4 && seedInitialData();
 const seedPropostasAplicado = MODO_J4 && seedPropostasICloud();
 const seedRegistrosAplicado = MODO_J4 && seedRegistrosReaisV2();
@@ -3359,7 +3459,8 @@ const seedCoBrandingAplicado = MODO_J4 && seedCorrecaoCoBrandingV29();
 const seedPropostaConfissoesAplicado = MODO_J4 && seedPropostaConfissoesV30();
 const seedPropostaRoberioTelhadoAplicado = MODO_J4 && seedPropostaRoberioTelhadoV31();
 const seedEnderecoRoberioTelhadoAplicado = MODO_J4 && seedEnderecoRoberioTelhadoV32();
-if (seedPainelAplicado || seedPropostasAplicado || seedRegistrosAplicado || seedPixAplicado || seedConfirmacoesAplicado || seedRealidadeAplicado || seedCarlosAplicado || seedMaterialPoliAplicado || seedEdicarlosAplicado || seedFinanceiroEdicarlosAplicado || seedPendenciaDepositoAplicado || seedSimplesNacionalAplicado || seedConfissaoWevertonAplicado || seedDividaRenatoAplicado || seedPendenciasFelipeRobsonAplicado || seedDistratoCalimerioAplicado || seedCorrecaoWevertonAplicado || seedPendenciaMarioAplicado || seedPendenciaJacksonAplicado || seedAtualizacaoRobsonAplicado || seedAtualizacaoFelipeAplicado || seedPendenciaGilmarAplicado || seedPendenciaHelioAplicado || seedPendenciaIsmaelAplicado || seedPendenciaCristianoAplicado || seedPlanejamentoMarketingAplicado || seedPlanejamentoFelipeAdvogadoAplicado || seedTarefaNotebookBrenoAplicado || seedLevantamentoDepositoAplicado || seedCoBrandingAplicado || seedPropostaConfissoesAplicado || seedPropostaRoberioTelhadoAplicado || seedEnderecoRoberioTelhadoAplicado) save();
+const seedReclassificacaoRoberioExternoAplicado = MODO_J4 && seedReclassificacaoRoberioExternoV33();
+if (seedPainelAplicado || seedPropostasAplicado || seedRegistrosAplicado || seedPixAplicado || seedConfirmacoesAplicado || seedRealidadeAplicado || seedCarlosAplicado || seedMaterialPoliAplicado || seedEdicarlosAplicado || seedFinanceiroEdicarlosAplicado || seedPendenciaDepositoAplicado || seedSimplesNacionalAplicado || seedConfissaoWevertonAplicado || seedDividaRenatoAplicado || seedPendenciasFelipeRobsonAplicado || seedDistratoCalimerioAplicado || seedCorrecaoWevertonAplicado || seedPendenciaMarioAplicado || seedPendenciaJacksonAplicado || seedAtualizacaoRobsonAplicado || seedAtualizacaoFelipeAplicado || seedPendenciaGilmarAplicado || seedPendenciaHelioAplicado || seedPendenciaIsmaelAplicado || seedPendenciaCristianoAplicado || seedPlanejamentoMarketingAplicado || seedPlanejamentoFelipeAdvogadoAplicado || seedTarefaNotebookBrenoAplicado || seedLevantamentoDepositoAplicado || seedCoBrandingAplicado || seedPropostaConfissoesAplicado || seedPropostaRoberioTelhadoAplicado || seedEnderecoRoberioTelhadoAplicado || seedReclassificacaoRoberioExternoAplicado) save();
 
 function publicUser(u) {
   if (!u) return null;

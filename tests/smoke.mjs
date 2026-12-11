@@ -431,17 +431,31 @@ check('seed iCloud: Perdizes e Calimerio aprovadas, com valores preservados',
 check('seed iCloud: as outras 20 propostas não aprovadas/recusadas',
   naoAprovadasSeed.length === 20,
   JSON.stringify(propostasSeed.map((p) => [p.titulo, p.status])));
-check('seed V31: proposta Roberio telhado pendente com opções 40/60, sem obra/conta',
-  r.data.itens.filter((x) => x.seedId === 'proposta-roberio-telhado-robson'
-    && x.status === 'pendente' && x.clienteNome === 'Robson' && !!x.clienteId
-    && x.prestadorNome === 'Roberio Santos' && !!x.fornecedorId
-    && x.endereco === 'Rua Ouro Fino, número 538 — Parque Penha, São Paulo/SP, CEP 03738-150'
-    && x.bairro === 'Parque Penha' && x.cidade === 'São Paulo' && x.uf === 'SP' && x.cep === '03738-150'
-    && x.valorOpcao1 === 5600 && x.valorOpcao2 === 7500
-    && x.opcoes[0].entrada40 === 2240 && x.opcoes[0].saldo60 === 3360
-    && x.opcoes[1].entrada40 === 3000 && x.opcoes[1].saldo60 === 4500
-    && x.prazoEntregaDiasUteis === 15 && x.obraAprovada === false
-    && x.gerarContaReceber === false && x.gerarContaPagar === false).length === 1);
+check('seed V33: Roberio fora de Propostas da J4 (documentação externa)',
+  r.data.itens.filter((x) => x.seedId === 'proposta-roberio-telhado-robson').length === 0);
+r = await dono('/api/documentos');
+check('seed V33: documento Roberio preservado como documentação externa, fora dos indicadores/financeiro',
+  r.data.itens.filter((d) => d.seedId === 'documento-proposta-roberio-telhado-robson'
+    && d.tipo === 'documentacao_externa' && d.statusDocumento === 'externo'
+    && d.externo === true && d.foraIndicadoresJ4 === true && d.gerarFinanceiro === false
+    && !d.propostaId && !d.clienteId && !d.fornecedorId
+    && d.arquivoNome === 'proposta-roberio-telhado-robson.pdf'
+    && d.endereco.includes('Parque Penha, São Paulo/SP, CEP 03738-150')
+    && d.opcoes[0].valor === 5600 && d.opcoes[1].valor === 7500
+    && d.observacoes.includes('Não é proposta, oportunidade, obra ou receita da J4')).length === 1);
+r = await dono('/api/tarefas');
+check('seed V33: tarefa de acompanhamento Roberio/café em 17/12/2026',
+  r.data.itens.filter((t) => t.seedId === 'tarefa-acompanhar-roberio-cafe'
+    && t.status === 'pendente' && t.prazo === '2026-12-17'
+    && t.titulo.includes('cobrar o café') && t.externo === true
+    && t.foraIndicadoresJ4 === true && t.gerarFinanceiro === false).length === 1);
+r = await dono('/api/clientes');
+check('seed V33: Robson do telhado fora de Clientes da J4',
+  r.data.itens.filter((c) => c.seedId === 'cliente-robson-telhado-a-confirmar').length === 0);
+r = await dono('/api/fornecedores');
+check('seed V33: Roberio fora de Fornecedores da J4',
+  r.data.itens.filter((f) => f.seedId === 'fornecedor-roberio-santos').length === 0);
+r = await dono('/api/propostas');
 const vivazSeed = propostasSeed.find((p) => p.titulo === 'VIVAZ João de Lucca Prime Executivo');
 const celebrationSeed = propostasSeed.find((p) => p.titulo === 'Celebration Condomínios');
 check('seed iCloud: valores conhecidos preservados',
@@ -1739,6 +1753,8 @@ if (fs.existsSync(path.join(dataDir, 'db.json'))) {
   dadosAntigos.seedPropostaConfissoesV30 = false;
   dadosAntigos.seedPropostaRoberioTelhadoV31 = false;
   dadosAntigos.seedEnderecoRoberioTelhadoV32 = false;
+  dadosAntigos.seedReclassificacaoRoberioExternoV33 = false;
+  dadosAntigos.tarefas = dadosAntigos.tarefas.filter((t) => t.seedId !== 'tarefa-acompanhar-roberio-cafe');
   dadosAntigos.propostas = dadosAntigos.propostas.filter((x) => x.seedId !== 'proposta-roberio-telhado-robson');
   dadosAntigos.documentos = dadosAntigos.documentos.filter((x) => x.seedId !== 'documento-proposta-roberio-telhado-robson');
   dadosAntigos.clientes = dadosAntigos.clientes.filter((x) => x.seedId !== 'cliente-robson-telhado-a-confirmar');
@@ -1872,11 +1888,17 @@ if (fs.existsSync(path.join(dataDir, 'db.json'))) {
       && propostasReinicio.find((p) => p.seedId === 'proposta-icloud-rua-helena').valor === 102112.50
       && propostasReinicio.every((p) => p.valor > 0),
       JSON.stringify(propostasReinicio.map((p) => [p.titulo, p.status, p.valor])));
-    check('migrações V31+V32 criam proposta Roberio telhado uma vez no banco anterior, pendente e com endereço completo',
-      r.data.itens.filter((x) => x.seedId === 'proposta-roberio-telhado-robson'
-        && x.status === 'pendente' && x.opcoes.length === 2
-        && x.endereco.includes('Parque Penha, São Paulo/SP, CEP 03738-150') && x.cep === '03738-150'
-        && x.gerarContaReceber === false && x.gerarContaPagar === false).length === 1);
+    check('migrações V31+V32+V33: Roberio reclassificado externo no banco anterior, sem duplicar e fora de Propostas',
+      r.data.itens.filter((x) => x.seedId === 'proposta-roberio-telhado-robson').length === 0);
+    r = await dono2('/api/documentos');
+    check('migração V33: documento externo Roberio uma vez no banco anterior',
+      r.data.itens.filter((d) => d.seedId === 'documento-proposta-roberio-telhado-robson'
+        && d.tipo === 'documentacao_externa' && d.foraIndicadoresJ4 === true
+        && d.endereco.includes('Parque Penha, São Paulo/SP, CEP 03738-150')).length === 1);
+    r = await dono2('/api/tarefas');
+    check('migração V33: tarefa café Roberio uma vez no banco anterior',
+      r.data.itens.filter((t) => t.seedId === 'tarefa-acompanhar-roberio-cafe'
+        && t.prazo === '2026-12-17' && t.status === 'pendente').length === 1);
     r = await dono2('/api/obras');
     check('migração V3 cria obras Calimerio/MR uma vez no banco anterior',
       r.data.itens.filter((o) => o.seedId === 'obra-calimerio-reforma-dois-apartamentos').length === 1
