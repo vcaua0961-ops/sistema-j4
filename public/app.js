@@ -513,7 +513,7 @@ const MENU_GROUPS = [
 ];
 const SHORTCUT_PRIORITY = ['dashboard', 'obras', 'financeiro', 'diario', 'compras', 'propostas', 'tarefas', 'cronograma', 'crm', 'estoque'];
 const SHORT_LABELS = { dashboard: 'Painel', obras: 'Obras', diario: 'Diário', compras: 'Compras', financeiro: 'Financeiro', propostas: 'Propostas', tarefas: 'Tarefas', cronograma: 'Cronograma', crm: 'Comercial', estoque: 'Estoque' };
-const FIN_TITULOS = { menu: 'Financeiro', receber: 'Financeiro · Contas a receber', pagar: 'Financeiro · Contas a pagar', lancamentos: 'Financeiro · Lançamentos', fluxo: 'Financeiro · Fluxo de caixa', obras: 'Financeiro · Por obra', dre: 'Financeiro · DRE', bancos: 'Financeiro · Contas e conciliação', novo: 'Financeiro · Novo lançamento' };
+const FIN_TITULOS = { menu: 'Financeiro', receber: 'Financeiro · Contas a receber', pagar: 'Financeiro · Contas a pagar', lancamentos: 'Financeiro · Lançamentos', fluxo: 'Financeiro · Fluxo de caixa', obras: 'Financeiro · Por obra', dre: 'Financeiro · DRE', bancos: 'Financeiro · Contas e conciliação', diarias: 'Financeiro · Diárias quinzenais', novo: 'Financeiro · Novo lançamento' };
 
 let abas = [];
 let abaAtivaId = null;
@@ -1182,11 +1182,18 @@ function editConfig() {
       ['telefone', 'Telefone'], ['documento', 'Documento'], ['admissao', 'Admissão', 'date'],
       ['desligamento', 'Desligamento', 'date'], ['motivoDesligamento', 'Motivo do desligamento'],
       ['status', 'Status'], ['asoVencimento', 'ASO vence em', 'date'], ['nrVencimento', 'NR vence em', 'date'],
+      ['diariaPadrao', 'Diária padrão (R$)', 'number'], ['diariaMinima', 'Diária mínima (R$)', 'number'],
+      ['diariaMaxima', 'Diária máxima (R$)', 'number'], ['transportePadrao', 'Transporte por dia (R$)', 'number'],
+      ['cicloInicio', 'Início do ciclo quinzenal', 'date'], ['regimePagamento', 'Regime de pagamento'],
       ['avaliacao', 'Avaliação', 'textarea'], ['observacoes', 'Observações', 'textarea']] },
     presencas: { modulo: 'rh', titulo: 'Presença', campos: [
       ['nome', 'Funcionário'], ['data', 'Data', 'date'],
       ['status', 'Situação', 'select', [['presente', 'Presente'], ['falta', 'Falta'], ['atestado', 'Atestado'], ['folga', 'Folga']]],
-      ['obraId', 'Obra', 'obras-opcional'], ['observacoes', 'Observações', 'textarea']] },
+      ['obraId', 'Obra', 'obras-opcional'], ['funcao', 'Função no dia'], ['servico', 'Serviço executado'],
+      ['tipoRegistro', 'Tipo de registro', 'select', [['presenca', 'Presença'], ['diaria', 'Diária']]],
+      ['diariaValor', 'Diária (R$)', 'number'], ['transporteValor', 'Transporte (R$)', 'number'],
+      ['registradoPor', 'Registrado por'], ['pagamentoStatus', 'Pagamento', 'select', [['pendente', 'Pendente'], ['pago', 'Pago']]],
+      ['observacoes', 'Observações', 'textarea']] },
     rhDocumentos: { modulo: 'rh', titulo: 'Documento do funcionário', campos: [
       ['nome', 'Funcionário'], ['tipo', 'Tipo'], ['validade', 'Validade', 'date'],
       ['status', 'Status'], ['observacoes', 'Observações', 'textarea']] },
@@ -1888,8 +1895,9 @@ function faturamentoHtml(f) {
 }
 async function vFinanceiro() {
   await loadObras();
-  const [resumo, lanc, extrato, clientesFin, fornecedoresFin] = await Promise.all([
+  const [resumo, lanc, extrato, resumoDiariasFin, clientesFin, fornecedoresFin] = await Promise.all([
     api('/api/financeiro/resumo'), api('/api/lancamentos'), api('/api/financeiro/extrato'),
+    api('/api/diarias/resumo').catch(() => null),
     can('clientes') ? api('/api/clientes').catch(() => ({ itens: [] })) : Promise.resolve({ itens: [] }),
     can('fornecedores') ? api('/api/fornecedores').catch(() => ({ itens: [] })) : Promise.resolve({ itens: [] }),
   ]);
@@ -1944,6 +1952,7 @@ async function vFinanceiro() {
       ['obras', 'Por obra', String((resumo.porObra || []).length), 'resultado de cada obra'],
       ['dre', 'DRE', resumo.dre ? brl(resumo.dre.resultado) : '—', 'resultado e faturamento'],
       ['bancos', 'Contas e conciliação', String((resumo.contasBancarias || []).length), extratoPendentes ? `${extratoPendentes} do extrato a conciliar` : 'banco e extrato'],
+      ['diarias', 'Diárias quinzenais', resumoDiariasFin ? brl(resumoDiariasFin.totalGeral.pendente) : '—', resumoDiariasFin ? `${resumoDiariasFin.totalGeral.dias} dias · pendente` : 'escala e diárias'], 
     ].map(([tela, titulo, valor, sub]) => `<button type="button" class="fin-menu-item" data-fin-tela="${tela}">
       <span class="fin-item-texto"><strong>${titulo}</strong><small>${sub}</small></span>
       <span class="fin-item-valor">${valor}</span><span class="chevron" aria-hidden="true">${icon('avancar')}</span></button>`).join('')}
@@ -1966,6 +1975,16 @@ async function vFinanceiro() {
   <div class="cartao fin-total"><span>Total filtrado</span><strong>${brl(lancamentosFiltrados.reduce((soma, l) => soma + (['receita', 'aporte'].includes(l.tipo) ? Number(l.valor || 0) : -Math.abs(Number(l.valor || 0))), 0))}</strong></div>
   ${listaLanc(lancamentosFiltrados, 'Nenhum lançamento neste filtro.')}`,
 
+    diarias: () => `${cabecalho('Diárias quinzenais')}
+  ${resumoDiariasFin ? `<div class="cartao fin-total"><span>Total pendente de diárias</span><strong>${brl(resumoDiariasFin.totalGeral.pendente)}</strong></div>
+  ${detalhesHtml('Regra do pagamento', '<p class="texto-explicativo">Pagamento após os primeiros 15 dias e depois a cada 15 dias. O registro é feito pelo dono, não pelo funcionário. Diárias não geram conta a pagar automática.</p>')}
+  ${resumoDiariasFin.pessoas.map((pessoa) => `<div class="cartao"><h3>${esc(pessoa.nome)}</h3>
+    ${dadosLinhas([['Dias', `${pessoa.dias}`], ['Total', brl(pessoa.total)], ['Pago', brl(pessoa.pago)], ['Pendente', brl(pessoa.pendente)],
+      ['Próximo pagamento', pessoa.proximoPagamento ? fmtData(pessoa.proximoPagamento) : (pessoa.cicloAConfirmar ? 'A confirmar' : '—')]])}
+    ${pessoa.periodos.map((periodo) => dadosLinhas([[`${fmtData(periodo.inicio)} a ${fmtData(periodo.fim)}`, `${periodo.dias} dias · ${brl(periodo.total)} · pendente ${brl(periodo.pendente)} · pagamento ${fmtData(periodo.pagamentoEm)}`]])).join('')}
+  </div>`).join('') || '<div class="vazio">Nenhuma diária registrada.</div>'}
+  ${resumoDiariasFin.porObra.length ? `<div class="cartao"><h3>Por obra</h3>${dadosLinhas(resumoDiariasFin.porObra.map((o) => [`${o.obra} · ${o.dias} dias`, `${brl(o.total)} · pendente ${brl(o.pendente)}`]))}</div>` : ''}
+  <p class="muted">Para registrar um dia ou marcar um período como pago, use RH / Controle de funcionários.</p>` : '<div class="vazio">Resumo de diárias indisponível.</div>'}`,
     lancamento: () => {
       const l = lanc.itens.find((x) => x.id === financeiroLancamentoId);
       if (!l) return `${cabecalho('Lançamento')}<div class="vazio">Lançamento não encontrado.</div>`;
@@ -3305,14 +3324,52 @@ async function vPosvenda() {
 
 async function vRh() {
   await loadObras();
-  const [{ itens }, presencas, rhDocs] = await Promise.all([
+  const [{ itens }, presencas, rhDocs, resumoDiarias] = await Promise.all([
     api('/api/rh'), api('/api/presencas').catch(() => ({ itens: [] })), api('/api/rhDocumentos').catch(() => ({ itens: [] })),
+    api('/api/diarias/resumo').catch(() => null),
   ]);
   const hojeRh = new Date().toISOString().slice(0, 10);
   const em30Rh = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
+  const diarias = presencas.itens.filter((x) => x.tipoRegistro === 'diaria');
+  const fichasDiaria = itens.filter((i) => Number(i.diariaPadrao) > 0);
+  const resumo = resumoDiarias || { pessoas: [], porObra: [], totalGeral: { dias: 0, total: 0, pago: 0, pendente: 0 }, cicloAConfirmar: false };
+  const periodoHtml = (pessoa, periodo) => `<div class="cartao"><h3>${fmtData(periodo.inicio)} a ${fmtData(periodo.fim)}</h3>
+    ${dadosLinhas([['Dias trabalhados', `${periodo.dias}`], ['Diárias', brl(periodo.totalDiarias)],
+      ['Transporte', brl(periodo.totalTransporte)], ['Total do período', brl(periodo.total)],
+      ['Pago', brl(periodo.pago)], ['Pendente', brl(periodo.pendente)],
+      ['Pagamento', fmtData(periodo.pagamentoEm)],
+      ...Object.entries(periodo.obras || {}).map(([obra, valor]) => [`Obra · ${obra}`, brl(valor)])])}
+    ${periodo.pendente > 0 && can('rh', 'edit') ? `<button type="button" class="secundario" data-marcar-periodo-pago="${esc(pessoa.nome)}|${esc(periodo.inicio)}">Marcar período como pago</button>` : ''}
+  </div>`;
   content(`<h2>RH / Controle de funcionários</h2>
   ${detalhesHtml('Como funciona', '<p class="texto-explicativo">A presença do dia vem do diário enviado pelo encarregado. Aqui o RH mantém a ficha e a avaliação da equipe.</p>')}
-  ${can('rh', 'create') ? `<form class="cartao" id="f"><h3>Novo funcionário (ficha)</h3>
+  <section class="cartao"><h3>Escala e diárias · quinzenal</h3>
+    ${dadosLinhas([['Dias registrados', `${resumo.totalGeral.dias}`], ['Total acumulado', brl(resumo.totalGeral.total)],
+      ['Pago', brl(resumo.totalGeral.pago)], ['Pendente', brl(resumo.totalGeral.pendente)]])}
+    ${detalhesHtml('Regra do pagamento', '<p class="texto-explicativo">O registro do dia é feito pelo dono, não pelo funcionário. Pagamento após os primeiros 15 dias e depois a cada 15 dias. O início do ciclo fica na ficha de cada pessoa e aparece como a confirmar até o dono definir. Diárias não geram conta a pagar automática e não se misturam com dívidas antigas.</p>')}
+    ${resumo.cicloAConfirmar ? '<p class="muted">Início do ciclo quinzenal a confirmar para pelo menos uma pessoa.</p>' : ''}
+    ${resumo.pessoas.map((pessoa) => `<div class="cartao"><h3>${esc(pessoa.nome)}</h3>
+      ${dadosLinhas([['Função', esc(pessoa.cargo || '—')], ['Diária padrão', pessoa.diariaPadrao ? brl(pessoa.diariaPadrao) : '—'],
+        ['Transporte por dia', brl(pessoa.transportePadrao || 0)], ['Dias', `${pessoa.dias}`],
+        ['Total', brl(pessoa.total)], ['Pago', brl(pessoa.pago)], ['Pendente', brl(pessoa.pendente)],
+        ['Início do ciclo', pessoa.cicloInicio ? fmtData(pessoa.cicloInicio) : 'A confirmar'],
+        ['Próximo pagamento', pessoa.proximoPagamento ? fmtData(pessoa.proximoPagamento) : (pessoa.cicloAConfirmar ? 'A confirmar' : '—')]])}
+      ${pessoa.periodos.length ? `<div class="grade">${pessoa.periodos.map((periodo) => periodoHtml(pessoa, periodo)).join('')}</div>` : '<p class="muted">Nenhum dia registrado neste ciclo.</p>'}
+    </div>`).join('') || '<p class="muted">Nenhuma pessoa com diária cadastrada.</p>'}
+    ${resumo.porObra.length ? `<h3>Por obra</h3>${dadosLinhas(resumo.porObra.map((o) => [`${o.obra} · ${o.dias} dias`, `${brl(o.total)} · pendente ${brl(o.pendente)}`]))}` : ''}
+  </section>
+  ${can('rh', 'create') ? `<form class="cartao" id="fdiaria"><h3>Registrar dia trabalhado (diária)</h3>
+    <div class="linha"><label>Funcionário<select name="rhId" id="diariaRhId" required>${fichasDiaria.map((i) => `<option value="${esc(i.id)}" data-diaria="${Number(i.diariaPadrao || 0)}" data-transporte="${Number(i.transportePadrao || 20)}">${esc(i.nome)} — ${esc(i.cargo || '')}</option>`).join('')}</select></label>
+    <label>Data<input name="data" type="date" value="${hojeRh}" required></label></div>
+    <div class="linha"><label>Obra<select name="obraId" required><option value="">Selecione</option>${obraOptions()}</select></label>
+    <label>Função no dia<input name="funcao" placeholder="Ajudante, encanador, azulejista"></label></div>
+    <label>Serviço executado<input name="servico" placeholder="O que foi feito no dia"></label>
+    <div class="linha"><label>Diária (R$)<input name="diariaValor" id="diariaValor" type="number" step="0.01" min="0" inputmode="decimal" required></label>
+    <label>Transporte (R$)<input name="transporteValor" id="diariaTransporte" type="number" step="0.01" min="0" inputmode="decimal" value="20"></label></div>
+    <label>Registrado por<input name="registradoPor" value="${esc(me ? me.nome : 'dono')}" readonly></label>
+    <p class="muted">Registro feito pelo dono. O funcionário não registra os próprios dias.</p>
+    <button>Salvar diária</button></form>
+  <form class="cartao" id="f"><h3>Novo funcionário (ficha)</h3>
     <label>Nome<input name="nome" required></label>
     <div class="linha"><label>Cargo/função<input name="cargo" placeholder="Pedreiro, ajudante"></label>
     <label>Obra atual<select name="obraId"><option value="">—</option>${obraOptions()}</select></label></div>
@@ -3322,6 +3379,10 @@ async function vRh() {
     <label>Motivo do desligamento<input name="motivoDesligamento" placeholder="Pedido, término de obra"></label></div>
     <div class="linha"><label>ASO vence em<input name="asoVencimento" type="date"></label>
     <label>Treinamento NR vence em<input name="nrVencimento" type="date"></label></div>
+    <div class="linha"><label>Diária padrão (R$)<input name="diariaPadrao" type="number" step="0.01" min="0" inputmode="decimal"></label>
+    <label>Transporte por dia (R$)<input name="transportePadrao" type="number" step="0.01" min="0" inputmode="decimal"></label></div>
+    <div class="linha"><label>Início do ciclo quinzenal<input name="cicloInicio" type="date"></label>
+    <label>Regime de pagamento<input name="regimePagamento" value="quinzenal"></label></div>
     <label>Avaliação<textarea name="avaliacao" rows="2" placeholder="Execução, entendimento das tarefas, pontualidade"></textarea></label>
     <button>Salvar ficha</button></form>
   <form class="cartao" id="fpresenca"><h3>Registrar presença / falta</h3>
@@ -3338,8 +3399,15 @@ async function vRh() {
     <button>Salvar documento</button></form>` : ''}
   ${rhDocs.itens.filter((d) => d.validade && d.validade <= em30Rh).length ? `<div class="cartao alerta"><h3>Documentos vencendo/vencidos</h3>
     ${dadosLinhas(rhDocs.itens.filter((d) => d.validade && d.validade <= em30Rh).map((d) => [`${d.nome} — ${d.tipo}`, esc(fmtData(d.validade))]))}</div>` : ''}
-  ${presencas.itens.length ? `<h2>Presenças recentes</h2><div class="grade">
-    ${presencas.itens.slice(-12).reverse().map((x) => `<div class="cartao"><h3>${esc(x.nome)}</h3>
+  ${diarias.length ? `<h2>Diárias registradas</h2><div class="grade">
+    ${[...diarias].slice(-12).reverse().map((x) => `<div class="cartao"><h3>${esc(x.nome)}</h3>
+      ${dadosLinhas([['Data', fmtData(x.data)], x.obraId ? ['Obra', esc(obraNome(x.obraId))] : null,
+        x.funcao ? ['Função', esc(x.funcao)] : null, x.servico ? ['Serviço', esc(x.servico)] : null,
+        ['Diária', brl(x.diariaValor)], ['Transporte', brl(x.transporteValor)], ['Total do dia', brl(x.valorTotal ?? (Number(x.diariaValor || 0) + Number(x.transporteValor || 0)))],
+        x.registradoPor ? ['Registrado por', esc(x.registradoPor)] : null])}
+      <div class="chips"><span class="selo ${x.pagamentoStatus === 'pago' ? 'aprovada' : 'pendente'}">${x.pagamentoStatus === 'pago' ? 'Pago' : 'Pagamento pendente'}</span></div>${acoesRegistro('presencas', x)}</div>`).join('')}</div>` : ''}
+  ${presencas.itens.filter((x) => x.tipoRegistro !== 'diaria').length ? `<h2>Presenças recentes</h2><div class="grade">
+    ${presencas.itens.filter((x) => x.tipoRegistro !== 'diaria').slice(-12).reverse().map((x) => `<div class="cartao"><h3>${esc(x.nome)}</h3>
       ${dadosLinhas([['Data', fmtData(x.data)], x.obraId ? ['Obra', esc(obraNome(x.obraId))] : null])}
       <div class="chips"><span class="selo ${x.status === 'presente' ? 'aprovada' : x.status === 'falta' ? 'recusada' : 'pendente'}">${esc(rotuloStatus(x.status))}</span></div>${acoesRegistro('presencas', x)}</div>`).join('')}</div>` : ''}
   ${rhDocs.itens.length ? `<h2>Documentos da equipe</h2><div class="grade">
@@ -3357,8 +3425,14 @@ async function vRh() {
       i.motivoDesligamento ? ['Motivo', esc(i.motivoDesligamento)] : null,
       i.asoVencimento ? ['ASO vence', esc(fmtData(i.asoVencimento))] : null,
       i.nrVencimento ? ['NR vence', esc(fmtData(i.nrVencimento))] : null,
+      Number(i.diariaPadrao) > 0 ? ['Diária padrão', brl(i.diariaPadrao)] : null,
+      Number(i.diariaMinima) > 0 || Number(i.diariaMaxima) > 0 ? ['Faixa da diária', `${i.diariaMinima ? brl(i.diariaMinima) : '—'} a ${i.diariaMaxima ? brl(i.diariaMaxima) : '—'}`] : null,
+      Number(i.transportePadrao) > 0 ? ['Transporte por dia', brl(i.transportePadrao)] : null,
+      i.cicloInicio ? ['Início do ciclo', fmtData(i.cicloInicio)] : (Number(i.diariaPadrao) > 0 ? ['Início do ciclo', 'A confirmar'] : null),
+      i.regimePagamento ? ['Regime', esc(i.regimePagamento)] : null,
     ])}
     ${i.avaliacao ? descricaoHtml(i.avaliacao, 'Avaliação') : ''}
+    ${i.observacoes ? descricaoHtml(i.observacoes, 'Observações') : ''}
     ${can('rh', 'create') ? `<form class="avaliar" data-id="${i.id}"><label>Atualizar avaliação<textarea name="avaliacao" rows="2">${esc(i.avaliacao || '')}</textarea></label>
       <div class="linha"><label>Desligamento<input name="desligamento" type="date" value="${esc(i.desligamento || '')}"></label>
       <label>Motivo<input name="motivoDesligamento" value="${esc(i.motivoDesligamento || '')}"></label></div>
@@ -3369,6 +3443,43 @@ async function vRh() {
   if (f) f.onsubmit = async (e) => { e.preventDefault(); await api('/api/rh', { method: 'POST', body: formData(f) }); vRh(); };
   document.querySelectorAll('form.avaliar').forEach((form) => {
     form.onsubmit = async (e) => { e.preventDefault(); await api(`/api/rh/${form.dataset.id}`, { method: 'PATCH', body: formData(form) }); vRh(); };
+  });
+  const fdiaria = document.getElementById('fdiaria');
+  if (fdiaria) {
+    const selRh = fdiaria.querySelector('#diariaRhId');
+    const inputDiaria = fdiaria.querySelector('#diariaValor');
+    const inputTransporte = fdiaria.querySelector('#diariaTransporte');
+    const aplicarValoresFicha = () => {
+      const opt = selRh.options[selRh.selectedIndex];
+      if (!opt) return;
+      inputDiaria.value = opt.dataset.diaria || '';
+      inputTransporte.value = opt.dataset.transporte || '20';
+    };
+    if (selRh) { aplicarValoresFicha(); selRh.onchange = aplicarValoresFicha; }
+    fdiaria.onsubmit = async (e) => {
+      e.preventDefault();
+      const d = formData(fdiaria);
+      const ficha = itens.find((i) => i.id === d.rhId);
+      try {
+        await api('/api/presencas', { method: 'POST', body: { ...d, nome: ficha ? ficha.nome : '', tipoRegistro: 'diaria', status: 'presente' } });
+        showOk('Diária registrada.');
+        vRh();
+      } catch (err) { showError(err); }
+    };
+  }
+  document.querySelectorAll('[data-marcar-periodo-pago]').forEach((botao) => {
+    botao.onclick = async () => {
+      const [nome, inicio] = botao.dataset.marcarPeriodoPago.split('|');
+      const pessoa = (resumo.pessoas || []).find((p) => p.nome === nome);
+      const periodo = pessoa && pessoa.periodos.find((x) => x.inicio === inicio);
+      if (!periodo || !periodo.ids.length) return;
+      if (!confirm(`Marcar ${periodo.dias} diárias de ${nome} (${fmtData(periodo.inicio)} a ${fmtData(periodo.fim)}) como pagas, total ${brl(periodo.total)}?`)) return;
+      try {
+        for (const id of periodo.ids) await api(`/api/presencas/${id}`, { method: 'PATCH', body: { pagamentoStatus: 'pago' } });
+        showOk('Período marcado como pago.');
+        vRh();
+      } catch (err) { showError(err); }
+    };
   });
   const fpresenca = document.getElementById('fpresenca');
   if (fpresenca) fpresenca.onsubmit = async (e) => { e.preventDefault(); await api('/api/presencas', { method: 'POST', body: formData(fpresenca) }); vRh(); };

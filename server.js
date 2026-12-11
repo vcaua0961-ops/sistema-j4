@@ -106,6 +106,7 @@ function emptyTenantData() {
     seedPropostaRoberioTelhadoV31: false,
     seedEnderecoRoberioTelhadoV32: false,
     seedReclassificacaoRoberioExternoV33: false,
+    seedControleEscalaDiariasV34: false,
     realidadeFinanceira: null,
     permissoesCargos: null,
     idempotencia: {},
@@ -3338,6 +3339,195 @@ function seedEnderecoRoberioTelhadoV32() {
  * cobrar o café prometido em tom de brincadeira. Migração V33
  * idempotente, só J4. O PDF não é apagado.
  */
+/*
+ * Controle de escala/diárias (quinzenal), pedido pelo dono em 2026-12-11.
+ * Quem registra é o dono (ou a Poli a pedido do dono): o funcionário não
+ * registra os próprios dias, para não inflar a contagem. Pagamento após os
+ * primeiros 15 dias e depois a cada 15 dias; o início do ciclo é
+ * configurável na ficha de cada pessoa (cicloInicio) e fica pendente de
+ * confirmação enquanto vazio — sem inventar data de início nem primeiro
+ * pagamento. Diárias não geram conta a pagar automática nem se misturam
+ * com dívidas antigas/confissões.
+ */
+const somarDiasIso = (iso, dias) => {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + dias);
+  return d.toISOString().slice(0, 10);
+};
+function fichaDiariaDe(presenca) {
+  return db.rh.find((p) => presenca.rhId && p.id === presenca.rhId)
+    || db.rh.find((p) => String(p.nome || '').trim().toLowerCase() === String(presenca.nome || '').trim().toLowerCase())
+    || null;
+}
+function validarDiaria(body, itemExistente) {
+  const base = { ...(itemExistente || {}), ...body };
+  if (base.tipoRegistro !== 'diaria') return null;
+  if (!dataValida(base.data)) return 'Informe uma data válida para a diária.';
+  if (!base.obraId) return 'Informe a obra do dia trabalhado.';
+  if (!String(base.nome || '').trim()) return 'Informe: nome.';
+  const ficha = fichaDiariaDe(base);
+  const diaria = num(base.diariaValor);
+  if (!(diaria > 0)) return 'Informe o valor da diária do dia.';
+  if (ficha && num(ficha.diariaMinima) > 0 && diaria < num(ficha.diariaMinima)) return `Diária abaixo do mínimo da ficha (${ficha.diariaMinima}).`;
+  if (ficha && num(ficha.diariaMaxima) > 0 && diaria > num(ficha.diariaMaxima)) return `Diária acima do máximo da ficha (${ficha.diariaMaxima}).`;
+  if (num(base.transporteValor) < 0) return 'Transporte inválido.';
+  const duplicada = db.presencas.some((x) => x.id !== (itemExistente && itemExistente.id)
+    && x.tipoRegistro === 'diaria' && x.status === 'presente' && x.data === base.data
+    && (String(x.nome || '').trim().toLowerCase() === String(base.nome || '').trim().toLowerCase()
+      || (base.rhId && x.rhId === base.rhId)));
+  if (duplicada) return 'Já existe diária registrada para essa pessoa nessa data.';
+  return null;
+}
+function normalizarDiaria(body, user) {
+  if (body.tipoRegistro !== 'diaria') return;
+  const ficha = fichaDiariaDe(body);
+  if (!num(body.diariaValor) && ficha && num(ficha.diariaPadrao) > 0) body.diariaValor = ficha.diariaPadrao;
+  if (body.transporteValor === undefined || body.transporteValor === '' || body.transporteValor === null) {
+    body.transporteValor = ficha && num(ficha.transportePadrao) > 0 ? ficha.transportePadrao : 20;
+  }
+  if (!body.registradoPor) body.registradoPor = user ? user.nome : 'dono';
+  if (!body.pagamentoStatus) body.pagamentoStatus = 'pendente';
+  if (!body.status) body.status = 'presente';
+}
+function resumoDiarias() {
+  const diarias = db.presencas
+    .filter((p) => p.tipoRegistro === 'diaria' && p.status === 'presente' && dataValida(p.data))
+    .sort((a, b) => String(a.data).localeCompare(String(b.data)));
+  const pessoas = new Map();
+  const porObra = new Map();
+  for (const d of diarias) {
+    const ficha = fichaDiariaDe(d);
+    const chave = d.rhId || String(d.nome || '').trim().toLowerCase();
+    if (!pessoas.has(chave)) {
+      pessoas.set(chave, { rhId: ficha ? ficha.id : (d.rhId || ''), nome: ficha ? ficha.nome : d.nome,
+        cargo: ficha ? (ficha.cargo || '') : '', diariaPadrao: ficha ? num(ficha.diariaPadrao) : null,
+        transportePadrao: ficha ? num(ficha.transportePadrao) : 20,
+        cicloInicio: (ficha && ficha.cicloInicio) || '', cicloAConfirmar: !(ficha && ficha.cicloInicio),
+        periodos: new Map(), dias: 0, totalDiarias: 0, totalTransporte: 0, total: 0, pago: 0, pendente: 0 });
+    }
+    const pessoa = pessoas.get(chave);
+    const primeiraData = diarias.filter((x) => (x.rhId || String(x.nome || '').trim().toLowerCase()) === chave)
+      .map((x) => x.data).sort()[0];
+    const ancora = pessoa.cicloInicio || primeiraData;
+    const indice = Math.max(0, Math.floor(diasEntre(ancora, d.data) / 15));
+    const inicio = somarDiasIso(ancora, indice * 15);
+    const fim = somarDiasIso(inicio, 14);
+    if (!pessoa.periodos.has(inicio)) {
+      pessoa.periodos.set(inicio, { inicio, fim, pagamentoEm: somarDiasIso(fim, 1), dias: 0,
+        totalDiarias: 0, totalTransporte: 0, total: 0, pago: 0, pendente: 0, ids: [], obras: {} });
+    }
+    const periodo = pessoa.periodos.get(inicio);
+    const valorDiaria = round2(num(d.diariaValor));
+    const valorTransporte = round2(num(d.transporteValor));
+    const totalDia = round2(valorDiaria + valorTransporte);
+    periodo.dias += 1; periodo.totalDiarias = round2(periodo.totalDiarias + valorDiaria);
+    periodo.totalTransporte = round2(periodo.totalTransporte + valorTransporte);
+    periodo.total = round2(periodo.total + totalDia); periodo.ids.push(d.id);
+    if (d.pagamentoStatus === 'pago') periodo.pago = round2(periodo.pago + totalDia);
+    else periodo.pendente = round2(periodo.pendente + totalDia);
+    const obraNomePeriodo = (db.obras.find((o) => o.id === d.obraId) || {}).nome || 'Sem obra';
+    periodo.obras[obraNomePeriodo] = round2((periodo.obras[obraNomePeriodo] || 0) + totalDia);
+    pessoa.dias += 1; pessoa.totalDiarias = round2(pessoa.totalDiarias + valorDiaria);
+    pessoa.totalTransporte = round2(pessoa.totalTransporte + valorTransporte);
+    pessoa.total = round2(pessoa.total + totalDia);
+    if (d.pagamentoStatus === 'pago') pessoa.pago = round2(pessoa.pago + totalDia);
+    else pessoa.pendente = round2(pessoa.pendente + totalDia);
+    const chaveObra = d.obraId || '';
+    if (!porObra.has(chaveObra)) porObra.set(chaveObra, { obraId: chaveObra,
+      obra: (db.obras.find((o) => o.id === chaveObra) || {}).nome || 'Sem obra', dias: 0, total: 0, pendente: 0, pago: 0 });
+    const obraResumo = porObra.get(chaveObra);
+    obraResumo.dias += 1; obraResumo.total = round2(obraResumo.total + totalDia);
+    if (d.pagamentoStatus === 'pago') obraResumo.pago = round2(obraResumo.pago + totalDia);
+    else obraResumo.pendente = round2(obraResumo.pendente + totalDia);
+  }
+  const pessoasLista = [...pessoas.values()].map((pessoa) => {
+    const periodos = [...pessoa.periodos.values()].sort((a, b) => a.inicio.localeCompare(b.inicio));
+    const proximo = periodos.find((x) => x.pendente > 0);
+    return { ...pessoa, periodos,
+      proximoPagamento: proximo ? proximo.pagamentoEm : null,
+      proximoPagamentoAConfirmar: pessoa.cicloAConfirmar };
+  });
+  for (const ficha of db.rh.filter((p) => num(p.diariaPadrao) > 0)) {
+    if (pessoasLista.some((p) => p.rhId === ficha.id || String(p.nome || '').trim().toLowerCase() === String(ficha.nome || '').trim().toLowerCase())) continue;
+    pessoasLista.push({ rhId: ficha.id, nome: ficha.nome, cargo: ficha.cargo || '', diariaPadrao: num(ficha.diariaPadrao),
+      transportePadrao: num(ficha.transportePadrao) || 20, cicloInicio: ficha.cicloInicio || '',
+      cicloAConfirmar: !ficha.cicloInicio, periodos: [], dias: 0, totalDiarias: 0, totalTransporte: 0,
+      total: 0, pago: 0, pendente: 0, proximoPagamento: null, proximoPagamentoAConfirmar: !ficha.cicloInicio });
+  }
+  pessoasLista.sort((a, b) => String(a.nome).localeCompare(String(b.nome)));
+  const totalGeral = pessoasLista.reduce((a, p) => ({ dias: a.dias + p.dias,
+    total: round2(a.total + p.total), pago: round2(a.pago + p.pago), pendente: round2(a.pendente + p.pendente) }),
+    { dias: 0, total: 0, pago: 0, pendente: 0 });
+  return { pessoas: pessoasLista, porObra: [...porObra.values()].sort((a, b) => b.total - a.total),
+    totalGeral, regra: 'Pagamento após os primeiros 15 dias e depois a cada 15 dias. '
+      + 'O registro é feito pelo dono, não pelo funcionário. Diárias não geram conta a pagar automática.',
+    cicloAConfirmar: pessoasLista.some((p) => p.cicloAConfirmar) };
+}
+
+/*
+ * Controle de escala/diárias pedido pelo dono em 2026-12-11 (migração V34,
+ * idempotente, só J4). Erick (encanador/ajudante): diária R$ 150, podendo
+ * ser R$ 200 ou R$ 250 conforme obra/serviço quando fizer mais que
+ * ajudante. Breno (azulejista/pedreiro): diária R$ 300. Transporte
+ * R$ 20 por dia para cada um, quando trabalhar. Pagamento após os
+ * primeiros 15 dias e depois a cada 15 dias. Nenhuma presença passada é
+ * inventada: não há diária registrada, e o início do ciclo fica pendente
+ * de confirmação na ficha de cada um.
+ */
+function seedControleEscalaDiariasV34() {
+  if (db.seedControleEscalaDiariasV34) return false;
+  const fichas = [
+    { seedId: 'rh-erick-encanador-ajudante', nome: 'Erick', cargo: 'Encanador/ajudante',
+      diariaPadrao: 150, diariaMinima: 150, diariaMaxima: 250, transportePadrao: 20,
+      observacoes: 'Diária R$ 150,00, podendo ser R$ 200,00 ou R$ 250,00 conforme a obra/serviço, quando fizer mais que ajudante. Transporte R$ 20,00 por dia trabalhado.' },
+    { seedId: 'rh-breno-azulejista-pedreiro', nome: 'Breno', cargo: 'Azulejista/pedreiro',
+      diariaPadrao: 300, diariaMinima: 300, diariaMaxima: 300, transportePadrao: 20,
+      observacoes: 'Diária R$ 300,00. Transporte R$ 20,00 por dia trabalhado.' },
+  ];
+  for (const ficha of fichas) {
+    let pessoa = db.rh.find((p) => p.seedId === ficha.seedId)
+      || db.rh.find((p) => String(p.nome || '').trim().toLowerCase() === ficha.nome.toLowerCase());
+    if (!pessoa) {
+      pessoa = { id: uid(), seedId: ficha.seedId, nome: ficha.nome, obraId: '', telefone: '',
+        documento: '', salario: 0, admissao: '', desligamento: '', motivoDesligamento: '',
+        status: 'ativa', avaliacao: '', asoVencimento: '', nrVencimento: '',
+        criadoEm: now(), criadoPor: 'sistema' };
+      db.rh.push(pessoa);
+    }
+    Object.assign(pessoa, { seedId: pessoa.seedId || ficha.seedId, cargo: ficha.cargo,
+      diariaPadrao: ficha.diariaPadrao, diariaMinima: ficha.diariaMinima,
+      diariaMaxima: ficha.diariaMaxima, transportePadrao: ficha.transportePadrao,
+      cicloInicio: pessoa.cicloInicio || '', regimePagamento: 'quinzenal',
+      status: pessoa.status || 'ativa' });
+    if (!String(pessoa.observacoes || '').includes('Diária R$')) {
+      pessoa.observacoes = pessoa.observacoes
+        ? `${pessoa.observacoes} ${ficha.observacoes}` : ficha.observacoes;
+    }
+    if (!String(pessoa.observacoes || '').includes('Pagamento após os primeiros 15 dias')) {
+      pessoa.observacoes += ' Pagamento após os primeiros 15 dias e depois a cada 15 dias. '
+        + 'Início do ciclo quinzenal a confirmar pelo dono. Registro feito pelo dono, não pelo funcionário.';
+    }
+  }
+  let tarefa = db.tarefas.find((t) => t.seedId === 'tarefa-confirmar-ciclo-diarias');
+  if (!tarefa) {
+    tarefa = { id: uid(), seedId: 'tarefa-confirmar-ciclo-diarias', criadoEm: now(), criadoPor: 'sistema' };
+    db.tarefas.push(tarefa);
+  }
+  Object.assign(tarefa, {
+    titulo: 'Confirmar início do ciclo quinzenal de diárias (Erick e Breno)',
+    descricao: 'Sem data inventada: confirmar com o dono o dia de início do ciclo de 15 dias de cada um, '
+      + 'para o sistema calcular os períodos e as próximas datas de pagamento. Até lá, o ciclo aparece como a confirmar.',
+    responsavel: 'Marcolino', responsavelId: '', rhId: '', obraId: '',
+    prazo: '', prioridade: 'alta', status: 'pendente', categoria: 'rh',
+  });
+  db.seedControleEscalaDiariasV34 = true;
+  audit(null, 'seed.controle-escala-diarias-v34',
+    'Controle de escala/diárias criado: Erick R$ 150 (R$ 200 ou R$ 250 conforme obra/serviço) e '
+    + 'Breno R$ 300, transporte R$ 20 por dia, pagamento quinzenal após 15 dias. '
+    + 'Nenhuma presença passada registrada; início do ciclo a confirmar.');
+  return true;
+}
+
 function seedReclassificacaoRoberioExternoV33() {
   if (db.seedReclassificacaoRoberioExternoV33) return false;
   const proposta = db.propostas.find((x) => x.seedId === 'proposta-roberio-telhado-robson');
@@ -3460,7 +3650,8 @@ const seedPropostaConfissoesAplicado = MODO_J4 && seedPropostaConfissoesV30();
 const seedPropostaRoberioTelhadoAplicado = MODO_J4 && seedPropostaRoberioTelhadoV31();
 const seedEnderecoRoberioTelhadoAplicado = MODO_J4 && seedEnderecoRoberioTelhadoV32();
 const seedReclassificacaoRoberioExternoAplicado = MODO_J4 && seedReclassificacaoRoberioExternoV33();
-if (seedPainelAplicado || seedPropostasAplicado || seedRegistrosAplicado || seedPixAplicado || seedConfirmacoesAplicado || seedRealidadeAplicado || seedCarlosAplicado || seedMaterialPoliAplicado || seedEdicarlosAplicado || seedFinanceiroEdicarlosAplicado || seedPendenciaDepositoAplicado || seedSimplesNacionalAplicado || seedConfissaoWevertonAplicado || seedDividaRenatoAplicado || seedPendenciasFelipeRobsonAplicado || seedDistratoCalimerioAplicado || seedCorrecaoWevertonAplicado || seedPendenciaMarioAplicado || seedPendenciaJacksonAplicado || seedAtualizacaoRobsonAplicado || seedAtualizacaoFelipeAplicado || seedPendenciaGilmarAplicado || seedPendenciaHelioAplicado || seedPendenciaIsmaelAplicado || seedPendenciaCristianoAplicado || seedPlanejamentoMarketingAplicado || seedPlanejamentoFelipeAdvogadoAplicado || seedTarefaNotebookBrenoAplicado || seedLevantamentoDepositoAplicado || seedCoBrandingAplicado || seedPropostaConfissoesAplicado || seedPropostaRoberioTelhadoAplicado || seedEnderecoRoberioTelhadoAplicado || seedReclassificacaoRoberioExternoAplicado) save();
+const seedControleEscalaDiariasAplicado = MODO_J4 && seedControleEscalaDiariasV34();
+if (seedPainelAplicado || seedPropostasAplicado || seedRegistrosAplicado || seedPixAplicado || seedConfirmacoesAplicado || seedRealidadeAplicado || seedCarlosAplicado || seedMaterialPoliAplicado || seedEdicarlosAplicado || seedFinanceiroEdicarlosAplicado || seedPendenciaDepositoAplicado || seedSimplesNacionalAplicado || seedConfissaoWevertonAplicado || seedDividaRenatoAplicado || seedPendenciasFelipeRobsonAplicado || seedDistratoCalimerioAplicado || seedCorrecaoWevertonAplicado || seedPendenciaMarioAplicado || seedPendenciaJacksonAplicado || seedAtualizacaoRobsonAplicado || seedAtualizacaoFelipeAplicado || seedPendenciaGilmarAplicado || seedPendenciaHelioAplicado || seedPendenciaIsmaelAplicado || seedPendenciaCristianoAplicado || seedPlanejamentoMarketingAplicado || seedPlanejamentoFelipeAdvogadoAplicado || seedTarefaNotebookBrenoAplicado || seedLevantamentoDepositoAplicado || seedCoBrandingAplicado || seedPropostaConfissoesAplicado || seedPropostaRoberioTelhadoAplicado || seedEnderecoRoberioTelhadoAplicado || seedReclassificacaoRoberioExternoAplicado || seedControleEscalaDiariasAplicado) save();
 
 function publicUser(u) {
   if (!u) return null;
@@ -3584,6 +3775,7 @@ function redigirRegistro(user, colecao, item) {
   if (colecao === 'contratos' && (restrito || user.cargo === 'comercial')) { delete out.valor; delete out.valorOriginal; if (Array.isArray(out.aditivos)) out.aditivos = out.aditivos.map(({ valorImpacto, ...resto }) => resto); }
   if (colecao === 'medicoes' && restrito) { delete out.valor; delete out.valorBruto; delete out.valorLiquido; delete out.retencaoValor; delete out.impostosValor; delete out.descontosValor; }
   if (colecao === 'rh' && !podeVerSensivel(user, 'rh')) { delete out.salario; delete out.documento; delete out.avaliacao; }
+  if (colecao === 'presencas' && isRestricted(user)) { delete out.diariaValor; delete out.transporteValor; delete out.registradoPor; }
   if (colecao === 'rhDocumentos' && !podeVerSensivel(user, 'rh')) { delete out.numero; delete out.arquivo; }
   if (colecao === 'contasBancarias' && !podeVerSensivel(user, 'bancario')) { delete out.agencia; delete out.conta; delete out.saldoInicial; }
   if (colecao === 'lancamentos' && restrito) { delete out.valor; delete out.valorTotalParcelamento; }
@@ -3673,7 +3865,7 @@ const COLLECTIONS = {
   obras: { module: 'obras', fields: ['nome', 'clienteId', 'clienteNome', 'endereco', 'responsavel', 'status', 'dataInicio', 'dataPrevisao', 'orcamento', 'progresso', 'areaM2', 'observacoes'], numbers: ['orcamento', 'progresso', 'areaM2'] },
   compras: { module: 'compras', fields: ['obraId', 'etapa', 'item', 'quantidade', 'unidade', 'urgencia', 'observacoes', 'status', 'fornecedorId', 'fornecedorNome', 'valorEstimado', 'dataPedido', 'dataPrometida', 'dataEntrega'], numbers: ['quantidade', 'valorEstimado'] },
   lancamentos: { module: 'financeiro', fields: ['obraId', 'tipo', 'descricao', 'categoria', 'centroCusto', 'contaBancariaId', 'valor', 'competencia', 'vencimento', 'pagoEm', 'status', 'fornecedorId', 'clienteId', 'natureza', 'comportamento', 'recorrente', 'observacoes'], numbers: ['valor'] },
-  rh: { module: 'rh', fields: ['nome', 'cargo', 'obraId', 'telefone', 'documento', 'salario', 'admissao', 'desligamento', 'motivoDesligamento', 'status', 'avaliacao', 'asoVencimento', 'nrVencimento', 'observacoes'], numbers: ['salario'] },
+  rh: { module: 'rh', fields: ['nome', 'cargo', 'obraId', 'telefone', 'documento', 'salario', 'admissao', 'desligamento', 'motivoDesligamento', 'status', 'avaliacao', 'asoVencimento', 'nrVencimento', 'diariaPadrao', 'diariaMinima', 'diariaMaxima', 'transportePadrao', 'cicloInicio', 'regimePagamento', 'observacoes'], numbers: ['salario', 'diariaPadrao', 'diariaMinima', 'diariaMaxima', 'transportePadrao'] },
   estoque: { module: 'estoque', fields: ['nome', 'categoria', 'unidade', 'quantidade', 'estoqueMinimo', 'custoUnitario', 'obraId', 'local', 'observacoes'], numbers: ['quantidade', 'estoqueMinimo', 'custoUnitario'] },
   cotacoes: { module: 'cotacoes', fields: ['obraId', 'compraId', 'item', 'fornecedorId', 'fornecedorNome', 'valor', 'prazoDias', 'condicoes', 'status', 'observacoes'], numbers: ['valor', 'prazoDias'] },
   tarefas: { module: 'tarefas', fields: ['titulo', 'descricao', 'responsavel', 'obraId', 'prazo', 'prioridade', 'status'], numbers: [] },
@@ -3686,7 +3878,7 @@ const COLLECTIONS = {
   checklists: { module: 'qualidade', fields: ['obraId', 'titulo', 'tipo', 'data', 'responsavel', 'status', 'observacoes'], numbers: [] },
   pendencias: { module: 'qualidade', fields: ['obraId', 'checklistId', 'titulo', 'descricao', 'responsavel', 'prazo', 'prioridade', 'status'], numbers: [] },
   contasBancarias: { module: 'financeiro', fields: ['banco', 'agencia', 'conta', 'tipo', 'saldoInicial', 'observacoes'], numbers: ['saldoInicial'] },
-  presencas: { module: 'rh', fields: ['rhId', 'nome', 'obraId', 'data', 'status', 'observacoes'], numbers: [] },
+  presencas: { module: 'rh', fields: ['rhId', 'nome', 'obraId', 'data', 'status', 'funcao', 'servico', 'tipoRegistro', 'diariaValor', 'transporteValor', 'registradoPor', 'pagamentoStatus', 'observacoes'], numbers: ['diariaValor', 'transporteValor'] },
   rhDocumentos: { module: 'rh', fields: ['rhId', 'nome', 'tipo', 'validade', 'status', 'observacoes'], numbers: [] },
   assistencias: { module: 'posvenda', fields: ['obraId', 'clienteId', 'clienteNome', 'titulo', 'descricao', 'tipo', 'status', 'responsavel', 'prazo', 'slaHoras', 'nps', 'dataAbertura', 'dataConclusao', 'observacoes'], numbers: ['slaHoras', 'nps'] },
   metas: { module: 'financeiro', fields: ['mes', 'receitaMeta', 'margemMeta', 'caixaMeta', 'obrasMeta', 'observacoes'], numbers: ['receitaMeta', 'margemMeta', 'caixaMeta', 'obrasMeta'] },
@@ -5944,6 +6136,12 @@ async function handleApiInterno(req, res, url) {
     return sendJson(res, 201, { item: redigirRegistro(user, 'lancamentos', original), baixado: redigirRegistro(user, 'lancamentos', baixado) });
   }
 
+  /* Resumo quinzenal de escala/diárias: RH e Financeiro. */
+  if (parts[1] === 'diarias' && parts[2] === 'resumo' && method === 'GET') {
+    if (!podeVerSensivel(user, 'rh') && user.cargo !== 'dono') return fail(res, 403, 'Sem permissão para este módulo.');
+    return sendJson(res, 200, resumoDiarias());
+  }
+
   /* Coleções genéricas com permissão por módulo */
   const cfg = COLLECTIONS[parts[1]];
   if (cfg) {
@@ -5954,6 +6152,7 @@ async function handleApiInterno(req, res, url) {
       if (parts[1] === 'compras') itens = itens.map(compraLeadTime);
       if (parts[1] === 'documentos') itens = itens.filter((d) => !d.restrito || podeVerDocumentoRestrito(user)).map(documentoEnriquecido);
       if (parts[1] === 'medicoes') itens = itens.map((m) => ({ ...m, ...medicaoValores(m) }));
+      if (parts[1] === 'presencas') itens = itens.map((x) => ({ ...x, valorTotal: round2(num(x.diariaValor) + num(x.transporteValor)) }));
       if (parts[1] === 'fornecedores') {
         const desempenho = desempenhoFornecedores();
         itens = itens.map((f) => ({ ...f, desempenho: desempenho.find((d) => d.nome === f.nome) || null }));
@@ -5990,7 +6189,9 @@ async function handleApiInterno(req, res, url) {
           return sendJson(res, 200, { item: existente });
         }
       }
+      if (parts[1] === 'presencas') normalizarDiaria(body, user);
       const item = { id: uid(), ...pickFields(cfg, body), criadoEm: now(), criadoPor: user.nome };
+      if (parts[1] === 'presencas') { const erroDiaria = validarDiaria(body, null); if (erroDiaria) return fail(res, 400, erroDiaria); }
       if (parts[1] === 'obras' && Array.isArray(body.enderecos)) item.enderecos = body.enderecos.map((e) => str(e, 300)).filter(Boolean);
       if (parts[1] === 'obras') item.etapas = Array.isArray(body.etapas)
         ? body.etapas.filter((e) => e && e.nome).map((e) => ({ id: uid(), nome: str(e.nome, 160), percentual: Math.min(100, Math.max(0, num(e.percentual))), responsavel: str(e.responsavel, 120), dataInicio: str(e.dataInicio, 10), dataFim: str(e.dataFim, 10), status: str(e.status, 60) || 'em andamento', dependeDeId: str(e.dependeDeId, 80), dependeDeNome: str(e.dependeDeNome, 160) }))
@@ -6041,6 +6242,7 @@ async function handleApiInterno(req, res, url) {
       const refInvalida = validarReferenciasTenant(body);
       if (refInvalida) return fail(res, 400, `Referência não encontrada nesta empresa: ${refInvalida}.`);
       const changes = pickFields(cfg, body);
+      if (parts[1] === 'presencas') { const erroDiaria = validarDiaria({ ...item, ...changes }, item); if (erroDiaria) return fail(res, 400, erroDiaria); if (changes.tipoRegistro === 'diaria' || item.tipoRegistro === 'diaria') { if (!changes.registradoPor && !item.registradoPor) changes.registradoPor = user.nome; if (!changes.pagamentoStatus && !item.pagamentoStatus) changes.pagamentoStatus = 'pendente'; } }
       const obrigatorio = { propostas: 'titulo', clientes: 'nome', fornecedores: 'nome', obras: 'nome', compras: 'item', lancamentos: 'descricao', rh: 'nome', estoque: 'nome', cotacoes: 'item', tarefas: 'titulo', medicoes: 'titulo', documentos: 'titulo', orcamento: 'categoria', composicoes: 'nome', oportunidades: 'nome', contratos: 'titulo', checklists: 'titulo', pendencias: 'titulo', contasBancarias: 'banco', presencas: 'nome', rhDocumentos: 'tipo', assistencias: 'titulo', metas: 'mes' }[parts[1]];
       if (obrigatorio && changes[obrigatorio] !== undefined && !String(changes[obrigatorio]).trim()) return fail(res, 400, `Informe: ${obrigatorio}.`);
       if (changes.obraId && !canAccessObra(user, changes.obraId)) return fail(res, 403, 'Você só acessa as obras atribuídas a você.');

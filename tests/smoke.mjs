@@ -1212,6 +1212,60 @@ check('contrato com status de assinatura', r.status === 201 && r.data.item.statu
 
 r = await dono('/api/presencas', { method: 'POST', body: { nome: 'Funcionário Teste', obraId: obraA.id, data: hoje, status: 'falta' } });
 check('presença/falta registrada', r.status === 201 && r.data.item.status === 'falta');
+
+// Escala/diárias quinzenais (V34): registro pelo dono, sem inventar presença
+r = await dono('/api/rh');
+const erick = r.data.itens.find((x) => x.nome === 'Erick');
+const brenoRh = r.data.itens.find((x) => x.nome === 'Breno');
+check('seed V34: fichas de diária de Erick e Breno, sem ciclo inventado',
+  !!erick && erick.cargo === 'Encanador/ajudante' && erick.diariaPadrao === 150 && erick.diariaMinima === 150
+  && erick.diariaMaxima === 250 && erick.transportePadrao === 20 && erick.regimePagamento === 'quinzenal'
+  && !erick.cicloInicio
+  && !!brenoRh && brenoRh.cargo === 'Azulejista/pedreiro' && brenoRh.diariaPadrao === 300
+  && brenoRh.diariaMinima === 300 && brenoRh.diariaMaxima === 300 && brenoRh.transportePadrao === 20
+  && !brenoRh.cicloInicio, JSON.stringify(r.data.itens.map((x) => [x.nome, x.diariaPadrao, x.cicloInicio])));
+r = await dono('/api/diarias/resumo');
+check('resumo de diárias: Erick e Breno sem dias, ciclo a confirmar, sem conta a pagar',
+  r.data.cicloAConfirmar === true && r.data.totalGeral.dias === 0 && r.data.totalGeral.total === 0
+  && r.data.pessoas.filter((x) => ['Erick', 'Breno'].includes(x.nome)).length === 2
+  && r.data.pessoas.every((x) => x.cicloAConfirmar === true && x.proximoPagamento === null), JSON.stringify(r.data));
+r = await dono('/api/presencas', { method: 'POST', body: { rhId: erick.id, nome: 'Erick', obraId: obraA.id, data: hoje, tipoRegistro: 'diaria', funcao: 'Ajudante', servico: 'Apoio na obra', diariaValor: 150, transporteValor: 20 } });
+check('diária do Erick registrada pelo dono, com total do dia e pagamento pendente',
+  r.status === 201 && r.data.item.tipoRegistro === 'diaria' && r.data.item.status === 'presente'
+  && r.data.item.diariaValor === 150 && r.data.item.transporteValor === 20
+  && r.data.item.registradoPor === 'Dono Teste' && r.data.item.pagamentoStatus === 'pendente', JSON.stringify(r.data));
+const diariaErickId = r.data.item.id;
+r = await dono('/api/presencas', { method: 'POST', body: { rhId: erick.id, nome: 'Erick', obraId: obraA.id, data: hoje, tipoRegistro: 'diaria', diariaValor: 150, transporteValor: 20 } });
+check('diária duplicada no mesmo dia é recusada', r.status === 400, JSON.stringify(r.data));
+r = await dono('/api/presencas', { method: 'POST', body: { rhId: erick.id, nome: 'Erick', obraId: obraA.id, data: hoje, tipoRegistro: 'diaria', diariaValor: 300, transporteValor: 20 } });
+check('diária acima do máximo da ficha do Erick é recusada', r.status === 400, JSON.stringify(r.data));
+r = await dono('/api/presencas', { method: 'POST', body: { rhId: brenoRh.id, nome: 'Breno', obraId: obraA.id, data: hoje, tipoRegistro: 'diaria', funcao: 'Azulejista', diariaValor: 300, transporteValor: 20 } });
+check('diária do Breno registrada com valores da ficha', r.status === 201 && r.data.item.diariaValor === 300 && r.data.item.transporteValor === 20, JSON.stringify(r.data));
+r = await dono('/api/diarias/resumo');
+const resumoErick = r.data.pessoas.find((x) => x.nome === 'Erick');
+const resumoBreno = r.data.pessoas.find((x) => x.nome === 'Breno');
+check('resumo quinzenal: 1 dia cada, totais e pendente por pessoa e por obra',
+  resumoErick && resumoErick.dias === 1 && resumoErick.total === 170 && resumoErick.pendente === 170 && resumoErick.pago === 0
+  && resumoErick.periodos.length === 1 && resumoErick.periodos[0].dias === 1 && resumoErick.periodos[0].total === 170
+  && resumoBreno && resumoBreno.dias === 1 && resumoBreno.total === 320 && resumoBreno.pendente === 320
+  && r.data.totalGeral.dias === 2 && r.data.totalGeral.total === 490 && r.data.totalGeral.pendente === 490
+  && r.data.porObra.length === 1 && r.data.porObra[0].dias === 2 && r.data.porObra[0].total === 490, JSON.stringify(r.data));
+r = await dono('/api/lancamentos');
+check('diárias não geram conta a pagar automática',
+  !r.data.itens.some((l) => String(l.descricao || '').toLowerCase().includes('diária')
+    || String(l.seedId || '').includes('diaria')), JSON.stringify(r.data.itens.map((l) => l.descricao)));
+r = await dono(`/api/presencas/${diariaErickId}`, { method: 'PATCH', body: { pagamentoStatus: 'pago' } });
+check('diária marcada como paga', r.status === 200 && r.data.item.pagamentoStatus === 'pago', JSON.stringify(r.data));
+r = await dono('/api/diarias/resumo');
+check('resumo após pagamento: Erick pago, Breno pendente',
+  r.data.pessoas.find((x) => x.nome === 'Erick').pago === 170
+  && r.data.pessoas.find((x) => x.nome === 'Erick').pendente === 0
+  && r.data.totalGeral.pago === 170 && r.data.totalGeral.pendente === 320, JSON.stringify(r.data));
+r = await encarregado('/api/diarias/resumo');
+check('encarregado sem acesso ao resumo de diárias (403)', r.status === 403);
+r = await dono('/api/tarefas');
+check('tarefa de confirmação do início do ciclo criada uma vez',
+  r.data.itens.filter((t) => t.seedId === 'tarefa-confirmar-ciclo-diarias' && t.status === 'pendente' && !t.prazo).length === 1);
 r = await dono('/api/rhDocumentos', { method: 'POST', body: { nome: 'Funcionário Teste', tipo: 'ASO', validade: em10dias } });
 check('documento RH com vencimento', r.status === 201);
 
@@ -2043,6 +2097,15 @@ if (fs.existsSync(path.join(dataDir, 'db.json'))) {
       r.data.itens.filter((t) => t.seedId === 'tarefa-arrumar-notebook-breno'
         && t.titulo === 'Arrumar notebook' && t.responsavel === 'Breno'
         && t.status === 'pendente' && !t.prazo).length === 1);
+    r = await dono2('/api/rh');
+    check('migração V34 cria fichas de diária de Erick e Breno uma vez no banco anterior, sem dias inventados',
+      r.data.itens.filter((x) => x.seedId === 'rh-erick-encanador-ajudante' && x.diariaPadrao === 150 && x.diariaMaxima === 250).length === 1
+      && r.data.itens.filter((x) => x.seedId === 'rh-breno-azulejista-pedreiro' && x.diariaPadrao === 300).length === 1);
+    r = await dono2('/api/diarias/resumo');
+    check('migração V34 no banco anterior: fichas sem duplicar, diárias do teste preservadas e ciclo a confirmar',
+      r.data.cicloAConfirmar === true && r.data.totalGeral.dias === 2 && r.data.totalGeral.total === 490
+      && r.data.totalGeral.pago === 170 && r.data.totalGeral.pendente === 320
+      && r.data.pessoas.filter((x) => ['Erick', 'Breno'].includes(x.nome)).length === 2);
     r = await dono2('/api/compras');
     const comprasDepositoMigracao = r.data.itens.filter((c) => String(c.seedId || '').startsWith('compra-deposito-'));
     check('migração V28 quantifica/custa o que falta no Depósito uma vez, sem duplicar compras',

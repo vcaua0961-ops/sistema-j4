@@ -85,6 +85,12 @@ permissões por módulo e obras de cada um.
   forma neutra.
 - **RH:** ficha do funcionário, obra atual e avaliação da equipe (a presença do
   dia vem do diário do encarregado).
+- **Escala e diárias (quinzenal):** registro do dia feito pelo dono, não pelo
+  funcionário, com data, pessoa, obra, função/serviço, valor da diária e
+  transporte; acúmulo por período de 15 dias por pessoa e obra, com dias,
+  totais, pago/pendente e próxima data de pagamento. O início do ciclo é
+  configurável na ficha e fica a confirmar até o dono definir. Diárias não
+  geram conta a pagar automática.
 - **Editar tudo no sistema:** praticamente todo registro (lançamento, obra,
   etapa, proposta, cliente, fornecedor, compra, estoque, cotação, tarefa,
   medição, documento, orçamento, composição, CRM, contrato, checklist,
