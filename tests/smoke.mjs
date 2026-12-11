@@ -973,8 +973,44 @@ r = await dono(`/api/obras/${obraA.id}/etapas`, { method: 'POST', body: { nome: 
 const etapaTempId = r.data.item.id;
 r = await dono(`/api/obras/${obraA.id}/etapas/${etapaTempId}`, { method: 'PATCH', body: { nome: 'Etapa temporária editada', percentual: 55 } });
 check('etapa editável', r.status === 200 && r.data.item.percentual === 55);
+r = await dono('/api/obras');
+const obraAposEtapa = r.data.itens.find((o) => o.id === obraA.id);
+const etapasApos = obraAposEtapa.etapas || [];
+const mediaEtapas = Math.round(etapasApos.reduce((a, e) => a + Number(e.percentual || 0), 0) / Math.max(1, etapasApos.length));
+check('editar etapa atualiza o mesmo registro, sem duplicar, e recalcula o progresso da obra',
+  etapasApos.filter((e) => e.id === etapaTempId).length === 1
+  && etapasApos.find((e) => e.id === etapaTempId).nome === 'Etapa temporária editada'
+  && etapasApos.find((e) => e.id === etapaTempId).percentual === 55
+  && obraAposEtapa.progresso === mediaEtapas, JSON.stringify(obraAposEtapa));
+r = await dono('/api/cronograma');
+const itemCron = r.data.itens.find((i) => i.etapaId === etapaTempId);
+check('cronograma mostra o percentual atualizado da etapa editada',
+  !!itemCron && itemCron.percentual === 55 && itemCron.nome === 'Etapa temporária editada', JSON.stringify(r.data.itens.map((i) => [i.nome, i.percentual])));
 r = await dono(`/api/obras/${obraA.id}/etapas/${etapaTempId}`, { method: 'DELETE' });
 check('etapa excluível', r.status === 200);
+
+// Auditoria de edição (capturas): salvar atualiza o mesmo registro, sem duplicar.
+const edicaoSpecs = [
+  ['tarefas', { titulo: 'Tarefa edição auditoria', obraId: obraA.id }, { titulo: 'Tarefa edição auditoria editada' }, 'titulo'],
+  ['compras', { item: 'Compra edição auditoria', obraId: obraA.id }, { item: 'Compra edição auditoria editada' }, 'item'],
+  ['propostas', { titulo: 'Proposta edição auditoria' }, { titulo: 'Proposta edição auditoria editada' }, 'titulo'],
+  ['fornecedores', { nome: 'Fornecedor edição auditoria' }, { nome: 'Fornecedor edição auditoria editado' }, 'nome'],
+  ['contratos', { titulo: 'Contrato edição auditoria', parteNome: 'Parte Teste', obraId: obraA.id }, { titulo: 'Contrato edição auditoria editado' }, 'titulo'],
+  ['rh', { nome: 'Funcionário edição auditoria' }, { nome: 'Funcionário edição auditoria editado' }, 'nome'],
+  ['documentos', { titulo: 'Documento edição auditoria', obraId: obraA.id }, { titulo: 'Documento edição auditoria editado' }, 'titulo'],
+  ['lancamentos', { descricao: 'Lançamento edição auditoria', tipo: 'despesa', valor: 10, vencimento: new Date().toISOString().slice(0, 10), status: 'pendente' }, { descricao: 'Lançamento edição auditoria editado', valor: 12 }, 'descricao'],
+];
+for (const [colecao, criar, editar, campoChave] of edicaoSpecs) {
+  r = await dono(`/api/${colecao}`, { method: 'POST', body: criar });
+  check(`auditoria edição: ${colecao} criado para editar`, r.status === 201, JSON.stringify(r.data));
+  const idEdit = r.data.item.id;
+  r = await dono(`/api/${colecao}/${idEdit}`, { method: 'PATCH', body: editar });
+  check(`auditoria edição: ${colecao} salva no mesmo registro`, r.status === 200 && r.data.item.id === idEdit && r.data.item[campoChave] === editar[campoChave], JSON.stringify(r.data));
+  r = await dono(`/api/${colecao}`);
+  check(`auditoria edição: ${colecao} sem duplicata após salvar`, r.data.itens.filter((x) => x.id === idEdit).length === 1 && r.data.itens.filter((x) => x[campoChave] === editar[campoChave]).length === 1, JSON.stringify(r.data.itens.map((x) => x[campoChave])));
+  r = await dono(`/api/${colecao}/${idEdit}`, { method: 'DELETE' });
+  check(`auditoria edição: ${colecao} de teste excluído`, r.status === 200, JSON.stringify(r.data));
+}
 r = await dono('/api/metas', { method: 'POST', body: { mes: '2099-01', receitaMeta: 1000 } });
 const metaTempId = r.data.item.id;
 r = await dono('/api/metas', { method: 'POST', body: { mes: '2099-01', receitaMeta: 2000 } });
@@ -1261,6 +1297,35 @@ check('resumo após pagamento: Erick pago, Breno pendente',
   r.data.pessoas.find((x) => x.nome === 'Erick').pago === 170
   && r.data.pessoas.find((x) => x.nome === 'Erick').pendente === 0
   && r.data.totalGeral.pago === 170 && r.data.totalGeral.pendente === 320, JSON.stringify(r.data));
+
+// Presença pelo seletor da ficha (capturas): falta com rhId/obra não vira diária nem conta a pagar.
+const amanha = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
+r = await dono('/api/presencas', { method: 'POST', body: { rhId: erick.id, nome: 'Erick', obraId: obraA.id, data: amanha, status: 'falta', tipoRegistro: 'presenca', diariaValor: 0, transporteValor: 0 } });
+check('falta registrada pelo seletor da ficha, com obra e sem diária',
+  r.status === 201 && r.data.item.tipoRegistro === 'presenca' && r.data.item.status === 'falta'
+  && r.data.item.rhId === erick.id && r.data.item.obraId === obraA.id && Number(r.data.item.diariaValor || 0) === 0, JSON.stringify(r.data));
+r = await dono('/api/diarias/resumo');
+check('falta não entra no resumo quinzenal de diárias',
+  r.data.totalGeral.dias === 2 && r.data.totalGeral.total === 490, JSON.stringify(r.data));
+r = await dono('/api/presencas');
+const faltaErick = r.data.itens.find((x) => x.rhId === erick.id && x.data === amanha && x.status === 'falta');
+check('falta registrada com total do dia zerado, sem virar diária',
+  !!faltaErick && faltaErick.tipoRegistro === 'presenca' && Number(faltaErick.valorTotal || 0) === 0, JSON.stringify(faltaErick));
+
+// Auditoria de front-end (capturas): o editor abre preenchido e visível, o
+// seletor de presença é um <select> da ficha e o cronograma não renderiza
+// "a" solto nem "0% feito" para tarefa.
+const appJs = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public', 'app.js'), 'utf8');
+check('front-end: editor não é recolhido como "Novo registro"',
+  appJs.includes("if (form.id === 'form-editor') return;"));
+check('front-end: presença usa seletor da ficha com diária e transporte',
+  appJs.includes('<select name="rhId" id="presencaRhId"') && appJs.includes('id="presencaDiaria"') && appJs.includes('id="presencaTransporte"'));
+check('front-end: cronograma sem "a" solto entre datas vazias',
+  !appJs.includes("fmtData(i.dataInicio || '')} a ${esc(fmtData(i.dataFim"));
+check('front-end: cronograma mostra status da tarefa, não "0% feito"',
+  appJs.includes("rotuloStatus(i.status)") && !/strong>\$\{i\.percentual\}% feito/.test(appJs.split('vCronograma')[1].split('async function vQualidade')[0]));
+check('front-end: reabrir Editar recarrega os valores atuais do servidor',
+  appJs.includes("if (existente.tipo === 'editor') existente.rendered = false;"));
 r = await encarregado('/api/diarias/resumo');
 check('encarregado sem acesso ao resumo de diárias (403)', r.status === 403);
 r = await dono('/api/tarefas');

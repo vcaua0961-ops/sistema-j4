@@ -127,6 +127,8 @@ const can = (m, level = 'view') => {
   return !!matriz[level];
 };
 const fmtData = (v) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || '')); return m ? `${m[3]}/${m[2]}/${m[1]}` : String(v || ''); };
+/* Período sem "a" solto: duas datas, uma só, ou "Sem datas" quando não há nenhuma. */
+const periodoTexto = (inicio, fim) => { const a = fmtData(inicio || ''); const b = fmtData(fim || ''); if (a && b) return `${a} a ${b}`; return a || b || 'Sem datas'; };
 const fmtNumero = (v, casas = 2) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas });
 
 async function api(path, opts = {}) {
@@ -571,6 +573,9 @@ function criarAba(def, ativar = true) {
     if (def.titulo) existente.titulo = def.titulo;
     if (def.item) existente.item = def.item;
     if (def.params && JSON.stringify(def.params) !== JSON.stringify(existente.params || {})) { existente.params = def.params; existente.rendered = false; }
+    /* Reabrir Editar sempre recarrega os valores atuais do servidor: sem
+     * isso, uma aba de editor já renderizada exibia o formulário antigo. */
+    if (existente.tipo === 'editor') existente.rendered = false;
     if (ativar) ativarAba(existente.id);
     return existente;
   }
@@ -946,6 +951,9 @@ const content = (html) => {
   if (!el) return;
   el.innerHTML = html;
   el.querySelectorAll(':scope > form.cartao').forEach((form) => {
+    /* O formulário do editor nunca é "novo registro": ele abre preenchido e
+     * visível. Recolher aqui escondia os valores atrás de "Novo registro". */
+    if (form.id === 'form-editor') return;
     const titulo = (form.querySelector('h3') || {}).textContent || 'Novo registro';
     const details = document.createElement('details');
     details.className = 'novo-details';
@@ -1303,18 +1311,23 @@ function abrirEditor(colecao, item) {
     titulo: `Editar · ${String(nome).slice(0, 42)}`, params: { colecao, itemId: item.id, obraId: item.obraId || null }, item });
 }
 async function carregarItemEditor(aba) {
-  if (aba.item) return aba.item;
+  /* Editar sempre lê o valor atual do servidor: a cópia guardada na aba pode
+   * estar desatualizada (edição feita em outra aba, slider, diário ou RDO).
+   * Se a leitura falhar, usa a cópia guardada em vez de abrir em branco. */
   const { colecao, itemId, obraId } = aba.params;
-  if (colecao === 'etapas') {
-    await loadObras();
-    const obra = obrasCache.find((o) => o.id === obraId) || obrasCache.find((o) => (o.etapas || []).some((e) => e.id === itemId));
-    const etapa = obra && (obra.etapas || []).find((e) => e.id === itemId);
-    if (etapa) aba.item = { ...etapa, obraId: obra.id };
+  try {
+    if (colecao === 'etapas') {
+      await loadObras();
+      const obra = obrasCache.find((o) => o.id === obraId) || obrasCache.find((o) => (o.etapas || []).some((e) => e.id === itemId));
+      const etapa = obra && (obra.etapas || []).find((e) => e.id === itemId);
+      if (etapa) aba.item = { ...etapa, obraId: obra.id };
+      return aba.item;
+    }
+    const dados = await api(`/api/${colecao}`);
+    const fresco = (dados.itens || []).find((i) => i.id === itemId) || null;
+    if (fresco) aba.item = fresco;
     return aba.item;
-  }
-  const dados = await api(`/api/${colecao}`);
-  aba.item = (dados.itens || []).find((i) => i.id === itemId) || null;
-  return aba.item;
+  } catch { return aba.item || null; }
 }
 async function renderizarEditorAba(aba) {
   const colecao = aba.params.colecao;
@@ -1348,6 +1361,7 @@ async function renderizarEditorAba(aba) {
   content(`<div class="fin-cabecalho">
     <button type="button" class="fin-voltar" id="editor-voltar">${icon('voltar')} Voltar</button>
     <h2>Editar ${esc(cfg.titulo.toLowerCase())}</h2></div>
+  ${colecao === 'etapas' ? `<p class="muted">Obra: ${esc(obraNome(item.obraId))}</p>` : ''}
   <form class="cartao" id="form-editor">${secoes.join('')}${arquivoHtml}
     <div class="linha acoes-fixas"><button type="submit">Salvar</button>
     <button type="button" class="secundario" id="editor-cancelar">Cancelar</button></div></form>`);
@@ -1439,7 +1453,7 @@ document.addEventListener('click', (e) => {
   if (btnEditar) {
     const [colecao, id] = btnEditar.dataset.editar.split(/:(.+)/).filter(Boolean);
     const item = registrosEditaveis.get(`${colecao}:${id}`);
-    if (item) abrirEditor(colecao, item).catch(showError);
+    if (item) { try { abrirEditor(colecao, item); } catch (err) { showError(err); } }
     return;
   }
   const btnExcluir = e.target.closest('button[data-excluir-registro]');
@@ -1572,8 +1586,8 @@ async function vObras() {
     return `<div class="cartao"><h3>${esc(o.nome)}</h3>
     ${dadosLinhas([['Cliente', esc(o.clienteNome || '—')], ['Endereço', esc(o.endereco || '—')]])}${linhaOrcamentoObra(o)}${dadosLinhas([o.responsavel ? ['Responsável', esc(o.responsavel)] : null, o.status ? ['Status', esc(o.status)] : null])}${descricaoHtml(o.observacoes)}
     <div class="barra"><div style="width:${prog}%"></div></div><p class="valor-rotulo"><strong>${prog}%</strong> concluído</p>
-    ${(o.etapas || []).map((e) => `<div class="linha"><span>${esc(e.nome)} — <strong>${e.percentual}%</strong>${e.dataInicio || e.dataFim ? `<br><span class="muted">${esc(fmtData(e.dataInicio || ''))} a ${esc(fmtData(e.dataFim || ''))}</span>` : ''}</span>
-      ${can('obras', 'edit') ? `<input type="range" min="0" max="100" value="${e.percentual}" data-etapa="${e.id}" data-obra="${o.id}">` : ''}</div>${acoesEtapa(o, e)}`).join('')}
+    ${(o.etapas || []).map((e) => `<div class="linha"><span>${esc(e.nome)} — <strong>${Number(e.percentual || 0)}%</strong>${e.dataInicio || e.dataFim ? `<br><span class="muted">${esc(periodoTexto(e.dataInicio, e.dataFim))}</span>` : ''}</span>
+      ${can('obras', 'edit') ? `<input type="range" min="0" max="100" value="${Number(e.percentual || 0)}" data-etapa="${e.id}" data-obra="${o.id}">` : ''}</div>${acoesEtapa(o, e)}`).join('')}
     <button class="secundario" data-detalhe="${o.id}">Ver detalhe da obra</button>
     ${acoesRegistro('obras', o)}
     ${can('obras', 'create') ? `<form class="nova-etapa" data-obra="${o.id}"><input name="nome" placeholder="Nova etapa do escopo" required>
@@ -1642,7 +1656,7 @@ async function vDiario() {
   const etapaSel = document.getElementById('etapaSel');
   const fillEtapas = () => {
     const obra = obrasCache.find((o) => o.id === obraSel.value);
-    etapaSel.innerHTML = '<option value="">— sem etapa —</option>' + ((obra && obra.etapas) || []).map((e) => `<option value="${e.id}">${esc(e.nome)} (${e.percentual}%)</option>`).join('');
+    etapaSel.innerHTML = '<option value="">— sem etapa —</option>' + ((obra && obra.etapas) || []).map((e) => `<option value="${e.id}">${esc(e.nome)} (${Number(e.percentual || 0)}%)</option>`).join('');
   };
   if (obraSel) { fillEtapas(); obraSel.onchange = fillEtapas; }
   const f = document.getElementById('f');
@@ -2849,12 +2863,12 @@ async function vObraDetalhe() {
   </div>
   <h2>Etapas e cronograma</h2><div class="grade">
     ${(obra.etapas || []).map((e) => `<div class="cartao"><h3>${esc(e.nome)}</h3>
-      <div class="barra"><div style="width:${e.percentual}%"></div></div>
-      <div class="valor">${e.percentual}%</div>
+      <div class="barra"><div style="width:${Number(e.percentual || 0)}%"></div></div>
+      <div class="valor">${Number(e.percentual || 0)}%</div>
       ${dadosLinhas([
         e.responsavel ? ['Responsável', esc(e.responsavel)] : null,
         e.status ? ['Status', esc(rotuloStatus(e.status))] : null,
-        ['Período', e.dataInicio || e.dataFim ? `${fmtData(e.dataInicio || '—')} a ${fmtData(e.dataFim || '—')}` : 'Sem datas'],
+        ['Período', esc(periodoTexto(e.dataInicio, e.dataFim))],
       ])}${acoesEtapa(obra, e)}</div>`).join('')
       || '<div class="vazio">Nenhuma etapa cadastrada.</div>'}
   </div>
@@ -2947,11 +2961,11 @@ async function vCronograma() {
     return `<div class="gantt-linha"><div class="gantt-rotulo"><strong>${esc(i.nome)}</strong><br>
       <span class="muted">${esc(i.obraNome)}${i.responsavel ? `<br>Responsável: ${esc(i.responsavel)}` : ''}${i.dependeDeNome ? `<br>Depende de: ${esc(i.dependeDeNome)}` : ''}</span></div>
       <div class="gantt-trilho"><div class="gantt-barra ${i.atrasada ? 'atrasada' : ''}" style="left:${left}%;width:${width}%">
-        <div class="gantt-feito" style="width:${Math.min(100, i.percentual)}%"></div></div>
+        <div class="gantt-feito" style="width:${Math.min(100, Number(i.percentual || 0))}%"></div></div>
         <div class="gantt-hoje" style="left:${pos(d.hoje)}%"></div></div>
-      <div class="gantt-info"><strong>${i.percentual}% feito</strong>${i.percentualPrevisto !== null ? `<br><span class="muted">${i.percentualPrevisto}% previsto</span>` : ''}
+      <div class="gantt-info">${i.nome.startsWith('Tarefa: ') ? `<strong>${esc(rotuloStatus(i.status))}</strong>` : `<strong>${Number(i.percentual || 0)}% feito</strong>`}${i.percentualPrevisto !== null && !i.nome.startsWith('Tarefa: ') ? `<br><span class="muted">${i.percentualPrevisto}% previsto</span>` : ''}
         ${i.atrasada ? `<br><span class="selo recusada">${i.atrasoDias} dia(s) de atraso</span>` : ''}
-        <br><span class="muted">${esc(fmtData(i.dataInicio || ''))} a ${esc(fmtData(i.dataFim || ''))}</span>
+        <br><span class="muted">${esc(periodoTexto(i.dataInicio, i.dataFim))}</span>
         ${i.nome.startsWith('Tarefa: ') ? acoesRegistro('tarefas', { id: i.etapaId, titulo: i.nome.slice(8), responsavel: i.responsavel, obraId: i.obraId, prazo: i.dataFim, status: i.status })
           : acoesEtapa({ id: i.obraId }, { id: i.etapaId, nome: i.nome, percentual: i.percentual, responsavel: i.responsavel, status: i.status, dataInicio: i.dataInicio, dataFim: i.dataFim, dependeDeNome: i.dependeDeNome })}</div></div>`;
   }).join('') || '<p class="muted">Cadastre etapas com datas nas obras para ver o Gantt.</p>'}</div>`);
@@ -3342,7 +3356,7 @@ async function vRh() {
     ${periodo.pendente > 0 && can('rh', 'edit') ? `<button type="button" class="secundario" data-marcar-periodo-pago="${esc(pessoa.nome)}|${esc(periodo.inicio)}">Marcar período como pago</button>` : ''}
   </div>`;
   content(`<h2>RH / Controle de funcionários</h2>
-  ${detalhesHtml('Como funciona', '<p class="texto-explicativo">A presença do dia vem do diário enviado pelo encarregado. Aqui o RH mantém a ficha e a avaliação da equipe.</p>')}
+  ${detalhesHtml('Como funciona', '<p class="texto-explicativo">A presença e a diária do dia são registradas pelo dono, não pelo funcionário. Aqui o RH mantém a ficha, a avaliação e a escala quinzenal da equipe.</p>')}
   <section class="cartao"><h3>Escala e diárias · quinzenal</h3>
     ${dadosLinhas([['Dias registrados', `${resumo.totalGeral.dias}`], ['Total acumulado', brl(resumo.totalGeral.total)],
       ['Pago', brl(resumo.totalGeral.pago)], ['Pendente', brl(resumo.totalGeral.pendente)]])}
@@ -3386,14 +3400,20 @@ async function vRh() {
     <label>Avaliação<textarea name="avaliacao" rows="2" placeholder="Execução, entendimento das tarefas, pontualidade"></textarea></label>
     <button>Salvar ficha</button></form>
   <form class="cartao" id="fpresenca"><h3>Registrar presença / falta</h3>
-    <div class="linha"><label>Funcionário<input name="nome" required list="rhNomes">
-      <datalist id="rhNomes">${itens.map((i) => `<option value="${esc(i.nome)}">`).join('')}</datalist></label>
-    <label>Data<input name="data" type="date" value="${hojeRh}"></label>
-    <label>Situação<select name="status"><option value="presente">Presente</option><option value="falta">Falta</option><option value="atestado">Atestado</option><option value="folga">Folga</option></select></label></div>
-    <label>Obra<select name="obraId"><option value="">—</option>${obraOptions()}</select></label>
+    <div class="linha"><label>Funcionário<select name="rhId" id="presencaRhId" required>${itens.map((i) => `<option value="${esc(i.id)}" data-diaria="${Number(i.diariaPadrao || 0)}" data-transporte="${Number(i.transportePadrao || 20)}">${esc(i.nome)} — ${esc(i.cargo || '')}</option>`).join('') || '<option value="">Cadastre a ficha do funcionário acima</option>'}</select></label>
+    <label>Data<input name="data" type="date" value="${hojeRh}" required></label>
+    <label>Situação<select name="status" id="presencaStatus"><option value="presente">Presente</option><option value="falta">Falta</option><option value="atestado">Atestado</option><option value="folga">Folga</option></select></label></div>
+    <div class="linha"><label>Obra<select name="obraId"><option value="">Selecione</option>${obraOptions()}</select></label>
+    <label>Função no dia<input name="funcao" placeholder="Ajudante, encanador, azulejista"></label></div>
+    <label>Serviço executado<input name="servico" placeholder="O que foi feito no dia"></label>
+    <div class="linha"><label>Diária (R$)<input name="diariaValor" id="presencaDiaria" type="number" step="0.01" min="0" inputmode="decimal"></label>
+    <label>Transporte (R$)<input name="transporteValor" id="presencaTransporte" type="number" step="0.01" min="0" inputmode="decimal" value="20"></label></div>
+    <label>Registrado por<input name="registradoPor" value="${esc(me ? me.nome : 'dono')}" readonly></label>
+    <p class="muted">Dia trabalhado (presente) entra na escala quinzenal com diária e transporte. Falta, atestado e folga não geram diária.</p>
     <button>Salvar presença</button></form>
   <form class="cartao" id="frhdoc"><h3>Documento do funcionário (ASO, NR, contrato)</h3>
-    <div class="linha"><label>Funcionário<input name="nome" required list="rhNomes"></label>
+    <div class="linha"><label>Funcionário<input name="nome" required list="rhNomes">
+      <datalist id="rhNomes">${itens.map((i) => `<option value="${esc(i.nome)}">`).join('')}</datalist></label>
     <label>Tipo<input name="tipo" required placeholder="ASO, NR-35, contrato"></label>
     <label>Validade<input name="validade" type="date"></label></div>
     <button>Salvar documento</button></form>` : ''}
@@ -3482,7 +3502,31 @@ async function vRh() {
     };
   });
   const fpresenca = document.getElementById('fpresenca');
-  if (fpresenca) fpresenca.onsubmit = async (e) => { e.preventDefault(); await api('/api/presencas', { method: 'POST', body: formData(fpresenca) }); vRh(); };
+  if (fpresenca) {
+    const selPresenca = fpresenca.querySelector('#presencaRhId');
+    const inputPresencaDiaria = fpresenca.querySelector('#presencaDiaria');
+    const inputPresencaTransporte = fpresenca.querySelector('#presencaTransporte');
+    const aplicarPresencaFicha = () => {
+      const opt = selPresenca && selPresenca.options[selPresenca.selectedIndex];
+      if (!opt) return;
+      inputPresencaDiaria.value = opt.dataset.diaria || '';
+      inputPresencaTransporte.value = opt.dataset.transporte || '20';
+    };
+    if (selPresenca) { aplicarPresencaFicha(); selPresenca.onchange = aplicarPresencaFicha; }
+    fpresenca.onsubmit = async (e) => {
+      e.preventDefault();
+      const d = formData(fpresenca);
+      const ficha = itens.find((i) => i.id === d.rhId);
+      const presente = d.status === 'presente';
+      try {
+        await api('/api/presencas', { method: 'POST', body: { ...d, nome: ficha ? ficha.nome : '',
+          tipoRegistro: presente ? 'diaria' : 'presenca',
+          diariaValor: presente ? d.diariaValor : 0, transporteValor: presente ? d.transporteValor : 0 } });
+        showOk(presente ? 'Dia trabalhado registrado na escala.' : 'Presença registrada.');
+        vRh();
+      } catch (err) { showError(err); }
+    };
+  }
   const frhdoc = document.getElementById('frhdoc');
   if (frhdoc) frhdoc.onsubmit = async (e) => { e.preventDefault(); await api('/api/rhDocumentos', { method: 'POST', body: formData(frhdoc) }); vRh(); };
 }
