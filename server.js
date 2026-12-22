@@ -107,6 +107,8 @@ function emptyTenantData() {
     seedEnderecoRoberioTelhadoV32: false,
     seedReclassificacaoRoberioExternoV33: false,
     seedControleEscalaDiariasV34: false,
+    seedAzulejistaEdicarlosV35: false,
+    seedConfissoesGlobalV36: false,
     realidadeFinanceira: null,
     permissoesCargos: null,
     idempotencia: {},
@@ -3528,6 +3530,187 @@ function seedControleEscalaDiariasV34() {
   return true;
 }
 
+/*
+ * Azulejista das 14h de 11/12/2026 para a obra do Edicarlos (migração V35,
+ * idempotente, só J4). Correção do dono em 2026-12-11: NÃO é para o
+ * condomínio/Spotlight nem para a etapa Depósito. Obra: Edicarlos —
+ * Assentamento de piso 90x90, Rua das Carpas, 180. Fernando não arranjou
+ * nada; Marcolino correu atrás e arranjou o azulejista ele mesmo. Nome do
+ * azulejista e valor não foram informados — não inventados. Sem conta a
+ * pagar e sem diária a partir deste registro.
+ */
+function seedAzulejistaEdicarlosV35() {
+  if (db.seedAzulejistaEdicarlosV35) return false;
+  // Defesa: nunca deixar um registro errado desta mesma vinda vinculado
+  // ao Spotlight/Depósito.
+  db.tarefas = db.tarefas.filter((t) => t.seedId !== 'tarefa-azulejista-spotlight-2026-12-11-14h');
+  const obra = db.obras.find((o) => o.seedId === 'obra-carlos-rua-das-carpas')
+    || db.obras.find((o) => String(o.nome || '') === 'Edicarlos - Assentamento de piso 90x90')
+    || db.obras.find((o) => String(o.endereco || '').toLowerCase().includes('rua das carpas'));
+  if (!obra) { db.seedAzulejistaEdicarlosV35 = true; return true; }
+  const etapa = (obra.etapas || []).find((e) => e.seedId === 'etapa-carlos-piso-90x90')
+    || (obra.etapas || [])[0];
+  let tarefa = db.tarefas.find((t) => t.seedId === 'tarefa-azulejista-edicarlos-2026-12-11-14h');
+  if (!tarefa) {
+    tarefa = { id: uid(), seedId: 'tarefa-azulejista-edicarlos-2026-12-11-14h',
+      criadoEm: now(), criadoPor: 'sistema' };
+    db.tarefas.push(tarefa);
+  }
+  Object.assign(tarefa, {
+    titulo: 'Azulejista no piso 90x90 — 11/12/2026 às 14h',
+    descricao: 'Azulejista confirmado para hoje, 11/12/2026, às 14h, na obra do Edicarlos — '
+      + 'Assentamento de piso 90x90, Rua das Carpas, 180. Fernando não arranjou nada; '
+      + 'Marcolino correu atrás e arranjou o azulejista ele mesmo. Nome do azulejista não '
+      + 'informado — responsável a confirmar. Sem valor e sem diária informados; não criar '
+      + 'conta a pagar nem diária a partir deste registro. Não é obra do condomínio/Spotlight '
+      + 'nem etapa Depósito.',
+    responsavel: 'A confirmar (azulejista arranjado por Marcolino)',
+    responsavelId: '', rhId: '', obraId: obra.id,
+    etapa: etapa ? etapa.nome : 'Assentamento de revestimento/piso 90x90 (51 m²)',
+    etapaId: etapa ? etapa.id : '',
+    prazo: '2026-12-11', dataHora: '2026-12-11T14:00:00-03:00', hora: '14:00',
+    prioridade: 'alta', status: 'pendente', categoria: 'obra',
+    gerarFinanceiro: false, gerarContaPagar: false,
+  });
+  db.seedAzulejistaEdicarlosV35 = true;
+  audit(null, 'seed.azulejista-edicarlos-v35',
+    'Azulejista confirmado para 11/12/2026 às 14h na obra do Edicarlos '
+    + '(Rua das Carpas, 180, piso 90x90), arranjado pelo próprio Marcolino '
+    + '— Fernando não arranjou nada. Nome e valor não informados; sem conta '
+    + 'a pagar e sem diária. Sem vínculo com Spotlight/Depósito.');
+  return true;
+}
+
+/*
+ * Decisão do dono em 2026-12-22: as pendências/notas das confissões
+ * que estavam só como pendência (fora do total a pagar) são marcadas
+ * como feitas/concluídas e o valor global a ser pago entra em Contas
+ * a pagar, em lançamentos individuais por pessoa somando
+ * R$ 11.380,00: Hélio R$ 2.050,00, Ismael R$ 1.000,00, Mário
+ * eletricista R$ 1.550,00, Felipe (filho do Robson) R$ 1.180,00,
+ * Jackson R$ 1.800,00, Robson Pedreiro R$ 3.000,00 e Gilmar somente
+ * R$ 800,00 (empréstimo para aluguel ainda não devolvido). Os outros
+ * R$ 4.000,00 do Gilmar (mão de obra pela empresa) ficam fora desse
+ * global por decisão do dono, registrados em observação/auditoria sem
+ * apagar o histórico. Cristiano (sem valor), marketing (planejamento)
+ * e Felipe advogado (não é dívida atual) não entram e suas pendências
+ * não são marcadas como feitas. Sem parcelas nem vencimento definidos:
+ * o dono parcela por pessoa depois, ao separar e fazer as confissões.
+ * Migração versionada (flag seedConfissoesGlobalV36), idempotente, só J4.
+ */
+function seedConfissoesGlobalV36() {
+  if (db.seedConfissoesGlobalV36) return false;
+  const itens = [
+    { slug: 'helio', nome: 'Hélio', valor: 2050, categoria: 'Mão de obra',
+      tarefaSeedIds: ['tarefa-pendencia-financeira-helio'],
+      fornecedorSeedId: 'fornecedor-helio' },
+    { slug: 'ismael', nome: 'Ismael', valor: 1000, categoria: 'Mão de obra',
+      tarefaSeedIds: ['tarefa-pendencia-financeira-ismael'],
+      fornecedorSeedId: 'fornecedor-ismael' },
+    { slug: 'mario-eletricista', nome: 'Mário eletricista', valor: 1550, categoria: 'Mão de obra',
+      tarefaSeedIds: ['tarefa-pendencia-financeira-mario-eletricista'],
+      fornecedorSeedId: 'fornecedor-mario-eletricista' },
+    { slug: 'felipe-filho-robson', nome: 'Felipe (filho do Robson)', valor: 1180, categoria: 'Mão de obra',
+      tarefaSeedIds: ['tarefa-confirmar-divida-felipe', 'tarefa-pendencia-financeira-felipe-filho-robson'],
+      fornecedorSeedId: 'fornecedor-felipe-filho-robson' },
+    { slug: 'jackson', nome: 'Jackson', valor: 1800, categoria: 'Mão de obra',
+      tarefaSeedIds: ['tarefa-pendencia-financeira-jackson'],
+      fornecedorSeedId: 'fornecedor-jackson' },
+    { slug: 'robson-pedreiro', nome: 'Robson Pedreiro', valor: 3000, categoria: 'Mão de obra',
+      tarefaSeedIds: ['tarefa-confirmar-divida-robson', 'tarefa-pendencia-financeira-robson-pedreiro'],
+      fornecedorSeedId: 'fornecedor-robson-pedreiro' },
+    { slug: 'gilmar', nome: 'Gilmar', valor: 800, categoria: 'Empréstimo a devolver',
+      tarefaSeedIds: ['tarefa-pendencia-financeira-gilmar'],
+      fornecedorSeedId: 'fornecedor-gilmar-socio-eletricista',
+      valorForaGlobal: 4000,
+      observacaoExtra: 'Somente os R$ 800,00 do empréstimo para o aluguel do '
+        + 'Marcolino, ainda não devolvido, entram no global. Os outros '
+        + 'R$ 4.000,00 de mão de obra do Gilmar pela empresa ficam fora '
+        + 'desse global por decisão do dono em 22/12/2026, sem apagar o '
+        + 'histórico registrado na pendência.' },
+  ];
+  const totalGlobal = itens.reduce((a, i) => a + i.valor, 0);
+  let marcadas = 0;
+  for (const item of itens) {
+    const tarefa = db.tarefas.find((t) => item.tarefaSeedIds.includes(t.seedId));
+    const fornecedor = db.fornecedores.find((f) => f.seedId === item.fornecedorSeedId)
+      || (tarefa && tarefa.fornecedorId
+        ? db.fornecedores.find((f) => f.id === tarefa.fornecedorId) : null);
+    const lancSeedId = `lancamento-confissao-global-${item.slug}-v36`;
+    let lanc = db.lancamentos.find((l) => l.seedId === lancSeedId);
+    if (!lanc) {
+      lanc = { id: uid(), seedId: lancSeedId, criadoEm: now(), criadoPor: 'sistema' };
+      db.lancamentos.push(lanc);
+    }
+    Object.assign(lanc, {
+      obraId: '', tipo: 'despesa',
+      descricao: `Confissão — valor global a parcelar: ${item.nome}`,
+      categoria: item.categoria, valor: item.valor, competencia: '',
+      vencimento: '', pagoEm: '', status: 'pendente',
+      fornecedorId: fornecedor ? fornecedor.id : '', clienteId: '',
+      centroCusto: 'Empresa', contaBancariaId: '',
+      natureza: 'opex', comportamento: 'variavel', recorrente: 'nao',
+      conciliadoCom: null,
+      grupoConfissoesGlobalId: 'grupo-confissoes-global-v36',
+      valorGlobalConfissoes: totalGlobal,
+      parcelasDefinidas: false,
+      pendenciaTarefaId: tarefa ? tarefa.id : '',
+      pendenciaTarefaSeedId: tarefa ? tarefa.seedId : item.tarefaSeedIds[0],
+      dataDecisaoGlobal: '2026-12-22',
+      observacoes: 'Valor global da confissão a parcelar depois, decisão do '
+        + 'dono em 22/12/2026: a pendência/nota foi marcada como feita e o '
+        + 'valor passou a somar no total a pagar. Ainda sem parcelas nem '
+        + 'vencimento definidos; o dono separa, faz a confissão e parcela '
+        + 'por pessoa depois. '
+        + (item.observacaoExtra || ''),
+    });
+    if (item.valorForaGlobal) lanc.valorForaGlobal = item.valorForaGlobal;
+    if (tarefa) {
+      marcadas += 1;
+      tarefa.status = 'concluida';
+      tarefa.dataConclusao = '2026-12-22';
+      tarefa.urgente = false;
+      tarefa.somaTotalAPagar = true;
+      tarefa.registrarComoDivida = true;
+      tarefa.valorGlobalRegistrado = true;
+      tarefa.valorGlobalAPagar = item.valor;
+      tarefa.dataDecisaoGlobal = '2026-12-22';
+      tarefa.lancamentoGlobalSeedId = lancSeedId;
+      if (item.valorForaGlobal) tarefa.valorForaGlobal = item.valorForaGlobal;
+      if (tarefa.propostaParcelamentoConfissao) {
+        tarefa.propostaParcelamentoConfissao.contaAPagar = true;
+      }
+      const linha = 'Decisão do dono em 22/12/2026: pendência marcada como '
+        + 'feita e valor global registrado em Contas a pagar para parcelar '
+        + 'depois, ao separar e fazer a confissão.'
+        + (item.observacaoExtra ? ` ${item.observacaoExtra}` : '');
+      if (!String(tarefa.descricao || '').includes(linha)) {
+        tarefa.descricao = `${linha} ${tarefa.descricao || ''}`.trim();
+      }
+    }
+    if (fornecedor && item.observacaoExtra
+      && !String(fornecedor.observacoes || '').includes(item.observacaoExtra)) {
+      fornecedor.observacoes = `${fornecedor.observacoes || ''} ${item.observacaoExtra}`.trim();
+    }
+  }
+  db.seedConfissoesGlobalV36 = true;
+  audit(null, 'seed.confissoes-global-v36',
+    'Decisão do dono em 22/12/2026: pendências das confissões marcadas '
+    + `como feitas (${marcadas} registro(s)) e valor global de `
+    + 'R$ 11.380,00 registrado em Contas a pagar em lançamentos '
+    + 'individuais por pessoa (Hélio R$ 2.050,00, Ismael R$ 1.000,00, '
+    + 'Mário eletricista R$ 1.550,00, Felipe filho do Robson '
+    + 'R$ 1.180,00, Jackson R$ 1.800,00, Robson Pedreiro R$ 3.000,00 '
+    + 'e Gilmar somente R$ 800,00 do empréstimo para aluguel ainda não '
+    + 'devolvido), ainda sem parcelas nem vencimento definidos. Os '
+    + 'outros R$ 4.000,00 do Gilmar (mão de obra pela empresa) ficam '
+    + 'fora desse global por decisão do dono, sem apagar o histórico. '
+    + 'Cristiano (sem valor), marketing (planejamento) e Felipe '
+    + 'advogado (não é dívida atual) não entraram e suas pendências '
+    + 'não foram marcadas como feitas.');
+  return true;
+}
+
 function seedReclassificacaoRoberioExternoV33() {
   if (db.seedReclassificacaoRoberioExternoV33) return false;
   const proposta = db.propostas.find((x) => x.seedId === 'proposta-roberio-telhado-robson');
@@ -3651,7 +3834,9 @@ const seedPropostaRoberioTelhadoAplicado = MODO_J4 && seedPropostaRoberioTelhado
 const seedEnderecoRoberioTelhadoAplicado = MODO_J4 && seedEnderecoRoberioTelhadoV32();
 const seedReclassificacaoRoberioExternoAplicado = MODO_J4 && seedReclassificacaoRoberioExternoV33();
 const seedControleEscalaDiariasAplicado = MODO_J4 && seedControleEscalaDiariasV34();
-if (seedPainelAplicado || seedPropostasAplicado || seedRegistrosAplicado || seedPixAplicado || seedConfirmacoesAplicado || seedRealidadeAplicado || seedCarlosAplicado || seedMaterialPoliAplicado || seedEdicarlosAplicado || seedFinanceiroEdicarlosAplicado || seedPendenciaDepositoAplicado || seedSimplesNacionalAplicado || seedConfissaoWevertonAplicado || seedDividaRenatoAplicado || seedPendenciasFelipeRobsonAplicado || seedDistratoCalimerioAplicado || seedCorrecaoWevertonAplicado || seedPendenciaMarioAplicado || seedPendenciaJacksonAplicado || seedAtualizacaoRobsonAplicado || seedAtualizacaoFelipeAplicado || seedPendenciaGilmarAplicado || seedPendenciaHelioAplicado || seedPendenciaIsmaelAplicado || seedPendenciaCristianoAplicado || seedPlanejamentoMarketingAplicado || seedPlanejamentoFelipeAdvogadoAplicado || seedTarefaNotebookBrenoAplicado || seedLevantamentoDepositoAplicado || seedCoBrandingAplicado || seedPropostaConfissoesAplicado || seedPropostaRoberioTelhadoAplicado || seedEnderecoRoberioTelhadoAplicado || seedReclassificacaoRoberioExternoAplicado || seedControleEscalaDiariasAplicado) save();
+const seedAzulejistaEdicarlosAplicado = MODO_J4 && seedAzulejistaEdicarlosV35();
+const seedConfissoesGlobalAplicado = MODO_J4 && seedConfissoesGlobalV36();
+if (seedPainelAplicado || seedPropostasAplicado || seedRegistrosAplicado || seedPixAplicado || seedConfirmacoesAplicado || seedRealidadeAplicado || seedCarlosAplicado || seedMaterialPoliAplicado || seedEdicarlosAplicado || seedFinanceiroEdicarlosAplicado || seedPendenciaDepositoAplicado || seedSimplesNacionalAplicado || seedConfissaoWevertonAplicado || seedDividaRenatoAplicado || seedPendenciasFelipeRobsonAplicado || seedDistratoCalimerioAplicado || seedCorrecaoWevertonAplicado || seedPendenciaMarioAplicado || seedPendenciaJacksonAplicado || seedAtualizacaoRobsonAplicado || seedAtualizacaoFelipeAplicado || seedPendenciaGilmarAplicado || seedPendenciaHelioAplicado || seedPendenciaIsmaelAplicado || seedPendenciaCristianoAplicado || seedPlanejamentoMarketingAplicado || seedPlanejamentoFelipeAdvogadoAplicado || seedTarefaNotebookBrenoAplicado || seedLevantamentoDepositoAplicado || seedCoBrandingAplicado || seedPropostaConfissoesAplicado || seedPropostaRoberioTelhadoAplicado || seedEnderecoRoberioTelhadoAplicado || seedReclassificacaoRoberioExternoAplicado || seedControleEscalaDiariasAplicado || seedAzulejistaEdicarlosAplicado || seedConfissoesGlobalAplicado) save();
 
 function publicUser(u) {
   if (!u) return null;
